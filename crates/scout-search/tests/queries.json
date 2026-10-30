@@ -1,0 +1,62 @@
+[
+  {
+    "query": "RouterService",
+    "expected_file": "src/AgentForge.Application/Routing/RouterService.cs"
+  },
+  {
+    "query": "TaskWorkerExecutor",
+    "expected_file": "src/AgentForge.Application/Scheduler/Services/TaskWorkerExecutor.cs"
+  },
+  {
+    "query": "NativeSupervisorAdapter",
+    "expected_file": "src/AgentForge.Adapters/Providers/NativeSupervisorAdapter.cs"
+  },
+  {
+    "query": "AdapterRegistry",
+    "expected_file": "src/AgentForge.Adapters/AdapterRegistry.cs"
+  },
+  {
+    "query": "ContextManager",
+    "expected_file": "src/AgentForge.Application/Context/ContextManager.cs"
+  },
+  {
+    "query": "BuiltinToolLoop",
+    "expected_file": "src/AgentForge.Adapters/Tools/BuiltinToolLoop.cs"
+  },
+  {
+    "query": "find_root",
+    "expected_file": "engine/crates/scout-core/src/lib.rs"
+  },
+  {
+    "query": "Drain",
+    "expected_file": "engine/crates/scout-pack/src/drain.rs"
+  },
+  {
+    "query": "simhash",
+    "expected_file": "engine/crates/scout-pack/src/simhash.rs"
+  },
+  {
+    "query": "assemble",
+    "expected_file": "engine/crates/scout-brief/src/lib.rs"
+  },
+  {
+    "query": "Store",
+    "expected_file": "engine/crates/scout-store/src/lib.rs"
+  },
+  {
+    "query": "RefreshStats",
+    "expected_file": "engine/crates/scout-index/src/lib.rs"
+  },
+  {
+    "query": "RefGraph",
+    "expected_file": "engine/crates/scout-code/src/graph.rs"
+  },
+  {
+    "query": "CodeTokenizer",
+    "expected_file": "engine/crates/scout-search/src/tokenizer.rs"
+  },
+  {
+    "query": "extract_symbols",
+    "expected_file": "engine/crates/scout-code/src/symbols.rs"
+  }
+]

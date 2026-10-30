@@ -1,0 +1,16 @@
+[package]
+name = "scout-pack"
+description = "Token reduction: exact token counts, Drain log templating, SimHash dedup, budget packing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+regex.workspace = true
+rustc-hash = "1.1"
+tiktoken-rs.workspace = true
+xxhash-rust.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

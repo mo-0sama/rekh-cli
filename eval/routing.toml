@@ -1,0 +1,74 @@
+# Routing Evaluation Suite (General phrasings without recipe keyword leaks)
+# Measures:
+# (a) General intent routing accuracy across 8 recipes without keyword bias
+# (b) --read-only routing fallback to find / explore
+
+[[task]]
+id = "route-build-1"
+query = "it won't compile since I bumped EF Core"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "route-build-2"
+query = "syntax error and undefined symbols after merge"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "route-tests-1"
+query = "CI is red after my change to the scheduler"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "route-tests-2"
+query = "pipeline failed on runner assertions"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "route-research-1"
+query = "how do other projects do JWT refresh rotation"
+expected_recipe = "research"
+
+[[task]]
+id = "route-research-2"
+query = "best practice for handling graceful shutdown in aspnet"
+expected_recipe = "research"
+
+[[task]]
+id = "route-onboard-1"
+query = "I'm new here, where do I start"
+expected_recipe = "onboard"
+
+[[task]]
+id = "route-onboard-2"
+query = "how do I get started with local development setup"
+expected_recipe = "onboard"
+
+[[task]]
+id = "route-impact-1"
+query = "what breaks if I rename AgentRequest"
+expected_recipe = "impact"
+
+[[task]]
+id = "route-impact-2"
+query = "who depends on TaskWorkerExecutor across the solution"
+expected_recipe = "impact"
+
+# --read-only fallback routing cases (run recipes filtered, fall back to find or explore)
+[[task]]
+id = "route-readonly-build"
+query = "fix the broken build"
+read_only = true
+expected_recipe = "find"
+
+[[task]]
+id = "route-readonly-tests"
+query = "failing tests in memory service"
+read_only = true
+expected_recipe = "find"
+
+[[task]]
+id = "route-readonly-explore"
+query = "understand high level architecture"
+read_only = true
+expected_recipe = "explore"
+

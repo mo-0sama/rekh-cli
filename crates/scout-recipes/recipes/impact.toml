@@ -1,0 +1,21 @@
+name = "impact"
+description = "Analyze blast radius: symbol definition, all reference sites, and touching tests"
+exemplars = [
+    "what is the impact of changing",
+    "find all usages of",
+    "who calls this method",
+    "callers of this function",
+    "breaking change impact analysis",
+    "where is this interface used",
+    "find references to"
+]
+
+[[step]]
+id = "definition"
+tool = "expand"
+args = { target = "sym:{{query}}" }
+
+[[step]]
+id = "references"
+tool = "search"
+args = { query = "{{query}}", limit = 20, budget = 1200 }

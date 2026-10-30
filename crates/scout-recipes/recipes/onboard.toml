@@ -1,0 +1,21 @@
+name = "onboard"
+description = "Generate onboarding roadmap: key modules, entry points, conventions, and commands"
+exemplars = [
+    "onboard to this project",
+    "getting started with repo",
+    "new developer onboarding",
+    "project walkthrough and conventions",
+    "how to work on this repo",
+    "orient me in this project",
+    "first time setup and codebase intro"
+]
+
+[[step]]
+id = "map"
+tool = "map"
+args = { budget = 1500 }
+
+[[step]]
+id = "entrypoints"
+tool = "search"
+args = { query = "main Program.cs entrypoint index.ts", limit = 5, budget = 500 }

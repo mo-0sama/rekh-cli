@@ -1,0 +1,9 @@
+[package]
+name = "scout-core"
+description = "Shared types for Scout: briefs, sections, provenance and diagnostics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true

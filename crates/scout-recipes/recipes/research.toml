@@ -1,0 +1,16 @@
+name = "research"
+description = "Search the web for API documentation or solutions and extract clean markdown"
+exemplars = [
+    "research library documentation",
+    "web search for error message",
+    "look up api docs online",
+    "search web for solution",
+    "research how to use this library",
+    "find documentation on the web",
+    "look up online examples"
+]
+
+[[step]]
+id = "web"
+tool = "web_search"
+args = { query = "{{query}}", fetch = 3, budget = 2000 }

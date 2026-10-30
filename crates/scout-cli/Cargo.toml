@@ -1,0 +1,32 @@
+[package]
+name = "scout-cli"
+description = "The scout terminal: deterministic legwork for LLM agents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "scout"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+regex.workspace = true
+rustyline.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+scout-brief.workspace = true
+scout-code.workspace = true
+scout-core.workspace = true
+scout-daemon.workspace = true
+scout-index.workspace = true
+scout-mcp.workspace = true
+scout-memory.workspace = true
+scout-pack.workspace = true
+scout-recipes.workspace = true
+scout-search.workspace = true
+scout-shell.workspace = true
+scout-store.workspace = true
+scout-web.workspace = true

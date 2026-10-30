@@ -1,0 +1,452 @@
+//! The per-workspace `.scout/` store.
+//!
+//! - **Blobs**: full, unreduced content (raw command output, whole files, pages), zstd
+//!   compressed and addressed by content hash. The short hash is the *expand handle*
+//!   (`h:…`) a Brief cites so an LLM can pull detail only when it needs it.
+//! - **Cache**: results keyed by a fingerprint of their inputs, so repeating work costs nothing.
+
+use anyhow::{Context, Result};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use xxhash_rust::xxh3::xxh3_64;
+
+pub const DIR: &str = ".scout";
+
+/// Resolves the `.scout` directory for a given workspace root.
+/// If `SCOUT_STORE` is set in the environment, returns that path directly.
+/// If `SCOUT_HOME` is set, uses `<SCOUT_HOME>/.scout` (or SCOUT_HOME if already ending in `.scout`).
+/// If `workspace_root` is a git worktree (`git-common-dir` != `git-dir`), resolves to `<common-dir>/../.scout`.
+/// Otherwise defaults to `<workspace_root>/.scout`.
+pub fn resolve_store_dir(workspace_root: &Path) -> PathBuf {
+    if let Ok(store) = std::env::var("SCOUT_STORE") {
+        if !store.trim().is_empty() {
+            return PathBuf::from(store);
+        }
+    }
+    if let Ok(home) = std::env::var("SCOUT_HOME") {
+        if !home.trim().is_empty() {
+            let p = PathBuf::from(home);
+            return if p.ends_with(DIR) { p } else { p.join(DIR) };
+        }
+    }
+
+    if let Some(main_root) = find_git_worktree_main_root(workspace_root) {
+        return main_root.join(DIR);
+    }
+
+    workspace_root.join(DIR)
+}
+
+/// Identifies if `workspace_root` is a git worktree and returns the main repo root path if so.
+pub fn find_git_worktree_main_root(workspace_root: &Path) -> Option<PathBuf> {
+    let git_path = workspace_root.join(".git");
+    // If .git is a directory, this is the main repository root, NOT a linked worktree.
+    // In linked worktrees, .git is a file containing "gitdir: ...".
+    if git_path.is_dir() || !git_path.exists() {
+        return None;
+    }
+
+    let git_dir_out = std::process::Command::new("git")
+        .args(["rev-parse", "--git-dir"])
+        .current_dir(workspace_root)
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let git_common_out = std::process::Command::new("git")
+        .args(["rev-parse", "--git-common-dir"])
+        .current_dir(workspace_root)
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+
+    if !git_dir_out.status.success() || !git_common_out.status.success() {
+        return None;
+    }
+
+    let git_dir = String::from_utf8_lossy(&git_dir_out.stdout).trim().to_string();
+    let common_dir = String::from_utf8_lossy(&git_common_out.stdout).trim().to_string();
+
+    if git_dir != common_dir && !common_dir.is_empty() {
+        let common_path = Path::new(&common_dir);
+        let full_common = if common_path.is_absolute() {
+            common_path.to_path_buf()
+        } else {
+            workspace_root.join(common_path)
+        };
+        let canon = full_common.canonicalize().unwrap_or(full_common);
+        if let Some(parent) = canon.parent() {
+            return Some(parent.to_path_buf());
+        }
+    }
+    None
+}
+
+#[derive(Debug, Clone)]
+pub struct BlobMeta {
+    pub handle: String,
+    pub kind: String,
+    pub label: String,
+    pub size: usize,
+}
+
+pub struct Store {
+    conn: Connection,
+    dir: PathBuf,
+}
+
+impl Store {
+    pub fn open(workspace_root: &Path) -> Result<Self> {
+        let dir = resolve_store_dir(workspace_root);
+        fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+        let ignore = dir.join(".gitignore");
+        if !ignore.exists() {
+            fs::write(&ignore, "*\n")?;
+        }
+
+        let conn = Connection::open(dir.join("scout.db"))?;
+        // Parallel commands each hold a connection; writers wait their turn instead of failing.
+        conn.busy_timeout(Duration::from_secs(10))?;
+        let _ = conn.pragma_update(None, "journal_mode", "WAL");
+        let _ = conn.pragma_update(None, "synchronous", "NORMAL");
+
+        let user_version: i64 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap_or(0);
+        if user_version == 0 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS blobs (
+                     handle  TEXT PRIMARY KEY,
+                     kind    TEXT NOT NULL,
+                     label   TEXT NOT NULL,
+                     size    INTEGER NOT NULL,
+                     data    BLOB NOT NULL,
+                     created INTEGER NOT NULL
+                 );
+                 CREATE TABLE IF NOT EXISTS cache (
+                     key     TEXT PRIMARY KEY,
+                     value   TEXT NOT NULL,
+                     created INTEGER NOT NULL
+                 );
+                 CREATE TABLE IF NOT EXISTS files (
+                     path       TEXT PRIMARY KEY,
+                     size       INTEGER NOT NULL,
+                     mtime_ns   INTEGER NOT NULL,
+                     hash       TEXT NOT NULL,
+                     lang       TEXT NOT NULL,
+                     indexed_at INTEGER NOT NULL
+                 );
+                 CREATE TABLE IF NOT EXISTS symbols (
+                     id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                     path       TEXT NOT NULL,
+                     name       TEXT NOT NULL,
+                     kind       TEXT NOT NULL,
+                     line_start INTEGER NOT NULL,
+                     line_end   INTEGER NOT NULL,
+                     signature  TEXT NOT NULL,
+                     parent     TEXT
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_symbols_path ON symbols(path);
+                 CREATE INDEX IF NOT EXISTS idx_symbols_name ON symbols(name);
+                 CREATE TABLE IF NOT EXISTS refs (
+                     path TEXT NOT NULL,
+                     name TEXT NOT NULL,
+                     line INTEGER NOT NULL
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_refs_path ON refs(path);
+                 CREATE INDEX IF NOT EXISTS idx_refs_name ON refs(name);
+                 CREATE TABLE IF NOT EXISTS sessions (
+                     session_id TEXT PRIMARY KEY,
+                     brief_data TEXT NOT NULL,
+                     updated_at INTEGER NOT NULL
+                 );
+                 PRAGMA user_version = 1;",
+            )?;
+        }
+        if user_version < 2 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS temporal_coupling (
+                     file_a     TEXT NOT NULL,
+                     file_b     TEXT NOT NULL,
+                     co_commits INTEGER NOT NULL,
+                     total_a    INTEGER NOT NULL,
+                     total_b    INTEGER NOT NULL,
+                     confidence REAL NOT NULL,
+                     lift       REAL NOT NULL,
+                     PRIMARY KEY (file_a, file_b)
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_temporal_file_a ON temporal_coupling(file_a);
+                 CREATE TABLE IF NOT EXISTS handle_telemetry (
+                     recipe      TEXT NOT NULL,
+                     error_code  TEXT NOT NULL,
+                     item_kind   TEXT NOT NULL,
+                     target      TEXT NOT NULL,
+                     expands     INTEGER NOT NULL DEFAULT 0,
+                     emits       INTEGER NOT NULL DEFAULT 0,
+                     PRIMARY KEY (recipe, error_code, item_kind, target)
+                 );
+                 CREATE TABLE IF NOT EXISTS session_states (
+                     id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                     session_id   TEXT NOT NULL,
+                     turn         INTEGER NOT NULL,
+                     state_hash   TEXT NOT NULL,
+                     diff_hash    TEXT NOT NULL,
+                     diff_summary TEXT NOT NULL DEFAULT '',
+                     diag_codes   TEXT NOT NULL,
+                     diag_count   INTEGER NOT NULL DEFAULT 0,
+                     action       TEXT NOT NULL,
+                     created_at   INTEGER NOT NULL
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_session_states ON session_states(session_id, turn);
+                 CREATE TABLE IF NOT EXISTS runbooks (
+                     id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                     error_template  TEXT NOT NULL,
+                     error_code      TEXT NOT NULL,
+                     resolution_diff TEXT NOT NULL,
+                     files_changed   TEXT NOT NULL,
+                     created_at      INTEGER NOT NULL,
+                     success_count   INTEGER NOT NULL DEFAULT 1
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_runbooks_err ON runbooks(error_code);
+                 CREATE TABLE IF NOT EXISTS session_diagnostics (
+                     id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                     session_id      TEXT NOT NULL,
+                     turn            INTEGER NOT NULL,
+                     error_code      TEXT NOT NULL,
+                     error_template  TEXT NOT NULL,
+                     exit_code       INTEGER NOT NULL,
+                     resolved        INTEGER NOT NULL DEFAULT 0,
+                     created_at      INTEGER NOT NULL
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_session_diag ON session_diagnostics(session_id, turn);
+                 PRAGMA user_version = 3;",
+            )?;
+        }
+        if user_version < 3 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS session_diagnostics (
+                     id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                     session_id      TEXT NOT NULL,
+                     turn            INTEGER NOT NULL,
+                     error_code      TEXT NOT NULL,
+                     error_template  TEXT NOT NULL,
+                     exit_code       INTEGER NOT NULL,
+                     resolved        INTEGER NOT NULL DEFAULT 0,
+                     created_at      INTEGER NOT NULL
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_session_diag ON session_diagnostics(session_id, turn);
+                 PRAGMA user_version = 3;",
+            )?;
+        }
+        let _ = conn.execute("ALTER TABLE session_states ADD COLUMN diff_summary TEXT NOT NULL DEFAULT ''", []);
+        let _ = conn.execute("ALTER TABLE session_states ADD COLUMN diag_count INTEGER NOT NULL DEFAULT 0", []);
+        Ok(Self { conn, dir })
+    }
+
+    pub fn conn(&self) -> &Connection {
+        &self.conn
+    }
+
+    pub fn conn_mut(&mut self) -> &mut Connection {
+        &mut self.conn
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Stores `data` and returns its expand handle. Identical content shares one handle.
+    pub fn put(&self, kind: &str, label: &str, data: &[u8]) -> Result<String> {
+        let handle = handle_for(data);
+        let exists: bool = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM blobs WHERE handle = ?1",
+                params![handle],
+                |_| Ok(true),
+            )
+            .optional()?
+            .unwrap_or(false);
+        if !exists {
+            let compressed = zstd::encode_all(data, 1)?;
+            self.conn.execute(
+                "INSERT OR IGNORE INTO blobs (handle, kind, label, size, data, created)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![handle, kind, label, data.len() as i64, compressed, now()],
+            )?;
+        }
+        Ok(handle)
+    }
+
+    /// Looks up a handle, with or without its `h:` prefix.
+    pub fn get(&self, handle: &str) -> Result<Option<(BlobMeta, Vec<u8>)>> {
+        let handle = normalize(handle);
+        let row = self
+            .conn
+            .query_row(
+                "SELECT kind, label, size, data FROM blobs WHERE handle = ?1",
+                params![handle],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Vec<u8>>(3)?)),
+            )
+            .optional()?;
+        let Some((kind, label, size, data)) = row else { return Ok(None) };
+        let data = zstd::decode_all(data.as_slice())?;
+        Ok(Some((BlobMeta { handle, kind, label, size: size as usize }, data)))
+    }
+
+    pub fn cache_get(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM cache WHERE key = ?1", params![key], |r| r.get(0))
+            .optional()?)
+    }
+
+    pub fn cache_put(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO cache (key, value, created) VALUES (?1, ?2, ?3)",
+            params![key, value, now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_session_brief(&self, session_id: &str) -> Result<Option<String>> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT brief_data FROM sessions WHERE session_id = ?1",
+                params![session_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn set_session_brief(&self, session_id: &str, brief_data: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO sessions (session_id, brief_data, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(session_id) DO UPDATE SET brief_data = excluded.brief_data, updated_at = excluded.updated_at",
+            params![session_id, brief_data, now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn record_handle_emit(&self, recipe: &str, error_code: &str, item_kind: &str, target: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO handle_telemetry (recipe, error_code, item_kind, target, emits, expands)
+             VALUES (?1, ?2, ?3, ?4, 1, 0)
+             ON CONFLICT(recipe, error_code, item_kind, target) DO UPDATE SET emits = emits + 1",
+            params![recipe, error_code, item_kind, target],
+        )?;
+        Ok(())
+    }
+
+    pub fn record_handle_expand(&self, handle: &str) -> Result<()> {
+        let norm = normalize(handle);
+        self.conn.execute(
+            "UPDATE handle_telemetry SET expands = expands + 1 WHERE target = ?1 OR target LIKE ?2",
+            params![norm, format!("%{norm}%")],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_expand_probability(&self, recipe: &str, error_code: &str, item_kind: &str) -> Result<f64> {
+        let row: Option<(i64, i64)> = self.conn.query_row(
+            "SELECT COALESCE(SUM(expands), 0), COALESCE(SUM(emits), 0)
+             FROM handle_telemetry
+             WHERE (recipe = ?1 OR ?1 = '') AND (error_code = ?2 OR ?2 = '') AND (item_kind = ?3 OR ?3 = '')",
+            params![recipe, error_code, item_kind],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        ).optional()?;
+
+        let (expands, emits) = row.unwrap_or((0, 0));
+        // Laplace smoothing: (expands + 1) / (emits + 2)
+        let prob = (expands as f64 + 1.0) / (emits as f64 + 2.0);
+        Ok(prob)
+    }
+}
+
+pub fn handle_for(data: &[u8]) -> String {
+    format!("h:{:012x}", xxh3_64(data) >> 16)
+}
+
+fn normalize(handle: &str) -> String {
+    let h = handle.trim();
+    if h.starts_with("h:") { h.to_string() } else { format!("h:{h}") }
+}
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blob_roundtrip_and_dedup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(tmp.path()).unwrap();
+        let h1 = store.put("cmd", "cargo test", b"hello output").unwrap();
+        let h2 = store.put("cmd", "again", b"hello output").unwrap();
+        assert_eq!(h1, h2);
+        let (meta, data) = store.get(h1.trim_start_matches("h:")).unwrap().unwrap();
+        assert_eq!(data, b"hello output");
+        assert_eq!(meta.label, "cargo test");
+        assert!(store.get("h:000000000000").unwrap().is_none());
+    }
+
+    #[test]
+    fn cache_roundtrip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(tmp.path()).unwrap();
+        assert!(store.cache_get("k").unwrap().is_none());
+        store.cache_put("k", "v1").unwrap();
+        store.cache_put("k", "v2").unwrap();
+        assert_eq!(store.cache_get("k").unwrap().as_deref(), Some("v2"));
+    }
+
+    #[test]
+    fn session_brief_roundtrip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(tmp.path()).unwrap();
+        assert!(store.get_session_brief("sess1").unwrap().is_none());
+        store.set_session_brief("sess1", "brief_content_v1").unwrap();
+        assert_eq!(store.get_session_brief("sess1").unwrap().as_deref(), Some("brief_content_v1"));
+        store.set_session_brief("sess1", "brief_content_v2").unwrap();
+        assert_eq!(store.get_session_brief("sess1").unwrap().as_deref(), Some("brief_content_v2"));
+    }
+
+    #[test]
+    fn test_markov_handle_probability_math() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(tmp.path()).unwrap();
+
+        // Baseline unobserved: (0 + 1) / (0 + 2) = 0.5
+        let p0 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        assert!((p0 - 0.5).abs() < 1e-6);
+
+        // Emit once: (0 + 1) / (1 + 2) = 1/3
+        store.record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc1").unwrap();
+        let p1 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        assert!((p1 - (1.0 / 3.0)).abs() < 1e-6);
+
+        // Expand once: (1 + 1) / (1 + 2) = 2/3 ≈ 0.667 < 0.75
+        store.record_handle_expand("h:abc1").unwrap();
+        let p2 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        assert!((p2 - (2.0 / 3.0)).abs() < 1e-6);
+
+        // Emit second time, expand second time: (2 + 1) / (2 + 2) = 3/4 = 0.75 >= 0.75
+        store.record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc2").unwrap();
+        store.record_handle_expand("h:abc2").unwrap();
+        let p3 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        assert!((p3 - 0.75).abs() < 1e-6);
+
+        // Emit third time, expand third time: (3 + 1) / (3 + 2) = 4/5 = 0.80
+        store.record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc3").unwrap();
+        store.record_handle_expand("h:abc3").unwrap();
+        let p4 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        assert!((p4 - 0.80).abs() < 1e-6);
+    }
+}

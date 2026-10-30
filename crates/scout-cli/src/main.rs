@@ -1,0 +1,1649 @@
+use anyhow::{anyhow, bail, Context, Result};
+use clap::{Parser, Subcommand};
+use rustyline::error::ReadlineError;
+use rustyline::DefaultEditor;
+use scout_brief::{apply_delta, assemble, render_markdown, run_section, workspace_section, BriefSnapshot};
+use scout_daemon::EngineService;
+use scout_shell::{execute, ExecOptions, RunReport};
+use scout_store::Store;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+#[derive(Parser)]
+#[command(name = "scout", version, about = "Does the deterministic legwork and briefs the LLM with the result")]
+struct Cli {
+    /// Workspace root (default: nearest git root above the current directory).
+    #[arg(long, global = true)]
+    root: Option<PathBuf>,
+    /// Custom .scout store directory (or SCOUT_STORE env var).
+    #[arg(long, global = true)]
+    store: Option<PathBuf>,
+    /// Machine-readable JSON output.
+    #[arg(long, global = true)]
+    json: bool,
+    /// Comma-separated list of JSON fields to output (default: all).
+    #[arg(long, global = true, default_value = "all")]
+    json_fields: String,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Run a command; report parsed errors, failing tests and a summary instead of raw output.
+    Run {
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+        #[command(flatten)]
+        exec: ExecArgs,
+        /// Token budget for the report.
+        #[arg(long, default_value_t = 800)]
+        budget: usize,
+        /// Minimize test execution to only test fixtures impacted by uncommitted changes.
+        #[arg(long)]
+        impact: bool,
+        /// Session identifier for tracking turn states and runbooks (or SCOUT_SESSION env var).
+        #[arg(long)]
+        session: Option<String>,
+    },
+    /// Run project tests (auto-detects cargo test, dotnet test, pytest, etc.) with optional impact minimization.
+    Test {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+        #[command(flatten)]
+        exec: ExecArgs,
+        /// Token budget for the report.
+        #[arg(long, default_value_t = 800)]
+        budget: usize,
+        /// Minimize test execution to only test fixtures impacted by uncommitted changes.
+        #[arg(long)]
+        impact: bool,
+        /// Session identifier for tracking turn states and runbooks (or SCOUT_SESSION env var).
+        #[arg(long)]
+        session: Option<String>,
+    },
+    /// Gather everything for a task and emit one token-budgeted Brief for an LLM.
+    Brief {
+        task: String,
+        /// Explicit recipe name (e.g. explore, diagnose-build, find).
+        #[arg(long)]
+        recipe: Option<String>,
+        /// Command to run and include (repeatable; runs in parallel).
+        #[arg(long = "run", value_name = "CMD")]
+        runs: Vec<String>,
+        #[command(flatten)]
+        exec: ExecArgs,
+        #[arg(long, default_value_t = 4000)]
+        budget: usize,
+        /// Session identifier for delta briefs (or SCOUT_SESSION env var).
+        #[arg(long)]
+        session: Option<String>,
+        /// Restrict brief generation to read-only operations without running commands or mutating workspace.
+        #[arg(long)]
+        read_only: bool,
+        /// Maximum milliseconds to spend on indexing when --read-only is enabled.
+        #[arg(long, default_value_t = 3000)]
+        index_budget_ms: u64,
+        /// Type-shape closure depth (1 or 2, default: 2).
+        #[arg(long, default_value_t = 2)]
+        typeshape_depth: usize,
+    },
+    /// Compress text from a file or stdin to fit a token budget.
+    Pack {
+        file: Option<PathBuf>,
+        #[arg(long, default_value_t = 1000)]
+        budget: usize,
+        /// Redact API keys, private certificates, JWT tokens, AWS credentials, and passwords.
+        #[arg(long)]
+        redact_secrets: bool,
+    },
+    /// Count tokens (o200k) in a file or stdin.
+    Tokens { file: Option<PathBuf> },
+    /// Print the full content behind an expand handle.
+    Expand {
+        handle: String,
+        /// Line range, 1-based inclusive: `40:80`, `40:` or `:80`.
+        #[arg(long)]
+        lines: Option<String>,
+        /// Only lines matching this regex, with line numbers.
+        #[arg(long)]
+        grep: Option<String>,
+    },
+    /// Update or inspect the repository file index.
+    Index,
+    /// Search code using hybrid BM25 lexical, exact matching, and MMR reranking.
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long, default_value_t = 1500)]
+        budget: usize,
+        #[arg(long)]
+        regex: bool,
+        /// Scope search to a sub-project name or path prefix.
+        #[arg(long)]
+        scope: Option<String>,
+        /// Enable conceptual/semantic search expansion.
+        #[arg(long)]
+        semantic: bool,
+    },
+    /// Emit a PageRank repo map under a token budget.
+    Map {
+        #[arg(long, default_value_t = 2000)]
+        budget: usize,
+        #[arg(long)]
+        focus: Option<String>,
+        #[arg(long)]
+        contracts: bool,
+        /// Scope repo map to a sub-project name or path prefix.
+        #[arg(long)]
+        scope: Option<String>,
+    },
+    /// List detected sub-projects in a multi-root workspace.
+    Projects,
+    /// Run as a Model Context Protocol (MCP) server over stdio.
+    Mcp,
+    /// Manage the background scout daemon.
+    Daemon {
+        #[command(subcommand)]
+        action: DaemonAction,
+    },
+    /// Store a memory with automatic deduplication, importance, and tags.
+    Remember {
+        content: String,
+        #[arg(long)]
+        key: Option<String>,
+        #[arg(long, default_value = "semantic")]
+        kind: String,
+        #[arg(long, default_value_t = 1.0)]
+        importance: f64,
+        #[arg(long, default_value = "workspace")]
+        scope: String,
+        #[arg(long, value_delimiter = ',')]
+        tags: Vec<String>,
+    },
+    /// Recall memories relevant to a query, scored by BM25, recency, and importance.
+    Recall {
+        query: String,
+        #[arg(long, default_value_t = 8)]
+        limit: usize,
+        #[arg(long, default_value_t = 500)]
+        budget: usize,
+        #[arg(long)]
+        scope: Option<String>,
+        #[arg(long)]
+        kind: Option<String>,
+    },
+    /// Consolidate and prune memories.
+    Memory {
+        #[command(subcommand)]
+        action: MemoryAction,
+    },
+    /// Fetch web content or search the web with privacy providers.
+    Web {
+        #[command(subcommand)]
+        action: WebAction,
+    },
+    /// Inspect or execute declarative task recipes.
+    Recipe {
+        #[command(subcommand)]
+        action: RecipeAction,
+    },
+    /// Interactive REPL with auto-session persistence, command routing, and delta briefs.
+    Repl {
+        #[arg(long, default_value_t = 4000)]
+        budget: usize,
+        #[arg(long)]
+        session: Option<String>,
+    },
+    /// Run token-savings and fact-retention evaluation across tasks from a TOML tasks file.
+    Eval {
+        /// Path to evaluation tasks TOML file (default: engine/eval/tasks.toml or eval/tasks.toml)
+        #[arg(long)]
+        tasks: Option<PathBuf>,
+        #[arg(long, default_value_t = 2000)]
+        budget: usize,
+    },
+    /// Static program slice isolating causal lines or downstream dataflow for a bug.
+    Slice {
+        /// Target in format `path/to/file.ext:line`
+        target: String,
+        /// Target variable name to slice on (optional)
+        #[arg(long)]
+        var: Option<String>,
+        /// Forward slice tracing downstream dataflow instead of backward slice
+        #[arg(long)]
+        forward: bool,
+        /// Include one-hop caller sites of the enclosing function
+        #[arg(long)]
+        callers: bool,
+    },
+    /// Transitive impact analysis and blast radius for a symbol or file.
+    Impact {
+        /// Symbol name or file path
+        target: String,
+        /// Maximum search depth
+        #[arg(long, default_value_t = 3)]
+        depth: usize,
+        /// Token budget for report
+        #[arg(long, default_value_t = 1500)]
+        budget: usize,
+    },
+    /// Code dependency graph analysis (Tarjan's SCC and cycle detection).
+    Graph {
+        #[command(subcommand)]
+        action: GraphAction,
+    },
+    /// AST-validated code patching and verification.
+    Patch {
+        #[command(subcommand)]
+        action: PatchAction,
+    },
+    /// Symbolic contracts, panic sites, and guard annotations.
+    Contracts {
+        /// File path or symbol
+        target: String,
+    },
+    /// Automated regression blame correlator connecting failures to recent diffs.
+    Regression {
+        /// Optional stack trace or failure log file
+        #[arg(long)]
+        trace: Option<PathBuf>,
+    },
+    /// 3-way AST merge: merge non-overlapping symbol additions and resolve git conflicts.
+    Merge {
+        /// Conflicted file path to resolve in-place, or base file when using 3-way options.
+        file: Option<PathBuf>,
+        /// Common ancestor file for 3-way merge.
+        #[arg(long)]
+        base: Option<PathBuf>,
+        /// Current branch version (ours) for 3-way merge.
+        #[arg(long)]
+        ours: Option<PathBuf>,
+        /// Incoming branch version (theirs) for 3-way merge.
+        #[arg(long)]
+        theirs: Option<PathBuf>,
+        /// Output file path (defaults to in-place edit of file/ours).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum GraphAction {
+    /// Detect strongly connected components and circular dependency cycles.
+    Scc,
+    /// Report circular dependency cycles and suggested topological order.
+    Cycles,
+}
+
+#[derive(Subcommand)]
+enum PatchAction {
+    /// Apply patch diff to a file with AST syntax and scope verification.
+    Apply {
+        /// Target file to patch
+        file: PathBuf,
+        /// Unified diff file or replacement hunk file
+        diff: PathBuf,
+        /// Validate AST before writing to disk
+        #[arg(long, default_value_t = true)]
+        validate_ast: bool,
+        /// Force apply even if language grammar is unsupported
+        #[arg(long, default_value_t = false)]
+        force: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum RecipeAction {
+    /// List all available built-in, global, and workspace recipes.
+    List,
+    /// Run a specific recipe by name.
+    Run {
+        name: String,
+        #[arg(default_value = "")]
+        task: String,
+        #[arg(long, default_value_t = 4000)]
+        budget: usize,
+        #[arg(long)]
+        session: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum WebAction {
+    /// Fetch and extract clean Markdown from a web URL, reduced to fit token budget.
+    Fetch {
+        url: String,
+        #[arg(long)]
+        query: Option<String>,
+        #[arg(long, default_value_t = 1200)]
+        budget: usize,
+    },
+    /// Search the web with privacy-respecting search providers and optionally fetch results.
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 3)]
+        fetch: usize,
+        #[arg(long, default_value_t = 2000)]
+        budget: usize,
+    },
+}
+
+#[derive(Subcommand)]
+enum MemoryAction {
+    /// Consolidate old episodic memories into semantic ones and prune dead memories.
+    Consolidate,
+}
+
+#[derive(Subcommand)]
+enum DaemonAction {
+    /// Start the background daemon.
+    Start {
+        /// Run in foreground instead of spawning background process.
+        #[arg(long)]
+        foreground: bool,
+    },
+    /// Stop the background daemon.
+    Stop,
+    /// Check if the daemon is currently running.
+    Status,
+}
+
+#[derive(clap::Args)]
+struct ExecArgs {
+    /// Seconds before the command's process group is killed.
+    #[arg(long, default_value_t = 600)]
+    timeout: u64,
+    /// Always run, even if an identical workspace state has a cached result.
+    #[arg(long)]
+    no_cache: bool,
+    /// Skip the destructive-command guard.
+    #[arg(long)]
+    allow_unsafe: bool,
+}
+
+fn main() -> ExitCode {
+    match real_main() {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("scout: {e:#}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn real_main() -> Result<ExitCode> {
+    let cli = Cli::parse();
+    if let Some(ref s) = cli.store {
+        std::env::set_var("SCOUT_STORE", s);
+    }
+    let cwd = std::env::current_dir()?;
+    let root = cli.root.clone().unwrap_or_else(|| scout_core::find_root(&cwd));
+
+    match cli.cmd {
+        Cmd::Run { command, exec, budget, impact, session } => {
+            let store = Store::open(&root)?;
+            let cmd_str = command.join(" ");
+            let mut effective_cmd = cmd_str.clone();
+
+            if impact {
+                if let Ok(output) = std::process::Command::new("git")
+                    .args(["diff", "--name-only", "HEAD"])
+                    .current_dir(&root)
+                    .output()
+                {
+                    if output.status.success() {
+                        let stdout = String::from_utf8_lossy(&output.stdout);
+                        let changed_files: Vec<&str> = stdout.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+                        let mut affected_tests = std::collections::HashSet::new();
+                        for cf in changed_files {
+                            if let Ok(rep) = scout_code::analyze_impact(store.conn(), cf, 2, 0.1) {
+                                for t in rep.affected_tests {
+                                    affected_tests.insert(t);
+                                }
+                            }
+                        }
+                        if !affected_tests.is_empty() {
+                            let mut tests_vec: Vec<String> = affected_tests.into_iter().collect();
+                            tests_vec.sort();
+                            eprintln!("scout impact: targeting {} affected test fixture(s): {}", tests_vec.len(), tests_vec.join(", "));
+                            effective_cmd = scout_code::build_impact_test_command(&cmd_str, &tests_vec);
+                        } else {
+                            eprintln!("scout impact: no affected tests mapped from git diff; falling back to full suite");
+                        }
+                    }
+                }
+            }
+
+            let started = Instant::now();
+            let report = execute(Some(&store), &effective_cmd, &exec.options(cwd, budget / 2))?;
+
+            let session_id = session.or_else(|| std::env::var("SCOUT_SESSION").ok());
+            if let Some(ref sid) = session_id {
+                let exit_code = report.exit_code.unwrap_or(0);
+                let mut text_lines = Vec::new();
+                for d in &report.diagnostics {
+                    text_lines.push(format!("error[{}] {}", d.code.as_deref().unwrap_or(""), d.message));
+                }
+                for t in &report.failing_tests {
+                    text_lines.push(format!("test {} failed", t.name));
+                }
+                let sigs = scout_memory::extract_diagnostic_signatures(&text_lines);
+                let _ = scout_memory::auto_harvest_runbook(
+                    store.conn(),
+                    &root,
+                    sid,
+                    exit_code,
+                    &sigs,
+                );
+            }
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                let brief = assemble(&report.command, vec![run_section(&report)], report.raw_tokens, budget, ms(started));
+                print!("{}", render_markdown(&brief));
+            }
+            Ok(exit_code_of(&report))
+        }
+        Cmd::Test { args, exec, budget, impact, session } => {
+            let project_info = scout_recipes::detect_project(&root);
+            let test_cmd = if !args.is_empty() {
+                args
+            } else if let Some(cmd) = project_info.test_command {
+                cmd.split_whitespace().map(|s| s.to_string()).collect()
+            } else {
+                vec!["cargo".to_string(), "test".to_string()]
+            };
+
+            let store = Store::open(&root)?;
+            let cmd_str = test_cmd.join(" ");
+            let mut effective_cmd = cmd_str.clone();
+
+            if impact {
+                if let Ok(output) = std::process::Command::new("git")
+                    .args(["diff", "--name-only", "HEAD"])
+                    .current_dir(&root)
+                    .output()
+                {
+                    if output.status.success() {
+                        let stdout = String::from_utf8_lossy(&output.stdout);
+                        let changed_files: Vec<&str> = stdout.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+                        let mut affected_tests = std::collections::HashSet::new();
+                        for cf in changed_files {
+                            if let Ok(rep) = scout_code::analyze_impact(store.conn(), cf, 2, 0.1) {
+                                for t in rep.affected_tests {
+                                    affected_tests.insert(t);
+                                }
+                            }
+                        }
+                        if !affected_tests.is_empty() {
+                            let mut tests_vec: Vec<String> = affected_tests.into_iter().collect();
+                            tests_vec.sort();
+                            eprintln!("scout impact: targeting {} affected test fixture(s): {}", tests_vec.len(), tests_vec.join(", "));
+                            effective_cmd = scout_code::build_impact_test_command(&cmd_str, &tests_vec);
+                        } else {
+                            eprintln!("scout impact: no affected tests mapped from git diff; falling back to full suite");
+                        }
+                    }
+                }
+            }
+
+            let started = Instant::now();
+            let report = execute(Some(&store), &effective_cmd, &exec.options(cwd, budget / 2))?;
+
+            let session_id = session.or_else(|| std::env::var("SCOUT_SESSION").ok());
+            if let Some(ref sid) = session_id {
+                let exit_code = report.exit_code.unwrap_or(0);
+                let mut text_lines = Vec::new();
+                for d in &report.diagnostics {
+                    text_lines.push(format!("error[{}] {}", d.code.as_deref().unwrap_or(""), d.message));
+                }
+                for t in &report.failing_tests {
+                    text_lines.push(format!("test {} failed", t.name));
+                }
+                let sigs = scout_memory::extract_diagnostic_signatures(&text_lines);
+                let _ = scout_memory::auto_harvest_runbook(
+                    store.conn(),
+                    &root,
+                    sid,
+                    exit_code,
+                    &sigs,
+                );
+            }
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                let brief = assemble(&report.command, vec![run_section(&report)], report.raw_tokens, budget, ms(started));
+                print!("{}", render_markdown(&brief));
+            }
+            Ok(exit_code_of(&report))
+        }
+        Cmd::Brief { task, recipe, runs, exec, budget, session, read_only, index_budget_ms, typeshape_depth } => {
+            if read_only && !runs.is_empty() {
+                anyhow::bail!("--run cannot be used with --read-only");
+            }
+            let started = Instant::now();
+            let session_id = session.or_else(|| std::env::var("SCOUT_SESSION").ok());
+
+            let mut brief = if runs.is_empty() {
+                // Route through declarative recipes or run explicitly requested recipe
+                scout_recipes::run_recipe_or_route_with_index_budget(
+                    &root,
+                    &task,
+                    recipe.as_deref(),
+                    budget,
+                    read_only,
+                    Some(index_budget_ms),
+                )?
+            } else {
+                // Explicit parallel multi-command run
+                let per_cmd = (budget / (runs.len().max(1) * 2)).max(150);
+                let opts = exec.options(cwd, per_cmd);
+                let (root_ref, opts_ref) = (&root, &opts);
+                let reports: Vec<Result<RunReport>> = std::thread::scope(|s| {
+                    let handles: Vec<_> = runs
+                        .iter()
+                        .map(|c| {
+                            s.spawn(move || execute(Some(&Store::open(root_ref)?), c, opts_ref))
+                        })
+                        .collect();
+                    handles.into_iter().map(|h| h.join().unwrap_or_else(|_| bail!("command thread panicked"))).collect()
+                });
+
+                let mut sections = vec![workspace_section(&root)];
+                let mut raw = 0;
+                for r in reports {
+                    let r = r?;
+                    raw += r.raw_tokens;
+                    sections.push(run_section(&r));
+                }
+                assemble(&task, sections, raw, budget, ms(started))
+            };
+
+            // Delta brief handling
+            if let Some(ref sid) = session_id {
+                if let Ok(store) = Store::open(&root) {
+                    // Loop detection & circuit breaker
+                    let mut diag_codes = Vec::new();
+                    for s in &brief.sections {
+                        for item in &s.items {
+                            if item.text.contains("error[") || item.text.contains("CS") || item.text.contains("TS") {
+                                diag_codes.push(item.text.chars().take(40).collect());
+                            }
+                        }
+                    }
+                    if let Ok(alert) = scout_brief::record_and_check_loop(store.conn(), sid, &root, &diag_codes, &task) {
+                        if alert.detected {
+                            if let Some(warn) = alert.warning_markdown {
+                                let mut alert_sec = scout_core::Section::new("Circuit Breaker", false);
+                                alert_sec.items.push(scout_core::Item::pinned(warn));
+                                brief.sections.insert(0, alert_sec);
+                            }
+                        }
+                    }
+
+                    if let Ok(Some(prev_json)) = store.get_session_brief(sid) {
+                        if let Ok(prev_snap) = serde_json::from_str::<BriefSnapshot>(&prev_json) {
+                            apply_delta(&mut brief, &prev_snap);
+                        }
+                    }
+                    let snap = BriefSnapshot::from_brief(&brief);
+                    if let Ok(snap_json) = serde_json::to_string(&snap) {
+                        let _ = store.set_session_brief(sid, &snap_json);
+                    }
+
+                    // Auto-harvest runbook when failing signatures from earlier turn turn green
+                    let mut brief_exit_code = 0;
+                    let mut brief_err_lines = Vec::new();
+                    for s in &brief.sections {
+                        if s.title.starts_with("$ ") {
+                            if let Some(pos) = s.title.find("· exit ") {
+                                if let Some(num_str) = s.title[pos + 7..].split_whitespace().next() {
+                                    if let Ok(code) = num_str.parse::<i32>() {
+                                        if code != 0 {
+                                            brief_exit_code = code;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        for item in &s.items {
+                            if item.text.contains("error") || item.text.contains("CS") || item.text.contains("TS") || item.text.contains("failed") {
+                                for line in item.text.lines() {
+                                    if line.contains("error") || line.contains("FAILED") {
+                                        brief_err_lines.push(line.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let brief_sigs = scout_memory::extract_diagnostic_signatures(&brief_err_lines);
+                    let _ = scout_memory::auto_harvest_runbook(
+                        store.conn(),
+                        &root,
+                        sid,
+                        brief_exit_code,
+                        &brief_sigs,
+                    );
+                }
+            }
+
+            // High-signal architectural enhancements: Co-Change warnings & Type Shapes
+            if let Ok(store) = Store::open(&root) {
+                let mut active_files = Vec::new();
+                for s in &brief.sections {
+                    for item in &s.items {
+                        if let Some(scout_core::Provenance::File { path, .. }) = &item.source {
+                            active_files.push(path.clone());
+                        }
+                    }
+                }
+                if let Ok(warnings) = scout_index::query_coupling_warnings(store.conn(), &active_files) {
+                    if !warnings.is_empty() {
+                        let mut coup_sec = scout_core::Section::new("Co-Change Temporal Coupling", false);
+                        for w in warnings {
+                            coup_sec.items.push(scout_core::Item::new(w, 8.0));
+                        }
+                        brief.sections.push(coup_sec);
+                    }
+                }
+
+                // Type-shape closure triggered from resolved symbols in brief
+                if let Some(shape_sec) = scout_code::build_type_shapes_section(
+                    store.conn(),
+                    &root,
+                    &brief.sections,
+                    typeshape_depth,
+                    budget,
+                ) {
+                    let raw = brief.stats.raw_tokens + scout_pack::tokens::count(&shape_sec.items[0].text);
+                    let mut all_sections = brief.sections;
+                    all_sections.push(shape_sec);
+                    brief = assemble(&task, all_sections, raw, budget, brief.stats.elapsed_ms);
+                }
+
+                // Episodic Runbook Historical Fix matching
+                let mut runbook_hint = None;
+                for s in &brief.sections {
+                    if runbook_hint.is_some() { break; }
+                    for item in &s.items {
+                        if item.text.contains("error[") || item.text.contains("CS") || item.text.contains("TS") || item.text.contains("failed") {
+                            for line in item.text.lines() {
+                                if line.contains("error") || line.contains("FAILED") {
+                                    let trimmed = line.trim();
+                                    let code = if let Some(start) = trimmed.find("error[") {
+                                        trimmed[start..].split(']').next().map(|c| c.trim_start_matches("error[")).unwrap_or("")
+                                    } else if let Some(idx) = trimmed.find("CS") {
+                                        trimmed[idx..].split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("")
+                                    } else {
+                                        ""
+                                    };
+                                    if let Ok(Some(matched_rb)) = scout_memory::find_matching_runbook(store.conn(), code, trimmed) {
+                                        runbook_hint = Some(scout_memory::format_runbook_hint(&matched_rb));
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if runbook_hint.is_some() { break; }
+                    }
+                }
+                if let Some(hint_md) = runbook_hint {
+                    let mut rb_sec = scout_core::Section::new("Historical Fixes & Runbooks", false);
+                    rb_sec.items.push(scout_core::Item::new(hint_md, 9.0));
+                    brief.sections.push(rb_sec);
+                }
+                if let Ok(store) = Store::open(&root) {
+                    let r_name = recipe.as_deref().unwrap_or("custom");
+                    scout_recipes::record_and_apply_markov_inlining(Some(&store), r_name, &mut brief, budget);
+                }
+            }
+
+            if cli.json {
+                brief.markdown = Some(render_markdown(&brief));
+                print_brief_json(&brief, &cli.json_fields)?;
+            } else {
+                print!("{}", render_markdown(&brief));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Pack { file, budget, redact_secrets } => {
+            let mut text = read_input(file)?;
+            if redact_secrets {
+                text = scout_pack::redact_secrets(&text);
+            }
+            let c = scout_pack::compress::compress(&text, budget);
+            if cli.json {
+                println!("{}", serde_json::json!({ "text": c.text, "raw_tokens": c.raw_tokens, "tokens": c.tokens }));
+            } else {
+                println!("{}", c.text);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Tokens { file } => {
+            let n = scout_pack::tokens::count(&read_input(file)?);
+            if cli.json {
+                println!("{}", serde_json::json!({ "tokens": n }));
+            } else {
+                println!("{n}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Expand { handle, lines, grep } => {
+            if let Ok(store) = Store::open(&root) {
+                let _ = store.record_handle_expand(&handle);
+            }
+            let service = scout_daemon::get_service(&root);
+            let expanded = service.expand(&handle, lines.as_deref(), grep.as_deref())?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&expanded)?);
+            } else {
+                io::stdout().write_all(expanded.text.as_bytes())?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Index => {
+            let service = scout_daemon::get_service(&root);
+            let stats = service.refresh()?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&stats)?);
+            } else {
+                println!(
+                    "Indexed files in {}ms (+{}, ~{}, -{})",
+                    stats.ms, stats.added, stats.changed, stats.removed
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Search { query, limit, budget, regex, scope, semantic: _ } => {
+            let service = scout_daemon::get_service(&root);
+            let res = service.search_scoped(&query, limit, budget, regex, scope.as_deref())?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&res)?);
+            } else {
+                let has_evidence = !res.items.is_empty();
+                let section = scout_core::Section {
+                    title: format!("Search: \"{}\" ({} results, {}ms)", res.query, res.items.len(), res.elapsed_ms),
+                    stable: false,
+                    items: res.items,
+                    handle: None,
+                    elided: 0,
+                };
+                let brief = scout_core::Brief {
+                    task: format!("search \"{query}\""),
+                    sections: vec![section],
+                    stats: scout_core::Stats {
+                        raw_tokens: 0,
+                        packed_tokens: res.packed_tokens,
+                        budget,
+                        elapsed_ms: res.elapsed_ms,
+                    },
+                    evidence: has_evidence,
+                    markdown: None,
+                };
+                print!("{}", render_markdown(&brief));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Map { budget, focus, contracts, scope } => {
+            let service = scout_daemon::get_service(&root);
+            let map = service.map_scoped(budget, focus.as_deref(), contracts, scope.as_deref())?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&map)?);
+            } else {
+                print!("{}", map.text);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Projects => {
+            let subprojects = scout_code::detect_subprojects(&root);
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&subprojects)?);
+            } else {
+                println!("Detected {} sub-projects:", subprojects.len());
+                for sp in subprojects {
+                    println!("- {} [{}] ({}) -> {}", sp.name, sp.project_type, sp.path, sp.manifest);
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Mcp => {
+            let server = scout_mcp::McpServer::new(root);
+            server.run_stdio()?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Daemon { action } => match action {
+            DaemonAction::Start { foreground } => {
+                if foreground {
+                    println!("Starting scout daemon on {}...", root.display());
+                    let server = scout_daemon::server::DaemonServer::new(root)?;
+                    server.run()?;
+                } else {
+                    let exe = std::env::current_exe()?;
+                    let child = std::process::Command::new(exe)
+                        .arg("--root")
+                        .arg(&root)
+                        .arg("daemon")
+                        .arg("start")
+                        .arg("--foreground")
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn()?;
+
+                    let wait_start = Instant::now();
+                    while wait_start.elapsed() < Duration::from_secs(2) {
+                        if let Some(client) = scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50)) {
+                            if client.ping().unwrap_or(false) {
+                                break;
+                            }
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    println!("Scout daemon spawned in background (pid: {}).", child.id());
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+            DaemonAction::Stop => {
+                if let Some(client) = scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(100)) {
+                    // Send shutdown via client
+                    let _ = client.shutdown();
+                    println!("Daemon stopped.");
+                } else {
+                    println!("Daemon is not running.");
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+            DaemonAction::Status => {
+                if let Some(client) = scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50)) {
+                    if client.ping().unwrap_or(false) {
+                        println!("Scout daemon is running for {}", root.display());
+                        return Ok(ExitCode::SUCCESS);
+                    }
+                }
+                println!("Scout daemon is not running.");
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+        Cmd::Remember { content, key, kind, importance, scope, tags } => {
+            let mem_store = if scope == "global" {
+                scout_memory::MemoryStore::open_global()?
+            } else {
+                scout_memory::MemoryStore::open_workspace(&root)?
+            };
+
+            let mem = mem_store.remember(scout_memory::RememberOptions {
+                scope,
+                kind,
+                key,
+                content,
+                tags,
+                importance,
+            })?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&mem)?);
+            } else {
+                println!("Stored memory '{}' (id: {}, access_count: {})", mem.key, mem.id, mem.access_count);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Recall { query, limit, budget, scope, kind } => {
+            let mem_store = if scope.as_deref() == Some("global") {
+                scout_memory::MemoryStore::open_global()?
+            } else {
+                scout_memory::MemoryStore::open_workspace(&root)?
+            };
+
+            let memories = mem_store.recall(scout_memory::RecallOptions {
+                query,
+                scope,
+                kind,
+                limit,
+                budget,
+            })?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&memories)?);
+            } else {
+                println!("Recalled {} memories:", memories.len());
+                for mem in &memories {
+                    let score = mem.score.map(|s| format!("score: {:.2}, ", s)).unwrap_or_default();
+                    println!("- [{}] {} ({}{}accesses): {}", mem.kind, mem.key, score, mem.access_count, mem.content);
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Memory { action } => match action {
+            MemoryAction::Consolidate => {
+                let mem_store = scout_memory::MemoryStore::open_workspace(&root)?;
+                let rep = mem_store.consolidate()?;
+                if cli.json {
+                    println!("{}", serde_json::to_string_pretty(&rep)?);
+                } else {
+                    println!("Consolidation complete: {} episodic entries merged, {} pruned.", rep.consolidated, rep.pruned);
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+        Cmd::Web { action } => match action {
+            WebAction::Fetch { url, query, budget } => {
+                let store = Store::open(&root).ok();
+                let res = scout_web::fetch_and_extract(&url, query.as_deref(), budget, store.as_ref())?;
+                if cli.json {
+                    println!("{}", serde_json::to_string_pretty(&res)?);
+                } else {
+                    println!("{}", res.markdown);
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+            WebAction::Search { query, fetch, budget } => {
+                let store = Store::open(&root).ok();
+                let res = scout_web::web_search(&query, fetch, budget, store.as_ref())?;
+                if cli.json {
+                    println!("{}", serde_json::to_string_pretty(&res)?);
+                } else {
+                    println!("Search: \"{}\" ({} hits, {} pages fetched)\n", res.query, res.hits.len(), res.pages.len());
+                    for hit in &res.hits {
+                        println!("- [{}]({}): {}\n", hit.title, hit.url, hit.snippet);
+                    }
+                    for page in &res.pages {
+                        println!("\n---\n### [{}]({})\n\n{}\n", page.title, page.url, page.markdown);
+                    }
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+        Cmd::Recipe { action } => match action {
+            RecipeAction::List => {
+                let recipes = scout_recipes::load_all_recipes(&root);
+                if cli.json {
+                    println!("{}", serde_json::to_string_pretty(&recipes)?);
+                } else {
+                    println!("Available Scout recipes ({}):", recipes.len());
+                    for r in recipes {
+                        println!("  {:16} {}", r.name, r.description);
+                    }
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+            RecipeAction::Run { name, task, budget, session } => {
+                let session_id = session.or_else(|| std::env::var("SCOUT_SESSION").ok());
+                let task_str = if task.trim().is_empty() { format!("recipe: {}", name) } else { task };
+                let mut brief = scout_recipes::run_recipe_or_route(&root, &task_str, Some(&name), budget, false)?;
+
+                if let Some(ref sid) = session_id {
+                    if let Ok(store) = Store::open(&root) {
+                        if let Ok(Some(prev_json)) = store.get_session_brief(sid) {
+                            if let Ok(prev_snap) = serde_json::from_str::<BriefSnapshot>(&prev_json) {
+                                apply_delta(&mut brief, &prev_snap);
+                            }
+                        }
+                        let snap = BriefSnapshot::from_brief(&brief);
+                        if let Ok(snap_json) = serde_json::to_string(&snap) {
+                            let _ = store.set_session_brief(sid, &snap_json);
+                        }
+                    }
+                }
+
+                if cli.json {
+                    brief.markdown = Some(render_markdown(&brief));
+                    print_brief_json(&brief, &cli.json_fields)?;
+                } else {
+                    print!("{}", render_markdown(&brief));
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+        Cmd::Repl { budget, session } => {
+            run_repl(&root, budget, session)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Eval { tasks, budget } => {
+            let tasks_path = tasks
+                .or_else(|| {
+                    let p1 = root.join("engine/eval/tasks.toml");
+                    if p1.exists() {
+                        Some(p1)
+                    } else {
+                        let p2 = root.join("eval/tasks.toml");
+                        if p2.exists() { Some(p2) } else { None }
+                    }
+                })
+                .context("Could not find evaluation tasks TOML file. Specify --tasks <path>.")?;
+
+            let content = std::fs::read_to_string(&tasks_path)
+                .with_context(|| format!("Reading tasks from {}", tasks_path.display()))?;
+            let tasks_file: EvalTasksFile = toml::from_str(&content)
+                .with_context(|| format!("Parsing {}", tasks_path.display()))?;
+
+            run_eval(&root, tasks_file.task, budget, cli.json)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Slice { target, var, forward, callers } => {
+            let (path_str, line_str) = target.split_once(':').ok_or_else(|| anyhow!("target must be path:line"))?;
+            let line_num: usize = line_str.parse().map_err(|_| anyhow!("invalid line number"))?;
+            let full_path = root.join(path_str);
+            let mut res = if forward {
+                scout_code::forward_slice_file(&full_path, line_num, var.as_deref())?
+            } else {
+                scout_code::backward_slice_file(&full_path, line_num, var.as_deref())?
+            };
+            if callers {
+                if let Ok(store) = Store::open(&root) {
+                    res = scout_code::attach_caller_slices(store.conn(), &root, res)?;
+                }
+            }
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&res)?);
+            } else {
+                let mode_label = if forward { "Forward Slice" } else { "Backward Slice" };
+                println!(
+                    "### {} `{}` (line {} -> {} kept)\n```{}\n{}\n```",
+                    mode_label,
+                    res.function_name,
+                    line_num,
+                    res.kept_lines_count,
+                    scout_core::Lang::from_path(&full_path),
+                    res.sliced_text
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Impact { target, depth, budget } => {
+            let store = Store::open(&root)?;
+            let report = scout_code::analyze_impact(store.conn(), &target, depth, 0.05)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                let md = scout_code::format_impact_markdown(&report);
+                let section = scout_core::Section::new(format!("Impact: {}", report.target), false);
+                let _brief = assemble(&format!("impact {}", report.target), vec![section], 0, budget, 0);
+                print!("{md}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Graph { action } => {
+            let store = Store::open(&root)?;
+            let scc_report = scout_code::analyze_scc(store.conn())?;
+            match action {
+                GraphAction::Scc => {
+                    if cli.json {
+                        println!("{}", serde_json::to_string_pretty(&scc_report)?);
+                    } else {
+                        println!("### Strongly Connected Components ({} components across {} files)", scc_report.total_sccs, scc_report.total_nodes);
+                        println!("- Circular dependency cycles detected: {}", scc_report.cycles.len());
+                    }
+                }
+                GraphAction::Cycles => {
+                    if cli.json {
+                        println!("{}", serde_json::to_string_pretty(&scc_report.cycles)?);
+                    } else {
+                        println!("### Circular Dependency Cycles ({} detected)", scc_report.cycles.len());
+                        for (i, c) in scc_report.cycles.iter().enumerate() {
+                            println!("{}. Cycle between {} files: {}", i + 1, c.len(), c.join(" <-> "));
+                        }
+                        if !scc_report.topological_order.is_empty() {
+                            println!("\n### Suggested Topological Compilation Order:");
+                            for (i, layer) in scc_report.topological_order.iter().take(10).enumerate() {
+                                println!("  Layer {}: {}", i + 1, layer.join(", "));
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Patch { action } => {
+            match action {
+                PatchAction::Apply { file, diff, validate_ast, force } => {
+                    let full_file = root.join(&file);
+                    let diff_text = std::fs::read_to_string(&diff)?;
+                    let report = scout_code::apply_and_validate_patch(&full_file, &diff_text, validate_ast, force)?;
+                    if cli.json {
+                        println!("{}", serde_json::to_string_pretty(&report)?);
+                    } else if report.validation.valid {
+                        println!("Patch successfully verified and applied to `{}`", full_file.display());
+                    } else {
+                        eprintln!("Patch rejected for `{}`: {:?}", full_file.display(), report.validation.error_message);
+                        return Ok(ExitCode::from(1));
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Contracts { target } => {
+            let full_path = root.join(&target);
+            let contracts = if full_path.is_file() {
+                scout_code::extract_contracts_file(&full_path)?
+            } else {
+                Vec::new()
+            };
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&contracts)?);
+            } else {
+                println!("### Symbolic Contracts for `{target}`\n");
+                for c in &contracts {
+                    println!("- `{}` (lines {}-{}):\n  `{}`", c.function_name, c.line_start, c.line_end, c.summary_annotation);
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Regression { trace } => {
+            let store = Store::open(&root)?;
+            let failure_locations = if let Some(tr) = trace {
+                let content = std::fs::read_to_string(tr)?;
+                let parsed = scout_shell::parsers::parse("failure", &content);
+                parsed.diagnostics.into_iter().filter_map(|d| d.file.map(|f| (f, d.line))).collect()
+            } else {
+                Vec::new()
+            };
+            let report = scout_shell::correlate_regression(&root, Some(store.conn()), &failure_locations)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                print!("{}", scout_shell::format_regression_markdown(&report));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Merge { file, base, ours, theirs, output } => {
+            let report = if let (Some(o), Some(t)) = (&ours, &theirs) {
+                let full_o = if o.is_absolute() { o.clone() } else { root.join(o) };
+                let full_t = if t.is_absolute() { t.clone() } else { root.join(t) };
+                let full_out = output.as_ref().map(|p| if p.is_absolute() { p.clone() } else { root.join(p) });
+
+                if full_o.exists() && full_t.exists() {
+                    let full_b = if let Some(b) = &base {
+                        if b.is_absolute() { b.clone() } else { root.join(b) }
+                    } else {
+                        full_o.clone()
+                    };
+                    scout_code::merge_3way_files(&full_b, &full_o, &full_t, full_out.as_deref())?
+                } else if let Some(f) = &file {
+                    let o_str = o.to_string_lossy();
+                    let t_str = t.to_string_lossy();
+                    scout_code::merge_branches(f, &o_str, &t_str, full_out.as_deref(), &root)?
+                } else {
+                    anyhow::bail!("missing file path for branch merge: specify scout merge <file> --ours <branch> --theirs <branch>");
+                }
+            } else if let Some(f) = file {
+                let full_f = if f.is_absolute() { f.clone() } else { root.join(f) };
+                scout_code::merge_conflicted_file(&full_f)?
+            } else {
+                let status_out = std::process::Command::new("git")
+                    .args(["diff", "--name-only", "--diff-filter=U"])
+                    .current_dir(&root)
+                    .output();
+                let mut conflicted_files = Vec::new();
+                if let Ok(out) = status_out {
+                    for line in String::from_utf8_lossy(&out.stdout).lines() {
+                        let trimmed = line.trim();
+                        if !trimmed.is_empty() {
+                            conflicted_files.push(root.join(trimmed));
+                        }
+                    }
+                }
+                if conflicted_files.is_empty() {
+                    println!("No unmerged conflict files detected.");
+                    return Ok(ExitCode::SUCCESS);
+                }
+                let mut total_resolved = 0;
+                let mut total_remaining = 0;
+                for cf in &conflicted_files {
+                    if let Ok(rep) = scout_code::merge_conflicted_file(cf) {
+                        total_resolved += rep.conflicts_resolved;
+                        total_remaining += rep.conflicts_remaining;
+                    }
+                }
+                println!("Processed {} conflicted files: {} conflicts resolved, {} remaining.",
+                    conflicted_files.len(), total_resolved, total_remaining);
+                return Ok(if total_remaining == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE });
+            };
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!("Merge report for `{}`:", report.file_path);
+                println!("  Conflicts found: {}", report.conflicts_found);
+                println!("  Resolved cleanly via AST: {}", report.conflicts_resolved);
+                println!("  Real conflicts remaining: {}", report.conflicts_remaining);
+                if report.success {
+                    println!("Result: All conflicts resolved successfully.");
+                } else {
+                    println!("Result: Real conflicts left untouched for manual review.");
+                }
+            }
+
+            if report.success {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Ok(ExitCode::FAILURE)
+            }
+        }
+    }
+}
+
+impl ExecArgs {
+    fn options(&self, cwd: PathBuf, excerpt_budget: usize) -> ExecOptions {
+        ExecOptions {
+            cwd,
+            timeout: Duration::from_secs(self.timeout),
+            use_cache: !self.no_cache,
+            allow_unsafe: self.allow_unsafe,
+            excerpt_budget,
+        }
+    }
+}
+
+/// Mirror the command's status so `scout run cargo test && …` behaves; 124 on timeout like `timeout(1)`.
+fn exit_code_of(r: &RunReport) -> ExitCode {
+    match (r.timed_out, r.exit_code) {
+        (true, _) => ExitCode::from(124),
+        (false, Some(code)) => ExitCode::from(code.clamp(0, 255) as u8),
+        (false, None) => ExitCode::from(137),
+    }
+}
+
+fn read_input(file: Option<PathBuf>) -> Result<String> {
+    match file {
+        Some(path) if path.as_os_str() != "-" => {
+            std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
+        }
+        _ => {
+            let mut s = String::new();
+            io::stdin().read_to_string(&mut s)?;
+            Ok(s)
+        }
+    }
+}
+
+
+
+fn ms(started: Instant) -> u64 {
+    started.elapsed().as_millis() as u64
+}
+
+fn run_repl(root: &Path, default_budget: usize, session: Option<String>) -> Result<()> {
+    let mut rl = DefaultEditor::new()?;
+    let session_id = session
+        .or_else(|| std::env::var("SCOUT_SESSION").ok())
+        .unwrap_or_else(|| format!("repl-{}", std::process::id()));
+    let mut budget = default_budget;
+    let mut json_mode = false;
+
+    eprintln!("Scout REPL (session: {})", session_id);
+    eprintln!("Type subcommands ('search <q>', 'map'), free-text tasks, or ':quit'");
+    eprintln!("Commands: :budget <N>, :json, :expand <target>, :help, :quit\n");
+
+    loop {
+        let readline = rl.readline("scout> ");
+        match readline {
+            Ok(line) => {
+                let line_str = line.trim();
+                if line_str.is_empty() {
+                    continue;
+                }
+                let _ = rl.add_history_entry(line_str);
+
+                if line_str == ":quit" || line_str == ":exit" || line_str == "quit" || line_str == "exit" {
+                    break;
+                }
+                if line_str == ":help" {
+                    println!("Special commands:");
+                    println!("  :budget <N>   - Set default token budget (current: {})", budget);
+                    println!("  :json         - Toggle JSON output (current: {})", json_mode);
+                    println!("  :expand <tgt> - Expand handle or file/symbol");
+                    println!("  :quit         - Exit REPL");
+                    println!("Any other input is executed as a subcommand or routed as a task brief.");
+                    continue;
+                }
+                if line_str == ":json" {
+                    json_mode = !json_mode;
+                    println!("JSON output: {}", json_mode);
+                    continue;
+                }
+                if let Some(rest) = line_str.strip_prefix(":budget ") {
+                    if let Ok(b) = rest.trim().parse::<usize>() {
+                        budget = b;
+                        println!("Budget set to {}", budget);
+                    } else {
+                        println!("Invalid budget number");
+                    }
+                    continue;
+                }
+                if let Some(rest) = line_str.strip_prefix(":expand ") {
+                    let store = Store::open(root).ok();
+                    if let Some(ref s) = store {
+                        match scout_code::expand_target(root, s, rest.trim(), None, None) {
+                            Ok(exp) => println!("{}", exp.text),
+                            Err(e) => println!("Error expanding: {}", e),
+                        }
+                    }
+                    continue;
+                }
+
+                let brief_result = if let Some(q) = line_str.strip_prefix("search ") {
+                    scout_recipes::run_recipe_or_route(root, &format!("search for {}", q.trim()), Some("find"), budget, false)
+                } else if line_str == "map" || line_str.starts_with("map ") {
+                    scout_recipes::run_recipe_or_route(root, "code map and architecture", Some("explore"), budget, false)
+                } else {
+                    scout_recipes::run_recipe_or_route(root, line_str, None, budget, false)
+                };
+
+                match brief_result {
+                    Ok(mut brief) => {
+                        if let Ok(store) = Store::open(root) {
+                            if let Ok(Some(prev_json)) = store.get_session_brief(&session_id) {
+                                if let Ok(prev_snap) = serde_json::from_str::<BriefSnapshot>(&prev_json) {
+                                    apply_delta(&mut brief, &prev_snap);
+                                }
+                            }
+                            let snap = BriefSnapshot::from_brief(&brief);
+                            if let Ok(snap_json) = serde_json::to_string(&snap) {
+                                let _ = store.set_session_brief(&session_id, &snap_json);
+                            }
+                        }
+
+                        if json_mode {
+                            println!("{}", serde_json::to_string_pretty(&brief).unwrap_or_default());
+                        } else {
+                            print!("{}", render_markdown(&brief));
+                        }
+                    }
+                    Err(e) => {
+                        println!("Error: {}", e);
+                    }
+                }
+            }
+            Err(ReadlineError::Interrupted) | Err(ReadlineError::Eof) => {
+                break;
+            }
+            Err(err) => {
+                println!("Error: {:?}", err);
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+pub struct EvalTasksFile {
+    pub task: Vec<EvalTask>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct EvalTask {
+    pub id: String,
+    pub query: String,
+    #[serde(default)]
+    pub recipe: Option<String>,
+    #[serde(default)]
+    pub expected_recipe: Option<String>,
+    #[serde(default)]
+    pub naive_files: Vec<String>,
+    #[serde(default)]
+    pub naive_commands: Vec<String>,
+    #[serde(default)]
+    pub naive_tokens: usize,
+    pub expected_facts: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+struct EvalResult {
+    id: String,
+    recipe: String,
+    expected_recipe: Option<String>,
+    route_matched: bool,
+    naive_tokens: usize,
+    brief_tokens: usize,
+    reduction_pct: f64,
+    facts_met: bool,
+    missing_facts: Vec<String>,
+}
+
+fn run_eval(root: &Path, tasks: Vec<EvalTask>, default_budget: usize, json_mode: bool) -> Result<()> {
+    let mut results = Vec::new();
+    let mut total_reduction = Vec::new();
+    let mut facts_met_count = 0;
+    let mut routing_correct_count = 0;
+
+    let all_recipes = scout_recipes::load_all_recipes(root);
+
+    for t in &tasks {
+        // Compute naive baseline by counting real tokens in naive_files and naive_commands
+        let mut naive_tokens = 0;
+        for file in &t.naive_files {
+            let p = root.join(file);
+            let content = std::fs::read_to_string(&p)
+                .map_err(|e| anyhow!("eval error: naive file '{}' cannot be read: {}", p.display(), e))?;
+            naive_tokens += scout_pack::tokens::count(&content);
+        }
+        for cmd in &t.naive_commands {
+            let output = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(cmd)
+                .current_dir(root)
+                .output()
+                .map_err(|e| anyhow!("eval error: naive command '{}' failed: {}", cmd, e))?;
+            let text = String::from_utf8_lossy(&output.stdout);
+            naive_tokens += scout_pack::tokens::count(&text);
+        }
+        if naive_tokens == 0 && t.naive_tokens > 0 {
+            naive_tokens = t.naive_tokens;
+        }
+        if naive_tokens < 500 {
+            anyhow::bail!("eval error: naive baseline for task '{}' is too small ({} < 500 tokens)", t.id, naive_tokens);
+        }
+
+        // Run with forced recipe if explicitly specified, otherwise exercise intent routing
+        let (selected_recipe, brief) = if let Some(ref forced) = t.recipe {
+            let b = scout_recipes::run_recipe_or_route(root, &t.query, Some(forced), default_budget, false)
+                .unwrap_or_else(|e| {
+                    let section = scout_core::Section {
+                        title: "Error".to_string(),
+                        stable: false,
+                        items: vec![scout_core::Item::new(format!("Error evaluating task: {}", e), 1.0)],
+                        handle: None,
+                        elided: 0,
+                    };
+                    assemble(&t.query, vec![section], naive_tokens, default_budget, 0)
+                });
+            (forced.clone(), b)
+        } else {
+            let chosen = match scout_recipes::route_intent(&t.query, &all_recipes) {
+                scout_recipes::RouteDecision::Selected { recipe, .. } => recipe.name,
+                scout_recipes::RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
+            };
+            let b = scout_recipes::run_recipe_or_route(
+                root,
+                &t.query,
+                if chosen == "ambiguous" { None } else { Some(&chosen) },
+                default_budget,
+                false,
+            )
+            .unwrap_or_else(|e| {
+                let section = scout_core::Section {
+                    title: "Error".to_string(),
+                    stable: false,
+                    items: vec![scout_core::Item::new(format!("Error evaluating task: {}", e), 1.0)],
+                    handle: None,
+                    elided: 0,
+                };
+                assemble(&t.query, vec![section], naive_tokens, default_budget, 0)
+            });
+            (chosen, b)
+        };
+
+        let target_expected = t.expected_recipe.as_ref().or(t.recipe.as_ref());
+        let route_matched = match target_expected {
+            Some(exp) => exp == &selected_recipe,
+            None => true,
+        };
+        if route_matched {
+            routing_correct_count += 1;
+        }
+
+        let rendered = scout_brief::render_markdown(&brief);
+        let brief_tokens = scout_pack::tokens::count(&rendered);
+
+        // Fact matching runs on the rendered Brief minus its title line (# Brief: <query>)
+        let rendered_body = match rendered.find('\n') {
+            Some(idx) => &rendered[idx + 1..],
+            None => "",
+        };
+        let body_lower = rendered_body.to_lowercase();
+
+        let mut missing = Vec::new();
+        for f in &t.expected_facts {
+            if !body_lower.contains(&f.to_lowercase()) {
+                missing.push(f.clone());
+            }
+        }
+        let facts_met = missing.is_empty();
+        if facts_met {
+            facts_met_count += 1;
+        }
+
+        let reduction_pct = if naive_tokens > 0 {
+            ((naive_tokens.saturating_sub(brief_tokens)) as f64 / naive_tokens as f64) * 100.0
+        } else {
+            0.0
+        };
+        total_reduction.push(reduction_pct);
+
+        results.push(EvalResult {
+            id: t.id.clone(),
+            recipe: selected_recipe,
+            expected_recipe: t.expected_recipe.clone(),
+            route_matched,
+            naive_tokens,
+            brief_tokens,
+            reduction_pct,
+            facts_met,
+            missing_facts: missing,
+        });
+    }
+
+    total_reduction.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let median_reduction = if total_reduction.is_empty() {
+        0.0
+    } else {
+        total_reduction[total_reduction.len() / 2]
+    };
+
+    let routing_pct = if tasks.is_empty() {
+        0.0
+    } else {
+        (routing_correct_count as f64 / tasks.len() as f64) * 100.0
+    };
+
+    if json_mode {
+        println!("{}", serde_json::json!({
+            "results": results,
+            "total_tasks": tasks.len(),
+            "routing_correct_count": routing_correct_count,
+            "routing_accuracy_pct": routing_pct,
+            "facts_met_count": facts_met_count,
+            "median_reduction_pct": median_reduction,
+            "passed": median_reduction >= 60.0 && facts_met_count >= 13 && routing_pct >= 85.0,
+        }));
+    } else {
+        println!("### Scout Token-Savings & Fact-Retention Evaluation");
+        println!();
+        println!("| Task ID | Recipe | Route Match | Naive Tokens | Scout Tokens | Reduction | Key Facts Present |");
+        println!("|---|---|---|---|---|---|---|");
+        for r in &results {
+            let facts_str = if r.facts_met {
+                "Yes (100%)".to_string()
+            } else {
+                format!("Missing: {}", r.missing_facts.join(", "))
+            };
+            let match_str = if r.route_matched {
+                "Yes".to_string()
+            } else {
+                format!("No (exp: {})", r.expected_recipe.as_deref().unwrap_or("?"))
+            };
+            println!(
+                "| {} | {} | {} | {} | {} | {:.1}% | {} |",
+                r.id, r.recipe, match_str, r.naive_tokens, r.brief_tokens, r.reduction_pct, facts_str
+            );
+        }
+        println!();
+        println!("- **Routing Accuracy:** {}/{} ({:.1}%)", routing_correct_count, tasks.len(), routing_pct);
+        println!("- **Median Token Reduction:** {:.1}% (Target: >= 60%)", median_reduction);
+        println!("- **Key Fact Retention:** {}/{} tasks with all key facts present (Target: >= 13/15)", facts_met_count, tasks.len());
+        let passed = median_reduction >= 60.0 && facts_met_count >= 13 && routing_pct >= 85.0;
+        println!("- **Evaluation Status:** {}", if passed { "PASSED" } else { "FAILED" });
+    }
+
+    Ok(())
+}
+
+fn print_brief_json(brief: &scout_core::Brief, fields: &str) -> anyhow::Result<()> {
+    let requested: std::collections::HashSet<&str> = fields.split(',').map(|s| s.trim()).collect();
+    if requested.contains("all") || requested.is_empty() {
+        println!("{}", serde_json::to_string_pretty(brief)?);
+    } else {
+        let mut map = serde_json::Map::new();
+        if requested.contains("task") {
+            map.insert("task".to_string(), serde_json::to_value(&brief.task)?);
+        }
+        if requested.contains("sections") {
+            map.insert("sections".to_string(), serde_json::to_value(&brief.sections)?);
+        }
+        if requested.contains("stats") {
+            map.insert("stats".to_string(), serde_json::to_value(&brief.stats)?);
+        }
+        if requested.contains("evidence") {
+            map.insert("evidence".to_string(), serde_json::to_value(brief.evidence)?);
+        }
+        if requested.contains("markdown") {
+            map.insert("markdown".to_string(), serde_json::to_value(&brief.markdown)?);
+        }
+        println!("{}", serde_json::to_string_pretty(&map)?);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_eval_expected_facts_do_not_leak_from_task_query() {
+        let cwd = std::env::current_dir().unwrap();
+        let root = scout_core::find_root(&cwd);
+        let tasks_path = root.join("engine/eval/tasks.toml");
+        assert!(tasks_path.exists(), "tasks.toml must exist at {}", tasks_path.display());
+
+        let content = std::fs::read_to_string(&tasks_path).unwrap();
+        let tasks_file: EvalTasksFile = toml::from_str(&content).unwrap();
+
+        let mut violations = Vec::new();
+        for task in &tasks_file.task {
+            let q_lower = task.query.to_lowercase();
+            for fact in &task.expected_facts {
+                let f_lower = fact.to_lowercase();
+                if q_lower.contains(&f_lower) {
+                    violations.push(format!(
+                        "Task '{}': expected fact '{}' is a substring of query '{}'",
+                        task.id, fact, task.query
+                    ));
+                }
+            }
+        }
+
+        assert!(
+            violations.is_empty(),
+            "Found fact leakage from task query into expected facts:\n{}",
+            violations.join("\n")
+        );
+    }
+}
+

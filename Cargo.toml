@@ -1,0 +1,65 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[workspace.dependencies]
+aho-corasick = "1.1"
+anyhow = "1"
+blake3 = "1.5"
+clap = { version = "4.5", features = ["derive"] }
+libc = "0.2"
+notify = "6.1"
+petgraph = "0.7"
+proptest = "1"
+rayon = "1.10"
+regex = "1"
+rusqlite = { version = "0.32", features = ["bundled-full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tiktoken-rs = "0.6"
+wait-timeout = "0.2"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+rustyline = "14"
+zstd = "0.13"
+ignore = "0.4"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+streaming-iterator = "0.1"
+tantivy = "0.27"
+tree-sitter = "0.25"
+tree-sitter-c-sharp = "0.23"
+tree-sitter-go = "0.25"
+tree-sitter-javascript = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-typescript = "0.23"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip", "brotli", "json"] }
+scraper = "0.20"
+toml = "0.8"
+url = "2.5"
+
+scout-brief = { path = "crates/scout-brief" }
+scout-code = { path = "crates/scout-code" }
+scout-core = { path = "crates/scout-core" }
+scout-daemon = { path = "crates/scout-daemon" }
+scout-index = { path = "crates/scout-index" }
+scout-mcp = { path = "crates/scout-mcp" }
+scout-memory = { path = "crates/scout-memory" }
+scout-pack = { path = "crates/scout-pack" }
+scout-recipes = { path = "crates/scout-recipes" }
+scout-search = { path = "crates/scout-search" }
+scout-shell = { path = "crates/scout-shell" }
+scout-store = { path = "crates/scout-store" }
+scout-web = { path = "crates/scout-web" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

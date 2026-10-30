@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Engine Routing Service API Reference - Documentation</title>
+    <meta name="description" content="Complete API reference documentation for the Antigravity Engine routing service coordinator.">
+    <link rel="stylesheet" href="/assets/css/docs-theme-dark-responsive.min.css">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "headline": "Engine Routing Service API Reference",
+      "author": { "@type": "Organization", "name": "Antigravity Engineering" },
+      "datePublished": "2026-08-15",
+      "publisher": { "@type": "Organization", "name": "DocsHub" }
+    }
+    </script>
+    <style>
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .nav-tree { width: 280px; padding: 20px; border-right: 1px solid #333; }
+      .nav-tree ul { list-style: none; padding-left: 0; }
+      .nav-tree li { margin-bottom: 8px; }
+      .nav-tree a { color: #888; text-decoration: none; }
+      .search-modal { display: none; }
+      .sidebar-footer { font-size: 12px; color: #555; }
+    </style>
+</head>
+<body>
+    <header class="doc-header">
+        <div class="logo">
+            <svg width="32" height="32" viewBox="0 0 32 32"><path fill="#0066cc" d="M2 4h28v4H2zm0 10h28v4H2zm0 10h28v4H2z"/></svg>
+            <span>DocsHub Cloud Engine</span>
+        </div>
+        <div class="header-nav">
+            <a href="/guides">Guides</a>
+            <a href="/api">API Reference</a>
+            <a href="/changelog">Changelog</a>
+            <a href="/status">System Status</a>
+            <a href="/support">Contact Support</a>
+        </div>
+        <div class="search-box">
+            <input type="search" placeholder="Search documentation, symbols, modules..." autocomplete="off">
+        </div>
+    </header>
+
+    <div class="layout">
+        <nav class="nav-tree">
+            <h3>Architecture Manual</h3>
+            <ul>
+                <li><a href="/docs/intro">Getting Started & Overview</a></li>
+                <li><a href="/docs/installation">Installation & Prerequisites</a></li>
+                <li><a href="/docs/quickstart">Ten Minute Quickstart</a></li>
+                <li class="active"><a href="/docs/routing">Routing Service</a></li>
+                <li><a href="/docs/memory">Memory Management & LRU Cache</a></li>
+                <li><a href="/docs/storage">Storage Backends & SQLite WAL</a></li>
+                <li><a href="/docs/clustering">Cluster Discovery & RAFT</a></li>
+                <li><a href="/docs/monitoring">Prometheus Metrics & Tracing</a></li>
+                <li><a href="/docs/security">TLS Configuration & Auth Tokens</a></li>
+                <li><a href="/docs/troubleshooting">Diagnostic FAQ & Log Analysis</a></li>
+            </ul>
+            <div class="sidebar-footer">
+                <p>Version: 2.4.0-stable</p>
+                <p>Environment: Production</p>
+                <p>Build Commit: a7c8e9f2b1d</p>
+            </div>
+        </nav>
+
+        <main role="main" class="markdown-body">
+            <h1>Engine Routing Service API Reference</h1>
+
+            <p>The Routing Service coordinates incoming workload requests and determines optimal execution targets across available cluster supervisor nodes. It balances task complexity and resource utilization to maximize overall pipeline throughput.</p>
+
+            <h2>Core Interface Specification</h2>
+            <p>Every routing adapter must implement the standard contract defined in the engine abstractions library. Below is the primary method signature used throughout the orchestrator core:</p>
+
+            <pre><code>public interface IRouterService
+{
+    Task&lt;RouteDecision&gt; ResolveRouteAsync(TaskContext context, CancellationToken ct);
+}</code></pre>
+
+            <h2>Configuration Parameters</h2>
+            <ul>
+                <li><code>MaxRetries</code>: Maximum number of re-route attempts before failing the operation.</li>
+                <li><code>TimeoutSeconds</code>: Deadline for route resolution before falling back to default worker pool.</li>
+                <li><code>AffinityPolicy</code>: Determines session stickiness for sequential pipeline steps.</li>
+            </ul>
+        </main>
+    </div>
+
+    <footer class="doc-footer">
+        <div class="footer-links">
+            <div class="col">
+                <h4>Community</h4>
+                <a href="/discord">Discord Server</a>
+                <a href="/forum">Discussions</a>
+                <a href="/twitter">Twitter / X</a>
+            </div>
+            <div class="col">
+                <h4>Legal</h4>
+                <a href="/privacy">Privacy Notice</a>
+                <a href="/terms">Terms of Service</a>
+                <a href="/security">Security Bug Bounty</a>
+            </div>
+        </div>
+        <p>Documentation built with Antigravity Engine v2.4. Need help? Join our community forum.</p>
+    </footer>
+    <script src="/assets/js/analytics-bundle-min.js" async></script>
+</body>
+</html>

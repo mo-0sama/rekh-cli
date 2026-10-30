@@ -1,0 +1,23 @@
+name = "diagnose-build"
+description = "Build the project and explain compilation failures with code context"
+exemplars = [
+    "fix the build",
+    "why does it not compile",
+    "build errors",
+    "compile failure in project",
+    "build is broken",
+    "diagnose compiler error",
+    "investigate build failure"
+]
+
+[[step]]
+id = "build"
+tool = "run"
+args = { command = "{{build_command}}" }
+
+[[step]]
+id = "context"
+tool = "expand"
+for_each = "build.diagnostics[:5]"
+args = { target = "{{item.file}}:{{item.line - 15}}-{{item.line + 15}}" }
+needs = ["build"]

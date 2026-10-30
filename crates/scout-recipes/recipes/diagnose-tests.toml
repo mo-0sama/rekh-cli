@@ -1,0 +1,23 @@
+name = "diagnose-tests"
+description = "Run tests, parse test failures, and extract failing test code and subject under test"
+exemplars = [
+    "fix failing tests",
+    "why are tests failing",
+    "test suite broken",
+    "debug test failure",
+    "run and fix tests",
+    "unit test failure investigation",
+    "diagnose test errors"
+]
+
+[[step]]
+id = "test"
+tool = "run"
+args = { command = "{{test_command}}" }
+
+[[step]]
+id = "context"
+tool = "expand"
+for_each = "test.failing_tests[:5]"
+args = { target = "{{item.file}}:{{item.line - 15}}-{{item.line + 15}}" }
+needs = ["test"]

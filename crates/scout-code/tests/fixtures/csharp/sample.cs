@@ -1,0 +1,19 @@
+namespace Demo;
+
+/// <summary>
+/// Greeter class
+/// </summary>
+public class Greeter
+{
+    private readonly string _greeting;
+
+    public Greeter(string greeting)
+    {
+        _greeting = greeting;
+    }
+
+    public string Greet(string name)
+    {
+        return $"{_greeting}, {name}!";
+    }
+}

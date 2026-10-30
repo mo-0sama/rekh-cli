@@ -1,0 +1,23 @@
+name = "find"
+description = "Locate symbols or implementations and inspect top match skeletons"
+exemplars = [
+    "find where X is defined",
+    "locate function or class",
+    "search for symbol implementation",
+    "where is implementation of",
+    "find code for",
+    "locate where this method is declared",
+    "search codebase for"
+]
+
+[[step]]
+id = "search"
+tool = "search"
+args = { query = "{{query}}", limit = 10, budget = 1500 }
+
+[[step]]
+id = "skeletons"
+tool = "expand"
+for_each = "search.items[:3]"
+args = { target = "{{item.target}}" }
+needs = ["search"]

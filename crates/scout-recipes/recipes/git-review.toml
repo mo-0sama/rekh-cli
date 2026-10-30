@@ -1,0 +1,21 @@
+name = "git-review"
+description = "Summarize git diff, review modified hunks, and inspect touched symbols"
+exemplars = [
+    "review git changes",
+    "summarize diff",
+    "code review current changes",
+    "what changed in git",
+    "review working tree diff",
+    "inspect my uncommitted changes",
+    "summarize pull request diff"
+]
+
+[[step]]
+id = "stat"
+tool = "run"
+args = { command = "git diff --stat" }
+
+[[step]]
+id = "hunks"
+tool = "run"
+args = { command = "git diff" }

@@ -1,0 +1,695 @@
+//! Model Context Protocol (MCP) server for Scout over stdio.
+
+use anyhow::{anyhow, Result};
+use scout_brief::{assemble, render_markdown, run_section};
+use scout_code::expand_target;
+use scout_core::Section;
+use scout_shell::ExecOptions;
+use scout_store::Store;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct JsonRpcRequest {
+    pub jsonrpc: String,
+    pub id: Option<Value>,
+    pub method: String,
+    #[serde(default)]
+    pub params: Value,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct JsonRpcResponse {
+    pub jsonrpc: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<Value>,
+}
+
+pub struct McpServer {
+    root: PathBuf,
+}
+
+impl McpServer {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root }
+    }
+
+    pub fn run_stdio(&self) -> Result<()> {
+        let stdin = io::stdin();
+        let mut stdout = io::stdout();
+        let reader = stdin.lock();
+
+        for line in reader.lines() {
+            let line = line?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            if let Ok(req) = serde_json::from_str::<JsonRpcRequest>(&line) {
+                if let Some(resp) = self.handle_request(req) {
+                    let s = serde_json::to_string(&resp)?;
+                    stdout.write_all(s.as_bytes())?;
+                    stdout.write_all(b"\n")?;
+                    stdout.flush()?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn handle_request(&self, req: JsonRpcRequest) -> Option<JsonRpcResponse> {
+        let id = req.id.clone();
+        match req.method.as_str() {
+            "initialize" => Some(JsonRpcResponse {
+                jsonrpc: "2.0".to_string(),
+                id,
+                result: Some(json!({
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {
+                        "tools": {}
+                    },
+                    "serverInfo": {
+                        "name": "scout",
+                        "version": "0.1.0"
+                    }
+                })),
+                error: None,
+            }),
+            "notifications/initialized" | "initialized" => None,
+            "ping" => Some(JsonRpcResponse {
+                jsonrpc: "2.0".to_string(),
+                id,
+                result: Some(json!({})),
+                error: None,
+            }),
+            "tools/list" => Some(JsonRpcResponse {
+                jsonrpc: "2.0".to_string(),
+                id,
+                result: Some(json!({
+                    "tools": self.list_tools()
+                })),
+                error: None,
+            }),
+            "tools/call" => {
+                let name = req.params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let args = req.params.get("arguments").cloned().unwrap_or(json!({}));
+                let (content_text, structured, is_error) = match self.call_tool(name, &args) {
+                    Ok((text, data)) => (text, data, false),
+                    Err(e) => (format!("Error: {e}"), json!({ "error": e.to_string() }), true),
+                };
+                Some(JsonRpcResponse {
+                    jsonrpc: "2.0".to_string(),
+                    id,
+                    result: Some(json!({
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": content_text
+                            }
+                        ],
+                        "structuredContent": structured,
+                        "isError": is_error
+                    })),
+                    error: None,
+                })
+            }
+            _ => {
+                if id.is_some() {
+                    Some(JsonRpcResponse {
+                        jsonrpc: "2.0".to_string(),
+                        id,
+                        result: None,
+                        error: Some(json!({
+                            "code": -32601,
+                            "message": format!("Method not found: {}", req.method)
+                        })),
+                    })
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    pub fn list_tools(&self) -> Vec<Value> {
+        vec![
+            json!({
+                "name": "scout_search",
+                "description": "Code search using hybrid BM25 lexical, exact ripgrep, and MMR reranking. Prefer this over raw shell grep or find. Use scout_expand for detail.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "query": { "type": "string", "description": "Search query terms or code identifier" },
+                        "budget": { "type": "integer", "description": "Token budget cap for search results", "default": 1500 },
+                        "limit": { "type": "integer", "description": "Max hits to return", "default": 20 },
+                        "regex": { "type": "boolean", "description": "Treat query as regex", "default": false },
+                        "scope": { "type": "string", "description": "Optional sub-project name or path prefix scope" },
+                        "semantic": { "type": "boolean", "description": "Enable conceptual/semantic search expansion", "default": false }
+                    },
+                    "required": ["query"]
+                }
+            }),
+            json!({
+                "name": "scout_map",
+                "description": "Emit a PageRank repo map under a token budget. Shows core architectural files and top signatures. Prefer this over raw find/tree.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 2000 },
+                        "focus": { "type": "string", "description": "Optional focus query or path terms to personalize PageRank" },
+                        "scope": { "type": "string", "description": "Optional sub-project name or path prefix scope" }
+                    }
+                }
+            }),
+            json!({
+                "name": "scout_run",
+                "description": "Run a build, test, or git command with timeout and destructive guard. Parses errors, removes ANSI noise, deduplicates repetitive errors, and emits structured diagnostics. Prefer this over raw bash.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "command": { "type": "string", "description": "Shell command to execute" },
+                        "budget": { "type": "integer", "description": "Token budget for excerpt output", "default": 1000 },
+                        "timeout": { "type": "integer", "description": "Timeout in seconds", "default": 600 },
+                        "no_cache": { "type": "boolean", "description": "Bypass workspace cache", "default": false },
+                        "allow_unsafe": { "type": "boolean", "description": "Bypass destructive command guard", "default": false }
+                    },
+                    "required": ["command"]
+                }
+            }),
+            json!({
+                "name": "scout_brief",
+                "description": "Generate a full token-budgeted Brief for a task with workspace summary, diagnostics, relevant code, and provenance. Prefer this over multiple raw queries.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "task": { "type": "string", "description": "Task description or problem statement" },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 2000 },
+                        "run": { "type": "string", "description": "Optional build/test command to run and include" }
+                    },
+                    "required": ["task"]
+                }
+            }),
+            json!({
+                "name": "scout_expand",
+                "description": "Expand content behind a handle (h:<hash>), a symbol body (sym:Type.Method), or a file line range (path/to/file.rs:10-50). Prefer this over raw cat.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target": { "type": "string", "description": "Target handle, symbol, or file range" },
+                        "lines": { "type": "string", "description": "Optional line range A:B" },
+                        "grep": { "type": "string", "description": "Optional regex filter" }
+                    },
+                    "required": ["target"]
+                }
+            }),
+            json!({
+                "name": "scout_web_search",
+                "description": "Search the web with privacy-respecting search providers (SearXNG, Brave, DDG). Prefer over manual web queries.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "query": { "type": "string", "description": "Search query" },
+                        "fetch": { "type": "integer", "description": "Number of top results to fetch", "default": 3 },
+                        "budget": { "type": "integer", "description": "Token budget", "default": 2000 }
+                    },
+                    "required": ["query"]
+                }
+            }),
+            json!({
+                "name": "scout_web_fetch",
+                "description": "Fetch and extract clean Markdown from a web URL, stripping boilerplate nav/footer with Readability extraction and TextRank sentence reduction. Prefer over raw curl.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "url": { "type": "string", "description": "URL to fetch" },
+                        "query": { "type": "string", "description": "Optional query to focus extractive reduction" },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 1200 }
+                    },
+                    "required": ["url"]
+                }
+            }),
+            json!({
+                "name": "scout_recall",
+                "description": "Recall memories relevant to a query, scored by BM25, recency, and importance. Prefer for recalling past conventions or decisions.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "query": { "type": "string", "description": "Memory query" },
+                        "limit": { "type": "integer", "description": "Max memories to retrieve", "default": 8 },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 500 }
+                    },
+                    "required": ["query"]
+                }
+            }),
+            json!({
+                "name": "scout_remember",
+                "description": "Store a memory with automatic deduplication, importance, and tags.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "content": { "type": "string", "description": "Memory text content" },
+                        "key": { "type": "string", "description": "Optional unique key for upsert" },
+                        "tags": { "type": "array", "items": { "type": "string" }, "description": "Tags" },
+                        "kind": { "type": "string", "description": "working | episodic | semantic", "default": "semantic" },
+                        "importance": { "type": "number", "description": "Importance score 1.0 - 5.0", "default": 3.0 }
+                    },
+                    "required": ["content"]
+                }
+            }),
+            json!({
+                "name": "scout_slice",
+                "description": "Backward static program slice isolating causal lines for a bug or panic. Prefer over reading whole functions.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target": { "type": "string", "description": "Target file and line (e.g. path/to/file.rs:42)" },
+                        "var": { "type": "string", "description": "Optional variable name to slice on" }
+                    },
+                    "required": ["target"]
+                }
+            }),
+            json!({
+                "name": "scout_impact",
+                "description": "Transitive impact analysis and blast radius for a symbol or file. Shows direct and transitive callers and affected test fixtures.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target": { "type": "string", "description": "Symbol name or file path" },
+                        "depth": { "type": "integer", "description": "Max search depth", "default": 3 }
+                    },
+                    "required": ["target"]
+                }
+            }),
+            json!({
+                "name": "scout_graph",
+                "description": "Code dependency graph analysis: Tarjan's strongly connected components (SCC), circular dependencies, and topological ordering.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "action": { "type": "string", "description": "scc | cycles", "default": "cycles" }
+                    }
+                }
+            }),
+            json!({
+                "name": "scout_patch",
+                "description": "Apply a unified diff or replacement with Tree-sitter AST syntax and scope verification before writing to disk.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "file": { "type": "string", "description": "Target file path" },
+                        "diff": { "type": "string", "description": "Diff or replacement text" },
+                        "validate_ast": { "type": "boolean", "description": "Run Tree-sitter AST and scope check", "default": true }
+                    },
+                    "required": ["file", "diff"]
+                }
+            }),
+            json!({
+                "name": "scout_contracts",
+                "description": "Extract symbolic contracts, preconditions, early-return guards, panic sites, and I/O purity annotations.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target": { "type": "string", "description": "File path or symbol name" }
+                    },
+                    "required": ["target"]
+                }
+            }),
+            json!({
+                "name": "scout_merge",
+                "description": "3-way AST merge: merge non-overlapping symbol additions from two branches while leaving real conflicts untouched.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "file": { "type": "string", "description": "Path to conflicted file on disk" },
+                        "ours": { "type": "string", "description": "Optional branch name or ours file" },
+                        "theirs": { "type": "string", "description": "Optional branch name or theirs file" },
+                        "base": { "type": "string", "description": "Optional base file for 3-way merge" }
+                    },
+                    "required": ["file"]
+                }
+            }),
+        ]
+    }
+
+    pub fn call_tool(&self, name: &str, args: &Value) -> Result<(String, Value)> {
+        match name {
+            "scout_search" => self.tool_search(args),
+            "scout_map" => self.tool_map(args),
+            "scout_run" => self.tool_run(args),
+            "scout_brief" => self.tool_brief(args),
+            "scout_expand" => self.tool_expand(args),
+            "scout_web_search" => self.tool_web_search(args),
+            "scout_web_fetch" => self.tool_web_fetch(args),
+            "scout_recall" => self.tool_recall(args),
+            "scout_remember" => self.tool_remember(args),
+            "scout_slice" => self.tool_slice(args),
+            "scout_impact" => self.tool_impact(args),
+            "scout_graph" => self.tool_graph(args),
+            "scout_patch" => self.tool_patch(args),
+            "scout_contracts" => self.tool_contracts(args),
+            "scout_merge" => self.tool_merge(args),
+            _ => Err(anyhow!("unknown tool: '{name}'")),
+        }
+    }
+
+    fn tool_search(&self, args: &Value) -> Result<(String, Value)> {
+        let query = args.get("query").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing query"))?;
+        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
+        let regex = args.get("regex").and_then(|v| v.as_bool()).unwrap_or(false);
+        let scope = args.get("scope").and_then(|v| v.as_str());
+
+        let res = scout_search::search_scoped(&self.root, query, limit, budget, regex, scope)?;
+        let section = Section {
+            title: format!("Search: \"{}\" ({} results, {}ms)", res.query, res.items.len(), res.elapsed_ms),
+            stable: false,
+            items: res.items.clone(),
+            handle: None,
+            elided: 0,
+        };
+        let brief = assemble(&format!("search \"{query}\""), vec![section], 0, budget, res.elapsed_ms);
+        let markdown = render_markdown(&brief);
+        let json_val = serde_json::to_value(&res)?;
+        Ok((markdown, json_val))
+    }
+
+    fn tool_map(&self, args: &Value) -> Result<(String, Value)> {
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
+        let focus = args.get("focus").and_then(|v| v.as_str());
+        let contracts = args.get("contracts").and_then(|v| v.as_bool()).unwrap_or(false);
+        let scope = args.get("scope").and_then(|v| v.as_str());
+
+        let store = Store::open(&self.root)?;
+        let graph = scout_code::RefGraph::build(store.conn())?;
+        let map = scout_code::build_repo_map_scoped(
+            store.conn(),
+            &graph,
+            budget,
+            focus,
+            None,
+            contracts,
+            Some(&self.root),
+            scope,
+        )?;
+        let json_val = serde_json::to_value(&map)?;
+        Ok((map.text, json_val))
+    }
+
+    fn tool_run(&self, args: &Value) -> Result<(String, Value)> {
+        let command = args.get("command").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing command"))?;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1000) as usize;
+        let timeout_secs = args.get("timeout").and_then(|v| v.as_u64()).unwrap_or(600);
+        let no_cache = args.get("no_cache").and_then(|v| v.as_bool()).unwrap_or(false);
+        let allow_unsafe = args.get("allow_unsafe").and_then(|v| v.as_bool()).unwrap_or(false);
+
+        let opts = ExecOptions {
+            cwd: self.root.clone(),
+            timeout: Duration::from_secs(timeout_secs),
+            use_cache: !no_cache,
+            allow_unsafe,
+            excerpt_budget: budget,
+        };
+
+        let store = Store::open(&self.root)?;
+        let report = scout_shell::execute(Some(&store), command, &opts)?;
+        let section = run_section(&report);
+        let brief = assemble(command, vec![section], report.raw_tokens, budget, report.elapsed_ms);
+        let markdown = render_markdown(&brief);
+        let json_val = serde_json::to_value(&report)?;
+        Ok((markdown, json_val))
+    }
+
+    fn tool_brief(&self, args: &Value) -> Result<(String, Value)> {
+        let task = args.get("task").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing task"))?;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
+        let run_cmd = args.get("run").and_then(|v| v.as_str());
+        let depth = args.get("depth").and_then(|v| v.as_u64()).unwrap_or(2) as usize;
+
+        let started = Instant::now();
+        let store = Store::open(&self.root)?;
+        let mut sections = Vec::new();
+        let mut raw = 0;
+
+        let ws = scout_brief::workspace_section(&self.root);
+        sections.push(ws);
+
+        if let Some(cmd) = run_cmd {
+            let opts = ExecOptions {
+                cwd: self.root.clone(),
+                timeout: Duration::from_secs(600),
+                use_cache: true,
+                allow_unsafe: false,
+                excerpt_budget: 1000,
+            };
+            let report = scout_shell::execute(Some(&store), cmd, &opts)?;
+            raw += report.raw_tokens;
+            sections.push(run_section(&report));
+        }
+
+        if let Some(shape_sec) = scout_code::build_type_shapes_section(store.conn(), &self.root, &sections, depth, budget) {
+            raw += scout_pack::tokens::count(&shape_sec.items[0].text);
+            sections.push(shape_sec);
+        }
+
+        let elapsed = started.elapsed().as_millis() as u64;
+        let brief = assemble(task, sections, raw, budget, elapsed);
+        let markdown = render_markdown(&brief);
+        let json_val = serde_json::to_value(&brief)?;
+        Ok((markdown, json_val))
+    }
+
+    fn tool_expand(&self, args: &Value) -> Result<(String, Value)> {
+        let target = args.get("target").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing target"))?;
+        let lines = args.get("lines").and_then(|v| v.as_str());
+        let grep = args.get("grep").and_then(|v| v.as_str());
+
+        let store = Store::open(&self.root)?;
+        let _ = store.record_handle_expand(target);
+        let expanded = expand_target(&self.root, &store, target, lines, grep)?;
+        let json_val = serde_json::to_value(&expanded)?;
+        Ok((expanded.text, json_val))
+    }
+
+    fn tool_web_search(&self, args: &Value) -> Result<(String, Value)> {
+        let query = args.get("query").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing query"))?;
+        let fetch = args.get("fetch").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
+
+        let store = Store::open(&self.root).ok();
+        let search_res = scout_web::web_search(query, fetch, budget, store.as_ref())?;
+
+        let mut md = format!("## Web Search: \"{query}\" ({} hits, {} pages fetched)\n\n", search_res.hits.len(), search_res.pages.len());
+        for hit in &search_res.hits {
+            md.push_str(&format!("- [{}]({}): {}\n", hit.title, hit.url, hit.snippet));
+        }
+
+        if !search_res.pages.is_empty() {
+            md.push_str("\n### Fetched Content\n\n");
+            for page in &search_res.pages {
+                md.push_str(&format!("#### [{}]({})\n\n{}\n\n", page.title, page.url, page.markdown));
+            }
+        }
+
+        let json_val = serde_json::to_value(&search_res)?;
+        Ok((md, json_val))
+    }
+
+    fn tool_web_fetch(&self, args: &Value) -> Result<(String, Value)> {
+        let url = args.get("url").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing url"))?;
+        let query = args.get("query").and_then(|v| v.as_str());
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1200) as usize;
+
+        let store = Store::open(&self.root).ok();
+        let res = scout_web::fetch_and_extract(url, query, budget, store.as_ref())?;
+
+        let handle_str = res.blob_handle.as_deref().unwrap_or("none");
+        let header = format!("## [{}]({})\n*Tokens: {} (raw: {}), Handle: {}*\n\n", res.title, res.url, res.reduced_token_count, res.raw_token_count, handle_str);
+        let md = format!("{}{}", header, res.markdown);
+
+        let json_val = serde_json::to_value(&res)?;
+        Ok((md, json_val))
+    }
+
+    fn tool_recall(&self, args: &Value) -> Result<(String, Value)> {
+        let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(8) as usize;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(500) as usize;
+        let scope = args.get("scope").and_then(|v| v.as_str()).map(|s| s.to_string());
+
+        let mem_store = scout_memory::MemoryStore::open_workspace(&self.root)?;
+        let memories = mem_store.recall(scout_memory::RecallOptions {
+            query: query.to_string(),
+            scope,
+            kind: None,
+            limit,
+            budget,
+        })?;
+
+        let mut md = format!("## Memories: \"{query}\" ({} recalled)\n\n", memories.len());
+        for mem in &memories {
+            let score_str = mem.score.map(|s| format!(" [score: {:.2}]", s)).unwrap_or_default();
+            md.push_str(&format!("- **{}** (scope: {}, kind: {}){}:\n  {}\n\n", mem.key, mem.scope, mem.kind, score_str, mem.content));
+        }
+
+        let json_val = serde_json::to_value(&memories)?;
+        Ok((md, json_val))
+    }
+
+    fn tool_remember(&self, args: &Value) -> Result<(String, Value)> {
+        let content = args.get("content").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing content"))?;
+        let key = args.get("key").and_then(|v| v.as_str()).map(|s| s.to_string());
+        let scope = args.get("scope").and_then(|v| v.as_str()).unwrap_or("workspace").to_string();
+        let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("semantic").to_string();
+        let importance = args.get("importance").and_then(|v| v.as_f64()).unwrap_or(1.0);
+        let tags: Vec<String> = args.get("tags")
+            .and_then(|v| v.as_array())
+            .map(|arr| arr.iter().filter_map(|x| x.as_str()).map(|s| s.to_string()).collect())
+            .unwrap_or_default();
+
+        let mem_store = if scope == "global" {
+            scout_memory::MemoryStore::open_global()?
+        } else {
+            scout_memory::MemoryStore::open_workspace(&self.root)?
+        };
+
+        let stored = mem_store.remember(scout_memory::RememberOptions {
+            scope,
+            kind,
+            key,
+            content: content.to_string(),
+            tags,
+            importance,
+        })?;
+
+        let text = format!("Stored memory **{}** (id: {}, access_count: {})", stored.key, stored.id, stored.access_count);
+        let json_val = serde_json::to_value(&stored)?;
+        Ok((text, json_val))
+    }
+
+    fn tool_slice(&self, args: &Value) -> Result<(String, Value)> {
+        let target = args.get("target").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing target"))?;
+        let var = args.get("var").and_then(|v| v.as_str());
+
+        let (path_str, line_str) = target.split_once(':').ok_or_else(|| anyhow!("target must be path:line"))?;
+        let line_num: usize = line_str.parse().map_err(|_| anyhow!("invalid line number"))?;
+        let full_path = self.root.join(path_str);
+
+        let slice_res = scout_code::backward_slice_file(&full_path, line_num, var)?;
+        let json_val = serde_json::to_value(&slice_res)?;
+        let text = format!(
+            "### Sliced Function `{}` (lines {}-{} -> {} kept)\n```{}\n{}\n```",
+            slice_res.function_name,
+            line_num,
+            line_num,
+            slice_res.kept_lines_count,
+            scout_core::Lang::from_path(&full_path),
+            slice_res.sliced_text
+        );
+        Ok((text, json_val))
+    }
+
+    fn tool_impact(&self, args: &Value) -> Result<(String, Value)> {
+        let target = args.get("target").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing target"))?;
+        let depth = args.get("depth").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
+
+        let store = Store::open(&self.root)?;
+        let report = scout_code::analyze_impact(store.conn(), target, depth, 0.05)?;
+        let md = scout_code::format_impact_markdown(&report);
+        let json_val = serde_json::to_value(&report)?;
+        Ok((md, json_val))
+    }
+
+    fn tool_graph(&self, args: &Value) -> Result<(String, Value)> {
+        let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("cycles");
+        let store = Store::open(&self.root)?;
+        let scc_report = scout_code::analyze_scc(store.conn())?;
+
+        let text = match action {
+            "scc" => format!(
+                "### Strongly Connected Components ({} components across {} files)\n- Circular dependency cycles detected: {}",
+                scc_report.total_sccs, scc_report.total_nodes, scc_report.cycles.len()
+            ),
+            _ => {
+                let mut out = format!(
+                    "### Dependency Cycles & Topological Ordering\n- Found {} circular dependency cycles.\n",
+                    scc_report.cycles.len()
+                );
+                for (i, c) in scc_report.cycles.iter().enumerate() {
+                    out.push_str(&format!("{}. Cycle between {} files: {}\n", i + 1, c.len(), c.join(" <-> ")));
+                }
+                out
+            }
+        };
+        let json_val = serde_json::to_value(&scc_report)?;
+        Ok((text, json_val))
+    }
+
+    fn tool_patch(&self, args: &Value) -> Result<(String, Value)> {
+        let file = args.get("file").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing file"))?;
+        let diff = args.get("diff").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing diff"))?;
+        let validate_ast = args.get("validate_ast").and_then(|v| v.as_bool()).unwrap_or(true);
+        let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+
+        let full_path = self.root.join(file);
+        let report = scout_code::apply_and_validate_patch(&full_path, diff, validate_ast, force)?;
+        let status_text = if report.validation.valid {
+            format!("Patch successfully verified and applied to `{file}`")
+        } else {
+            format!("Patch validation rejected for `{file}`: {:?}", report.validation.error_message)
+        };
+        let json_val = serde_json::to_value(&report)?;
+        Ok((status_text, json_val))
+    }
+
+    fn tool_contracts(&self, args: &Value) -> Result<(String, Value)> {
+        let target = args.get("target").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing target"))?;
+        let full_path = self.root.join(target);
+
+        let contracts = if full_path.is_file() {
+            scout_code::extract_contracts_file(&full_path)?
+        } else {
+            Vec::new()
+        };
+
+        let mut out = format!("### Symbolic Contracts for `{target}`\n\n");
+        for c in &contracts {
+            out.push_str(&format!("- `{}` (lines {}-{}):\n  `{}`\n", c.function_name, c.line_start, c.line_end, c.summary_annotation));
+        }
+        let json_val = serde_json::to_value(&contracts)?;
+        Ok((out, json_val))
+    }
+
+    fn tool_merge(&self, args: &Value) -> Result<(String, Value)> {
+        let file = args.get("file").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing file"))?;
+        let full_file = self.root.join(file);
+        let ours = args.get("ours").and_then(|v| v.as_str());
+        let theirs = args.get("theirs").and_then(|v| v.as_str());
+        let base = args.get("base").and_then(|v| v.as_str());
+
+        let report = if let (Some(o), Some(t)) = (ours, theirs) {
+            let full_o = self.root.join(o);
+            let full_t = self.root.join(t);
+            if full_o.exists() && full_t.exists() {
+                let full_b = if let Some(b) = base { self.root.join(b) } else { full_o.clone() };
+                scout_code::merge_3way_files(&full_b, &full_o, &full_t, Some(&full_file))?
+            } else {
+                scout_code::merge_branches(&full_file, o, t, Some(&full_file), &self.root)?
+            }
+        } else {
+            scout_code::merge_conflicted_file(&full_file)?
+        };
+
+        let summary = format!(
+            "Merge `{}`: {} conflicts found, {} resolved cleanly, {} remaining.",
+            report.file_path, report.conflicts_found, report.conflicts_resolved, report.conflicts_remaining
+        );
+        let json_val = serde_json::to_value(&report)?;
+        Ok((summary, json_val))
+    }
+}

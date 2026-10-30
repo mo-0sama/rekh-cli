@@ -1,0 +1,21 @@
+name = "explore"
+description = "Explore repository architecture, code map, and recent hotspots"
+exemplars = [
+    "explore the codebase",
+    "understand architecture",
+    "high level overview of the project",
+    "what does this repo do",
+    "explore project structure and modules",
+    "give me a tour of the code",
+    "codebase structure overview"
+]
+
+[[step]]
+id = "map"
+tool = "map"
+args = { budget = 2000 }
+
+[[step]]
+id = "hotspots"
+tool = "hotspots"
+args = { limit = 15 }

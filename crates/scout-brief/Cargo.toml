@@ -1,0 +1,15 @@
+[package]
+name = "scout-brief"
+description = "Assembles token-budgeted Briefs for an LLM and renders them as Markdown or JSON"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+scout-core.workspace = true
+scout-pack.workspace = true
+scout-shell.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+xxhash-rust.workspace = true

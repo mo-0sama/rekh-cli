@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>orchestrator/scout: Deterministic engine for LLM legwork</title>
+    <link rel="stylesheet" href="/dist/github-dark.min.css">
+    <script>window.octiconData = { star: "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9 1.09 1.41.37.54 1.09.91 2.45.65 0 .68.01 1.34.01 1.54 0 .21-.15.46-.55.38A8.013 8.013 0 0 1 0 8c0-4.42 3.58-8 8-8Z" };</script>
+</head>
+<body>
+    <header class="AppHeader">
+        <div class="header-search">
+            <input type="text" placeholder="Type / to search or jump to...">
+        </div>
+        <nav aria-label="Global" class="AppHeader-globalBar">
+            <a href="/explore">Explore repositories</a>
+            <a href="/pulls">Pull requests queue</a>
+            <a href="/issues">Issues triage</a>
+            <a href="/marketplace">Extensions Marketplace</a>
+            <a href="/sponsors">Explore Sponsors</a>
+        </nav>
+    </header>
+
+    <div class="repohead">
+        <div class="repo-title">
+            <a href="/orchestrator">orchestrator</a> / <strong><a href="/orchestrator/scout">scout</a></strong>
+            <span class="badge">Public repository</span>
+        </div>
+        <div class="repo-actions">
+            <button class="btn btn-sm">Watch (42)</button>
+            <button class="btn btn-sm">Fork (18)</button>
+            <button class="btn btn-sm">Star (389)</button>
+        </div>
+    </div>
+
+    <div class="repository-content">
+        <div class="file-navigation">
+            <button class="btn">Branch: main</button>
+            <a href="/tags">14 tags</a>
+            <a href="/commits">254 commits</a>
+            <a href="/branches">5 active branches</a>
+        </div>
+
+        <div class="Box-header">
+            <div class="commit-tease">
+                <span class="avatar-user">medo</span>
+                <span class="commit-message">Refactor reference graph indexing and optimize PageRank convergence loop</span>
+                <span class="commit-time">committed 3 hours ago</span>
+                <span class="commit-hash">c8f9b12</span>
+            </div>
+        </div>
+
+        <div class="file-tree-container">
+            <table class="files-table">
+                <tbody>
+                    <tr><td>crates/scout-core</td><td>Core definitions</td><td>2 days ago</td></tr>
+                    <tr><td>crates/scout-store</td><td>SQLite content-addressed store</td><td>1 day ago</td></tr>
+                    <tr><td>crates/scout-code</td><td>Tree-sitter symbol extractors</td><td>yesterday</td></tr>
+                    <tr><td>crates/scout-search</td><td>Tantivy BM25 + MMR search</td><td>yesterday</td></tr>
+                    <tr><td>crates/scout-daemon</td><td>Background daemon & watcher</td><td>3 hours ago</td></tr>
+                    <tr><td>Cargo.toml</td><td>Workspace manifest</td><td>1 hour ago</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <aside class="BorderGrid-cell">
+            <h3>About</h3>
+            <p>High performance deterministic engine for LLM agents</p>
+            <div class="mt-2"><a href="https://example.org">example.org</a></div>
+            <div class="topics">
+                <span class="topic-tag">rust</span>
+                <span class="topic-tag">llm-agents</span>
+                <span class="topic-tag">codebase-search</span>
+                <span class="topic-tag">pagerank</span>
+                <span class="topic-tag">tree-sitter</span>
+            </div>
+            <div class="repo-stats">
+                <p>License: MIT License</p>
+                <p>Activity: 12 contributors</p>
+                <p>Dependencies: 24 crates</p>
+            </div>
+        </aside>
+
+        <div id="readme" class="Box md">
+            <article class="markdown-body entry-content container-lg">
+                <h1>Scout: Deterministic Legwork Engine</h1>
+
+                <p>Scout is an ultra-fast local engine that eliminates token waste and non-deterministic hallucination by executing codebase search, dependency analysis, and build verification locally before briefing the language model.</p>
+
+                <h2>Quick Start</h2>
+                <p>To run Scout against your current repository, execute the following command in your terminal:</p>
+
+                <pre><code>cargo install --path crates/scout-cli
+scout brief "investigate test failures in router"</code></pre>
+
+                <h2>Features</h2>
+                <ul>
+                    <li>Deterministic PageRank code map under strict token budgets</li>
+                    <li>Hybrid BM25 and exact symbol search with MMR diversity</li>
+                    <li>Extractive web summarization and multi-tier memory</li>
+                </ul>
+            </article>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <div class="footer-container">
+            <p>&copy; 2026 GitHub, Inc. Hosting platform.</p>
+            <ul class="footer-links">
+                <li><a href="/terms">Terms of Service</a></li>
+                <li><a href="/privacy">Privacy Policy</a></li>
+                <li><a href="/security">Security Policies</a></li>
+                <li><a href="/status">GitHub Status</a></li>
+                <li><a href="/docs">GitHub Docs</a></li>
+                <li><a href="/contact">Contact Support</a></li>
+                <li><a href="/pricing">Pricing Plans</a></li>
+            </ul>
+        </div>
+    </footer>
+</body>
+</html>

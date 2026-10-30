@@ -1,0 +1,159 @@
+# Frozen Held-Out Routing Evaluation Suite (30 phrasings across 6 categories)
+# FROZEN BEFORE ROUTER RESTRUCTURING (S2)
+
+# diagnose-build (5)
+[[task]]
+id = "heldout-build-1"
+query = "the solution stopped building after the merge"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "heldout-build-2"
+query = "nuget restore breaks the compile step"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "heldout-build-3"
+query = "error CS0246 everywhere since yesterday"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "heldout-build-4"
+query = "rustc complains about lifetimes in scout-store"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "heldout-build-5"
+query = "my PR can't produce binaries"
+expected_recipe = "diagnose-build"
+
+# diagnose-tests (5)
+[[task]]
+id = "heldout-tests-1"
+query = "three specs went red overnight"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "heldout-tests-2"
+query = "xunit reports failures in RouterServiceTests"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "heldout-tests-3"
+query = "flaky assertion in the budget suite"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "heldout-tests-4"
+query = "pytest exits with code 1 on my branch"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "heldout-tests-5"
+query = "the green checkmark disappeared after my commit"
+expected_recipe = "diagnose-tests"
+
+# research (5)
+[[task]]
+id = "heldout-research-1"
+query = "what do the docs say about tantivy tokenizers"
+expected_recipe = "research"
+
+[[task]]
+id = "heldout-research-2"
+query = "is there a known bug in tree-sitter 0.25 queries"
+expected_recipe = "research"
+
+[[task]]
+id = "heldout-research-3"
+query = "industry approach to rate limiting LLM calls"
+expected_recipe = "research"
+
+[[task]]
+id = "heldout-research-4"
+query = "compare SQLite FTS5 vs tantivy for code search"
+expected_recipe = "research"
+
+[[task]]
+id = "heldout-research-5"
+query = "look up how MCP servers announce tools"
+expected_recipe = "research"
+
+# onboard (5)
+[[task]]
+id = "heldout-onboard-1"
+query = "give me the lay of the land"
+expected_recipe = "onboard"
+
+[[task]]
+id = "heldout-onboard-2"
+query = "first day on this codebase, what matters"
+expected_recipe = "onboard"
+
+[[task]]
+id = "heldout-onboard-3"
+query = "how is this project organized for a newcomer"
+expected_recipe = "onboard"
+
+[[task]]
+id = "heldout-onboard-4"
+query = "what should I read first"
+expected_recipe = "onboard"
+
+[[task]]
+id = "heldout-onboard-5"
+query = "set me up to contribute"
+expected_recipe = "onboard"
+
+# impact (5)
+[[task]]
+id = "heldout-impact-1"
+query = "if I change the IAgentAdapter signature who is affected"
+expected_recipe = "impact"
+
+[[task]]
+id = "heldout-impact-2"
+query = "dependents of ContextManager"
+expected_recipe = "impact"
+
+[[task]]
+id = "heldout-impact-3"
+query = "what calls BudgetPrompt"
+expected_recipe = "impact"
+
+[[task]]
+id = "heldout-impact-4"
+query = "is it safe to delete GenericCliAdapter"
+expected_recipe = "impact"
+
+[[task]]
+id = "heldout-impact-5"
+query = "ripple effects of renaming SystemConstants.Providers"
+expected_recipe = "impact"
+
+# find (5)
+[[task]]
+id = "heldout-find-1"
+query = "show me where retries are configured"
+expected_recipe = "find"
+
+[[task]]
+id = "heldout-find-2"
+query = "which file defines AgentRequest"
+expected_recipe = "find"
+
+[[task]]
+id = "heldout-find-3"
+query = "review RouterService code quality"
+expected_recipe = "find"
+
+[[task]]
+id = "heldout-find-4"
+query = "what's the data structure of AgentRequest"
+expected_recipe = "find"
+
+[[task]]
+id = "heldout-find-5"
+query = "add logging to the build script"
+expected_recipe = "find"
+

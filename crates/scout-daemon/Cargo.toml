@@ -1,0 +1,27 @@
+[package]
+name = "scout-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+libc.workspace = true
+notify.workspace = true
+scout-brief.workspace = true
+scout-code.workspace = true
+scout-core.workspace = true
+scout-index.workspace = true
+scout-pack.workspace = true
+scout-search.workspace = true
+scout-shell.workspace = true
+scout-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+default = []
+embeddings = ["scout-search/embeddings"]

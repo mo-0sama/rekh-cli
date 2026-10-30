@@ -1,0 +1,211 @@
+# Frozen Blind Routing Evaluation Suite (40 phrasings across 8 categories)
+# Round 6 Blind Set
+
+# diagnose-build (7)
+[[task]]
+id = "blind-build-1"
+query = "after pulling main nothing links anymore"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind-build-2"
+query = "the release configuration refuses to come out of the compiler"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind-build-3"
+query = "dependency upgrade left us with red squiggles and no artifact"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind-build-4"
+query = "msbuild stops at the Contracts project"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind-build-5"
+query = "cargo is unhappy with a borrow in scout-index"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind-build-6"
+query = "Docker image stage for the backend dies during publish"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind-build-7"
+query = "TS2304 errors popped up in the web app"
+expected_recipe = "diagnose-build"
+
+# diagnose-tests (7)
+[[task]]
+id = "blind-tests-1"
+query = "a couple of scheduler specs are failing intermittently"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind-tests-2"
+query = "the suite hangs on the daemon integration test"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind-tests-3"
+query = "assertion mismatch in BudgetManager tests since the refactor"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind-tests-4"
+query = "jest says 4 failed in the dashboard folder"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind-tests-5"
+query = "our nightly run reports regressions in routing tests"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind-tests-6"
+query = "test explorer shows red for ContextManager cases"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind-tests-7"
+query = "expected 200 but got 401 in the controller tests"
+expected_recipe = "diagnose-tests"
+
+# research (6)
+[[task]]
+id = "blind-research-1"
+query = "how do mature projects version their MCP tool schemas"
+expected_recipe = "research"
+
+[[task]]
+id = "blind-research-2"
+query = "recommended way to stream large JSON in ASP.NET"
+expected_recipe = "research"
+
+[[task]]
+id = "blind-research-3"
+query = "are there benchmarks comparing tantivy and lucene"
+expected_recipe = "research"
+
+[[task]]
+id = "blind-research-4"
+query = "what is the current guidance on SQLite WAL with many writers"
+expected_recipe = "research"
+
+[[task]]
+id = "blind-research-5"
+query = "find articles about Drain log parsing accuracy"
+expected_recipe = "research"
+
+[[task]]
+id = "blind-research-6"
+query = "standard approach for cancelling child processes on macOS"
+expected_recipe = "research"
+
+# onboard (6)
+[[task]]
+id = "blind-onboard-1"
+query = "I just joined, walk me through the system"
+expected_recipe = "onboard"
+
+[[task]]
+id = "blind-onboard-2"
+query = "explain this repository to someone who has never seen it"
+expected_recipe = "onboard"
+
+[[task]]
+id = "blind-onboard-3"
+query = "what are the main moving parts and how do I run them locally"
+expected_recipe = "onboard"
+
+[[task]]
+id = "blind-onboard-4"
+query = "starter guide for contributors to AgentForge"
+expected_recipe = "onboard"
+
+[[task]]
+id = "blind-onboard-5"
+query = "where would a new hire begin reading"
+expected_recipe = "onboard"
+
+[[task]]
+id = "blind-onboard-6"
+query = "summarize the project for my first week"
+expected_recipe = "onboard"
+
+# impact (6)
+[[task]]
+id = "blind-impact-1"
+query = "which modules depend on IProcessRunner"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind-impact-2"
+query = "if RouterService.ResolveRoute returns null what fails"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind-impact-3"
+query = "is removing FakeAdapter going to break anything"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind-impact-4"
+query = "everything that references SystemConstants.Defaults"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind-impact-5"
+query = "consequences of changing the AgentEvent record"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind-impact-6"
+query = "who consumes the Brief struct across crates"
+expected_recipe = "impact"
+
+# find (5)
+[[task]]
+id = "blind-find-1"
+query = "locate the code that registers adapters"
+expected_recipe = "find"
+
+[[task]]
+id = "blind-find-2"
+query = "where do we compute the knapsack selection"
+expected_recipe = "find"
+
+[[task]]
+id = "blind-find-3"
+query = "show the function that strips ANSI codes"
+expected_recipe = "find"
+
+[[task]]
+id = "blind-find-4"
+query = "point me at the MCP tools list implementation"
+expected_recipe = "find"
+
+[[task]]
+id = "blind-find-5"
+query = "which crate owns the delta rendering"
+expected_recipe = "find"
+
+# git-review (2)
+[[task]]
+id = "blind-git-review-1"
+query = "summarize what I changed since my last commit"
+expected_recipe = "git-review"
+
+[[task]]
+id = "blind-git-review-2"
+query = "look over my staged edits before I push"
+expected_recipe = "git-review"
+
+# explore (1)
+[[task]]
+id = "blind-explore-1"
+query = "big picture of the engine crates and how they connect"
+expected_recipe = "explore"
+

@@ -1,0 +1,136 @@
+# Frozen Blind-2 Routing Evaluation Suite (25 phrasings across 8 categories)
+# Round 7 Blind-2 Set
+
+# diagnose-build (5)
+[[task]]
+id = "blind2-build-1"
+query = "nothing compiles on the feature branch"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind2-build-2"
+query = "the backend project errors out before producing a dll"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind2-build-3"
+query = "rust workspace stopped building after adding tantivy"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind2-build-4"
+query = "webpack bundle step crashes"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind2-build-5"
+query = "publish target fails in the container"
+expected_recipe = "diagnose-build"
+
+# diagnose-tests (5)
+[[task]]
+id = "blind2-tests-1"
+query = "the unit tests for RouterService are red"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind2-tests-2"
+query = "an xunit case times out on CI"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind2-tests-3"
+query = "vitest shows two failures in components"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind2-tests-4"
+query = "integration checks fail after the migration"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "blind2-tests-5"
+query = "assert failed in scout-store cache test"
+expected_recipe = "diagnose-tests"
+
+# research (4)
+[[task]]
+id = "blind2-research-1"
+query = "what is the recommended approach for MCP pagination"
+expected_recipe = "research"
+
+[[task]]
+id = "blind2-research-2"
+query = "documentation on rusqlite busy timeouts"
+expected_recipe = "research"
+
+[[task]]
+id = "blind2-research-3"
+query = "how do others handle prompt caching for agents"
+expected_recipe = "research"
+
+[[task]]
+id = "blind2-research-4"
+query = "known issues with notify crate on macOS"
+expected_recipe = "research"
+
+# onboard (3)
+[[task]]
+id = "blind2-onboard-1"
+query = "new to the team, how is this put together"
+expected_recipe = "onboard"
+
+[[task]]
+id = "blind2-onboard-2"
+query = "starter overview of the codebase for a junior dev"
+expected_recipe = "onboard"
+
+[[task]]
+id = "blind2-onboard-3"
+query = "orientation for someone joining the project"
+expected_recipe = "onboard"
+
+# impact (3)
+[[task]]
+id = "blind2-impact-1"
+query = "who depends on ProcessRunner"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind2-impact-2"
+query = "what would break if Brief gains a field"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind2-impact-3"
+query = "callers of BudgetPrompt across the solution"
+expected_recipe = "impact"
+
+# find (3)
+[[task]]
+id = "blind2-find-1"
+query = "where is the SimHash function"
+expected_recipe = "find"
+
+[[task]]
+id = "blind2-find-2"
+query = "which file has the MCP initialize handler"
+expected_recipe = "find"
+
+[[task]]
+id = "blind2-find-3"
+query = "locate the Readability scoring code"
+expected_recipe = "find"
+
+# git-review (1)
+[[task]]
+id = "blind2-git-review-1"
+query = "check my uncommitted work"
+expected_recipe = "git-review"
+
+# explore (1)
+[[task]]
+id = "blind2-explore-1"
+query = "overview of how the engine crates fit together"
+expected_recipe = "explore"
+
