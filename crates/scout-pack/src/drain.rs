@@ -33,7 +33,11 @@ pub struct Drain {
 impl Drain {
     /// `similarity` is the fraction of matching tokens needed to join a cluster (0.4–0.6 is typical).
     pub fn new(similarity: f32) -> Self {
-        Self { similarity, groups: HashMap::new(), clusters: Vec::new() }
+        Self {
+            similarity,
+            groups: HashMap::new(),
+            clusters: Vec::new(),
+        }
     }
 
     /// Adds a line and returns the id of the cluster it joined.
@@ -88,7 +92,11 @@ fn similarity(template: &[String], tokens: &[String]) -> f32 {
     if tokens.is_empty() {
         return 1.0;
     }
-    let same = template.iter().zip(tokens).filter(|(a, b)| a == b && a.as_str() != WILDCARD).count();
+    let same = template
+        .iter()
+        .zip(tokens)
+        .filter(|(a, b)| a == b && a.as_str() != WILDCARD)
+        .count();
     let wild = template.iter().filter(|t| t.as_str() == WILDCARD).count();
     // Wildcards count half: they matched before but carry no evidence now.
     (same as f32 + wild as f32 * 0.5) / tokens.len() as f32

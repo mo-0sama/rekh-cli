@@ -52,7 +52,9 @@ pub fn elastic_fold_with_store(
     };
 
     let mut parser = Parser::new();
-    parser.set_language(&language).map_err(|e| anyhow!("Failed to set language: {:?}", e))?;
+    parser
+        .set_language(&language)
+        .map_err(|e| anyhow!("Failed to set language: {:?}", e))?;
 
     let tree = parser
         .parse(content, None)
@@ -83,7 +85,7 @@ pub fn elastic_fold_with_store(
         preserved_lines.insert(e_line);
 
         let kind = node.kind();
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = crate::declared_name_node(*node) {
             if let Ok(name) = name_node.utf8_text(bytes) {
                 scope_labels.push(format!("{kind} {name}"));
             }
@@ -92,7 +94,14 @@ pub fn elastic_fold_with_store(
 
     // 2. Identify folding intervals: sibling blocks outside the spine that span > 2 lines
     let mut fold_intervals: Vec<(usize, usize, String)> = Vec::new();
-    collect_sibling_folds(root, target_start, target_end, &spine_nodes, bytes, &mut fold_intervals);
+    collect_sibling_folds(
+        root,
+        target_start,
+        target_end,
+        &spine_nodes,
+        bytes,
+        &mut fold_intervals,
+    );
 
     // Filter overlapping intervals
     fold_intervals.sort_by_key(|&(s, _, _)| s);
@@ -170,7 +179,14 @@ pub fn elastic_fold_file_with_store(
     let content = std::fs::read_to_string(path)?;
     let lang = Lang::from_path(path);
     let path_str = path.to_string_lossy();
-    elastic_fold_with_store(&content, lang, target_start, target_end, store, Some(&path_str))
+    elastic_fold_with_store(
+        &content,
+        lang,
+        target_start,
+        target_end,
+        store,
+        Some(&path_str),
+    )
 }
 
 fn find_spine<'a>(node: Node<'a>, target_s: usize, target_e: usize, spine: &mut Vec<Node<'a>>) {
@@ -215,7 +231,7 @@ fn collect_sibling_folds<'a>(
                         || kind.contains("branch")
                         || kind.contains("block"))
                 {
-                    let label = child.child_by_field_name("name")
+                    let label = crate::declared_name_node(child)
                         .and_then(|n| n.utf8_text(bytes).ok())
                         .map(|name| format!("{kind} '{name}'"))
                         .unwrap_or_else(|| kind.to_string());

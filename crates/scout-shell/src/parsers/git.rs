@@ -7,7 +7,9 @@ pub(super) fn detect(command: &str, _output: &str) -> bool {
 
 pub(super) fn parse(_command: &str, output: &str) -> Parsed {
     let porcelain = re!(r"^([ MADRCUT?!]{2}) (.+)$");
-    let human = re!(r"^\t(?:(modified|new file|deleted|renamed|typechange|both modified|both added):\s+)?(.+)$");
+    let human = re!(
+        r"^\t(?:(modified|new file|deleted|renamed|typechange|both modified|both added):\s+)?(.+)$"
+    );
 
     let mut branch = None;
     let (mut staged, mut modified, mut untracked, mut conflicts) = (0, 0, 0, 0);
@@ -53,7 +55,11 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
                 if y != b' ' {
                     modified += 1;
                 }
-                if x != b' ' { "staged" } else { "modified" }
+                if x != b' ' {
+                    "staged"
+                } else {
+                    "modified"
+                }
             };
             facts.push(format!("{label}: {}", c[2].trim()));
         }
@@ -63,12 +69,21 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
     if staged + modified + untracked + conflicts == 0 {
         parts.push("clean".into());
     }
-    for (n, what) in [(conflicts, "conflicts"), (staged, "staged"), (modified, "modified"), (untracked, "untracked")] {
+    for (n, what) in [
+        (conflicts, "conflicts"),
+        (staged, "staged"),
+        (modified, "modified"),
+        (untracked, "untracked"),
+    ] {
         if n > 0 {
             parts.push(format!("{n} {what}"));
         }
     }
-    Parsed { summary: Some(parts.join(" · ")), facts, ..Default::default() }
+    Parsed {
+        summary: Some(parts.join(" · ")),
+        facts,
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
@@ -77,22 +92,41 @@ mod tests {
 
     #[test]
     fn parses_porcelain() {
-        let p = parse("git status --porcelain -b", "## main...origin/main\nM  src/a.rs\n M src/b.rs\n?? notes.txt\n");
-        assert_eq!(p.summary.as_deref(), Some("branch main · 1 staged · 1 modified · 1 untracked"));
-        assert_eq!(p.facts, vec!["staged: src/a.rs", "modified: src/b.rs", "untracked: notes.txt"]);
+        let p = parse(
+            "git status --porcelain -b",
+            "## main...origin/main\nM  src/a.rs\n M src/b.rs\n?? notes.txt\n",
+        );
+        assert_eq!(
+            p.summary.as_deref(),
+            Some("branch main · 1 staged · 1 modified · 1 untracked")
+        );
+        assert_eq!(
+            p.facts,
+            vec![
+                "staged: src/a.rs",
+                "modified: src/b.rs",
+                "untracked: notes.txt"
+            ]
+        );
     }
 
     #[test]
     fn parses_human_format() {
         let out = "On branch dev\nChanges not staged for commit:\n  (use \"git add <file>...\")\n\tmodified:   README.md\n\nUntracked files:\n\tnew.txt\n";
         let p = parse("git status", out);
-        assert_eq!(p.summary.as_deref(), Some("branch dev · 1 modified · 1 untracked"));
+        assert_eq!(
+            p.summary.as_deref(),
+            Some("branch dev · 1 modified · 1 untracked")
+        );
         assert_eq!(p.facts, vec!["modified: README.md", "untracked: new.txt"]);
     }
 
     #[test]
     fn clean_tree() {
-        let p = parse("git status", "On branch main\nnothing to commit, working tree clean\n");
+        let p = parse(
+            "git status",
+            "On branch main\nnothing to commit, working tree clean\n",
+        );
         assert_eq!(p.summary.as_deref(), Some("branch main · clean"));
     }
 }

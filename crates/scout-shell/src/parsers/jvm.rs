@@ -30,7 +30,11 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
         if let Some(c) = mvn_diag.captures(trimmed) {
             let is_warn = &c[1] == "WARNING" || c.get(5).is_some_and(|m| m.as_str() == "warning");
             p.diagnostics.push(Diagnostic {
-                severity: if is_warn { Severity::Warning } else { Severity::Error },
+                severity: if is_warn {
+                    Severity::Warning
+                } else {
+                    Severity::Error
+                },
                 code: None,
                 file: Some(c[2].to_string()),
                 line: c[3].parse().ok(),
@@ -50,7 +54,11 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
                 }
             }
             p.diagnostics.push(Diagnostic {
-                severity: if is_warn { Severity::Warning } else { Severity::Error },
+                severity: if is_warn {
+                    Severity::Warning
+                } else {
+                    Severity::Error
+                },
                 code: None,
                 file: Some(c[1].to_string()),
                 line: c[2].parse().ok(),
@@ -59,7 +67,12 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
             });
         } else if let Some(c) = gradle_test.captures(trimmed) {
             let name = format!("{} > {}", &c[1], &c[2]);
-            let detail = lines.iter().skip(i + 1).take(3).find(|l| !l.trim().is_empty()).map(|l| l.trim().to_string());
+            let detail = lines
+                .iter()
+                .skip(i + 1)
+                .take(3)
+                .find(|l| !l.trim().is_empty())
+                .map(|l| l.trim().to_string());
             p.failing_tests.push(FailingTest { name, detail });
         } else if let Some(c) = mvn_test.captures(trimmed) {
             let name = format!("{}.{}", &c[1], &c[2]);
@@ -73,8 +86,8 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
     p.failing_tests.retain(|t| seen.insert(t.name.clone()));
 
     let diag_summary = count_summary(&p.diagnostics);
-    let test_summary = (!p.failing_tests.is_empty())
-        .then(|| format!("{} test failures", p.failing_tests.len()));
+    let test_summary =
+        (!p.failing_tests.is_empty()).then(|| format!("{} test failures", p.failing_tests.len()));
 
     p.summary = match (diag_summary, test_summary) {
         (Some(d), Some(t)) => Some(format!("{d}, {t}")),
@@ -136,10 +149,15 @@ Execution failed for task ':compileJava'.
         let p = parse("./gradlew build", GRADLE_BUILD_FAIL);
         assert_eq!(p.tool, "jvm");
         assert_eq!(p.diagnostics.len(), 2);
-        assert_eq!(p.diagnostics[0].file.as_deref(), Some("/workspace/src/main/java/com/example/App.java"));
+        assert_eq!(
+            p.diagnostics[0].file.as_deref(),
+            Some("/workspace/src/main/java/com/example/App.java")
+        );
         assert_eq!(p.diagnostics[0].line, Some(18));
         assert!(p.diagnostics[0].message.contains("cannot find symbol"));
-        assert!(p.diagnostics[0].message.contains("symbol: class OrderService"));
+        assert!(p.diagnostics[0]
+            .message
+            .contains("symbol: class OrderService"));
         assert_eq!(p.summary.as_deref(), Some("2 errors, 0 warnings"));
     }
 
@@ -149,7 +167,11 @@ Execution failed for task ':compileJava'.
         assert_eq!(p.tool, "jvm");
         assert_eq!(p.failing_tests.len(), 1);
         assert_eq!(p.failing_tests[0].name, "CalculatorTest.testDivideByZero");
-        assert!(p.failing_tests[0].detail.as_deref().unwrap().contains("Line 45"));
+        assert!(p.failing_tests[0]
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("Line 45"));
         assert_eq!(p.summary.as_deref(), Some("1 test failures"));
     }
 }

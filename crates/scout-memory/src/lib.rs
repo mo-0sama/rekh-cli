@@ -1,8 +1,7 @@
 pub mod runbooks;
 pub use runbooks::{
     auto_harvest_runbook, extract_diagnostic_signatures, find_matching_runbook,
-    format_runbook_hint, record_verified_runbook, template_matches, DiagnosticSignature,
-    Runbook,
+    format_runbook_hint, record_verified_runbook, template_matches, DiagnosticSignature, Runbook,
 };
 
 use anyhow::Result;
@@ -184,7 +183,10 @@ impl MemoryStore {
         // Check working memory
         if opts.kind == "working" {
             let mut working = self.working.lock().unwrap();
-            let key = opts.key.clone().unwrap_or_else(|| format!("work_{}", working.len() + 1));
+            let key = opts
+                .key
+                .clone()
+                .unwrap_or_else(|| format!("work_{}", working.len() + 1));
             let mem = Memory {
                 id: -(working.len() as i64 + 1),
                 scope: opts.scope,
@@ -281,7 +283,9 @@ impl MemoryStore {
         }
 
         // Insert or Upsert by (scope, key)
-        let key = opts.key.unwrap_or_else(|| format!("mem_{:016x}", content_hash));
+        let key = opts
+            .key
+            .unwrap_or_else(|| format!("mem_{:016x}", content_hash));
 
         conn.execute(
             r#"
@@ -350,7 +354,9 @@ impl MemoryStore {
             for opts in items {
                 let content_hash = simhash(&opts.content);
                 let tags_str = opts.tags.join(",");
-                let key = opts.key.unwrap_or_else(|| format!("mem_{:016x}", content_hash));
+                let key = opts
+                    .key
+                    .unwrap_or_else(|| format!("mem_{:016x}", content_hash));
                 stmt.execute(params![
                     opts.scope,
                     opts.kind,
@@ -374,7 +380,8 @@ impl MemoryStore {
 
         let query_clean = sanitize_fts_query(&opts.query);
 
-        let mut candidate_map: std::collections::HashMap<i64, (Memory, f64)> = std::collections::HashMap::new();
+        let mut candidate_map: std::collections::HashMap<i64, (Memory, f64)> =
+            std::collections::HashMap::new();
 
         if !query_clean.is_empty() {
             // Query FTS5 for bm25 scores
@@ -588,11 +595,20 @@ impl MemoryStore {
             std::collections::HashMap::new();
 
         for item in rows.flatten() {
-            let primary_tag = item.2.split(',').next().unwrap_or("general").trim().to_string();
+            let primary_tag = item
+                .2
+                .split(',')
+                .next()
+                .unwrap_or("general")
+                .trim()
+                .to_string();
             if primary_tag.is_empty() {
                 continue;
             }
-            groups.entry(primary_tag).or_default().push((item.0, item.1, item.3, item.4));
+            groups
+                .entry(primary_tag)
+                .or_default()
+                .push((item.0, item.1, item.3, item.4));
         }
 
         let mut consolidated_count = 0;
@@ -646,7 +662,10 @@ impl MemoryStore {
 fn sanitize_fts_query(q: &str) -> String {
     let mut terms = Vec::new();
     for token in q.split_whitespace() {
-        let clean: String = token.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect();
+        let clean: String = token
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
         if !clean.is_empty() {
             terms.push(format!("\"{}\"*", clean));
         }

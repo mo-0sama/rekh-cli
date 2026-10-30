@@ -120,7 +120,8 @@ impl LexicalIndex {
                     signature: r.get::<_, String>(5)?,
                 })
             })?;
-            let mut path_stmt = conn.prepare("SELECT path FROM symbols ORDER BY path, line_start")?;
+            let mut path_stmt =
+                conn.prepare("SELECT path FROM symbols ORDER BY path, line_start")?;
             let paths = path_stmt.query_map([], |r| r.get::<_, String>(0))?;
             for (p, sym) in paths.zip(rows) {
                 symbols_by_path.entry(p?).or_default().push(sym?);
@@ -211,7 +212,8 @@ impl LexicalIndex {
     /// Search tantivy index with lexical BM25 matching.
     pub fn search(&self, query_str: &str, limit: usize) -> Result<Vec<ChunkHit>> {
         let searcher = self.reader.searcher();
-        let mut query_parser = QueryParser::for_index(&self.index, vec![self.f_path, self.f_symbol, self.f_body]);
+        let mut query_parser =
+            QueryParser::for_index(&self.index, vec![self.f_path, self.f_symbol, self.f_body]);
         query_parser.set_field_boost(self.f_path, 2.0);
         query_parser.set_field_boost(self.f_symbol, 3.0);
         query_parser.set_field_boost(self.f_body, 1.0);
@@ -232,8 +234,10 @@ impl LexicalIndex {
             },
         };
 
-        let top_docs: Vec<(f32, DocAddress)> =
-            searcher.search(query.as_ref(), &TopDocs::with_limit(limit * 2).order_by_score())?;
+        let top_docs: Vec<(f32, DocAddress)> = searcher.search(
+            query.as_ref(),
+            &TopDocs::with_limit(limit * 2).order_by_score(),
+        )?;
         let mut hits = Vec::new();
 
         for (rank, (score, doc_address)) in top_docs.into_iter().enumerate() {

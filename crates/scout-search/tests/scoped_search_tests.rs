@@ -50,7 +50,8 @@ fn test_multiroot_scoped_search() {
     lex.build_index(&store, root).unwrap();
 
     // 1. Search scoped to auth-service
-    let res_auth = search_scoped(root, "authenticate", 10, 2000, false, Some("auth-service")).unwrap();
+    let res_auth =
+        search_scoped(root, "authenticate", 10, 2000, false, Some("auth-service")).unwrap();
     assert!(!res_auth.items.is_empty(), "expected hits in auth-service");
     for item in &res_auth.items {
         if let Some(Provenance::File { path, .. }) = &item.source {
@@ -63,7 +64,8 @@ fn test_multiroot_scoped_search() {
     }
 
     // 2. Search scoped to frontend-web
-    let res_web = search_scoped(root, "authenticate", 10, 2000, false, Some("frontend-web")).unwrap();
+    let res_web =
+        search_scoped(root, "authenticate", 10, 2000, false, Some("frontend-web")).unwrap();
     assert!(!res_web.items.is_empty(), "expected hits in frontend-web");
     for item in &res_web.items {
         if let Some(Provenance::File { path, .. }) = &item.source {
@@ -105,7 +107,8 @@ fn test_conceptual_synonym_search() {
         !res.items.is_empty(),
         "conceptual query 'auth' must retrieve session.rs via synonym expansion"
     );
-    assert!(res.items[0].text.contains("login_with_credential") || res.items[0].text.contains("SessionManager"));
+    assert!(
+        res.items[0].text.contains("login_with_credential")
+            || res.items[0].text.contains("SessionManager")
+    );
 }
-
-

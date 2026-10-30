@@ -8,6 +8,7 @@ license.workspace = true
 anyhow.workspace = true
 grep-regex.workspace = true
 grep-searcher.workspace = true
+ignore.workspace = true
 regex.workspace = true
 rusqlite.workspace = true
 scout-code.workspace = true

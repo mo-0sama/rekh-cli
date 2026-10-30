@@ -1,22 +1,35 @@
 [package]
 name = "scout-cli"
-description = "The scout terminal: deterministic legwork for LLM agents"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [[bin]]
 name = "scout"
 path = "src/main.rs"
 
+[features]
+# Optional grammars; each adds ~3.4 MB to the binary.
+cpp = ["scout-code/cpp"]
+kotlin = ["scout-code/kotlin"]
+lsp = ["scout-code/lsp"]
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+clap_complete.workspace = true
+clap_mangen.workspace = true
 regex.workspace = true
+rusqlite.workspace = true
 rustyline.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+xxhash-rust.workspace = true
 scout-brief.workspace = true
 scout-code.workspace = true
 scout-core.workspace = true
@@ -30,3 +43,6 @@ scout-search.workspace = true
 scout-shell.workspace = true
 scout-store.workspace = true
 scout-web.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

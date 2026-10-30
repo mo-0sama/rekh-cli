@@ -234,7 +234,10 @@ pub fn resolve_suggested_pivot(conn: &Connection, sym: &str) -> String {
         .ok();
 
     if let Some((path, kind)) = sym_info {
-        if matches!(kind.as_str(), "struct" | "enum" | "interface" | "class" | "type") {
+        if matches!(
+            kind.as_str(),
+            "struct" | "enum" | "interface" | "class" | "type"
+        ) {
             format!("[expand: shape:{sym}] ({kind} in `{path}`)")
         } else {
             format!("[expand: def:{sym}] ({kind} in `{path}`)")
@@ -510,15 +513,21 @@ mod tests {
     #[test]
     fn test_extract_symbol_from_diagnostic() {
         assert_eq!(
-            extract_symbol_from_diagnostic("error[E0425]: cannot find value `UserSession` in this scope"),
+            extract_symbol_from_diagnostic(
+                "error[E0425]: cannot find value `UserSession` in this scope"
+            ),
             Some("UserSession".to_string())
         );
         assert_eq!(
-            extract_symbol_from_diagnostic("error[E0599]: no method named `process` found for struct `TaskRunner`"),
+            extract_symbol_from_diagnostic(
+                "error[E0599]: no method named `process` found for struct `TaskRunner`"
+            ),
             Some("process".to_string())
         );
         assert_eq!(
-            extract_symbol_from_diagnostic("CS0246: The type or namespace name 'BudgetPlan' could not be found"),
+            extract_symbol_from_diagnostic(
+                "CS0246: The type or namespace name 'BudgetPlan' could not be found"
+            ),
             Some("BudgetPlan".to_string())
         );
         assert_eq!(
@@ -597,16 +606,25 @@ mod tests {
         ];
 
         // Turn 1
-        let a1 = record_and_check_loop_internal(&conn, sid, "HASH_1", "DIFF_1", "diff1", &diags, "act1").unwrap();
+        let a1 =
+            record_and_check_loop_internal(&conn, sid, "HASH_1", "DIFF_1", "diff1", &diags, "act1")
+                .unwrap();
         assert!(!a1.detected);
 
         // Turn 2
-        let a2 = record_and_check_loop_internal(&conn, sid, "HASH_2", "DIFF_2", "diff2", &diags, "act2").unwrap();
+        let a2 =
+            record_and_check_loop_internal(&conn, sid, "HASH_2", "DIFF_2", "diff2", &diags, "act2")
+                .unwrap();
         assert!(!a2.detected);
 
         // Turn 3: 3 consecutive turns with same diagnostics and count not shrinking (2 -> 2 -> 2)
-        let a3 = record_and_check_loop_internal(&conn, sid, "HASH_3", "DIFF_3", "diff3", &diags, "act3").unwrap();
-        assert!(a3.detected, "Stagnant diagnostics must trigger circuit breaker on 3rd turn");
+        let a3 =
+            record_and_check_loop_internal(&conn, sid, "HASH_3", "DIFF_3", "diff3", &diags, "act3")
+                .unwrap();
+        assert!(
+            a3.detected,
+            "Stagnant diagnostics must trigger circuit breaker on 3rd turn"
+        );
         assert!(a3.repeating_diagnostic.is_some());
         assert!(a3.suggested_pivot.is_some());
         let pivot = a3.suggested_pivot.unwrap();
@@ -621,19 +639,29 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         let sid = "session-test-progress";
 
-        let diags1 = vec!["E0308".to_string(), "E0425".to_string(), "E0599".to_string()];
+        let diags1 = vec![
+            "E0308".to_string(),
+            "E0425".to_string(),
+            "E0599".to_string(),
+        ];
         let diags2 = vec!["E0308".to_string(), "E0425".to_string()];
         let diags3 = vec!["E0308".to_string()];
 
-        let a1 = record_and_check_loop_internal(&conn, sid, "H1", "D1", "d1", &diags1, "act1").unwrap();
+        let a1 =
+            record_and_check_loop_internal(&conn, sid, "H1", "D1", "d1", &diags1, "act1").unwrap();
         assert!(!a1.detected);
 
-        let a2 = record_and_check_loop_internal(&conn, sid, "H2", "D2", "d2", &diags2, "act2").unwrap();
+        let a2 =
+            record_and_check_loop_internal(&conn, sid, "H2", "D2", "d2", &diags2, "act2").unwrap();
         assert!(!a2.detected);
 
         // Turn 3: count shrank from 3 -> 2 -> 1, so developer is making progress
-        let a3 = record_and_check_loop_internal(&conn, sid, "H3", "D3", "d3", &diags3, "act3").unwrap();
-        assert!(!a3.detected, "Shrinking diagnostics must NOT trigger loop detector");
+        let a3 =
+            record_and_check_loop_internal(&conn, sid, "H3", "D3", "d3", &diags3, "act3").unwrap();
+        assert!(
+            !a3.detected,
+            "Shrinking diagnostics must NOT trigger loop detector"
+        );
     }
 
     #[test]
@@ -661,6 +689,9 @@ mod tests {
         .unwrap();
 
         let pivot = resolve_suggested_pivot(&conn, "AuthSession");
-        assert_eq!(pivot, "[expand: shape:AuthSession] (struct in `src/auth/session.rs`)");
+        assert_eq!(
+            pivot,
+            "[expand: shape:AuthSession] (struct in `src/auth/session.rs`)"
+        );
     }
 }

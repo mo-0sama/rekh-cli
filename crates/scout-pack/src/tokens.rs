@@ -10,7 +10,8 @@ use tiktoken_rs::CoreBPE;
 const O200K_BIN: &[u8] = include_bytes!("../assets/o200k.bin");
 
 /// Expected SHA-256 hash of `assets/o200k.bin`
-pub const O200K_BIN_SHA256: &str = "8db6ca1b99e3d2f8aa0a0a2d827dec0841f6fac664e3285bbc6b8f5588365b41";
+pub const O200K_BIN_SHA256: &str =
+    "8db6ca1b99e3d2f8aa0a0a2d827dec0841f6fac664e3285bbc6b8f5588365b41";
 
 /// Inputs larger than this are estimated (bytes / 4) instead of encoded; they are
 /// only ever "raw" sizes reported for savings, never the packed text we budget.
@@ -137,7 +138,11 @@ mod tests {
     #[test]
     fn test_fast_path_succeeds_without_fallback() {
         let fast_bpe = init_bpe_fast();
-        assert!(fast_bpe.is_ok(), "Fast path initialization must succeed: {:?}", fast_bpe.err());
+        assert!(
+            fast_bpe.is_ok(),
+            "Fast path initialization must succeed: {:?}",
+            fast_bpe.err()
+        );
     }
 
     #[test]
@@ -161,20 +166,33 @@ mod tests {
         for (idx, text) in test_texts.iter().enumerate() {
             let ids_fast = fast.encode_ordinary(text);
             let ids_slow = slow.encode_ordinary(text);
-            assert_eq!(ids_fast, ids_slow, "Token IDs mismatch on synthetic corpus case {}", idx);
+            assert_eq!(
+                ids_fast, ids_slow,
+                "Token IDs mismatch on synthetic corpus case {}",
+                idx
+            );
         }
 
         // Test every .rs file under engine/crates
         let engine_crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let mut rs_files = Vec::new();
         collect_rs_files(engine_crates_dir, &mut rs_files);
-        assert!(rs_files.len() >= 20, "Should have found at least 20 .rs files, found {}", rs_files.len());
+        assert!(
+            rs_files.len() >= 20,
+            "Should have found at least 20 .rs files, found {}",
+            rs_files.len()
+        );
 
         for path in &rs_files {
             if let Ok(content) = std::fs::read_to_string(path) {
                 let ids_fast = fast.encode_ordinary(&content);
                 let ids_slow = slow.encode_ordinary(&content);
-                assert_eq!(ids_fast, ids_slow, "Token IDs mismatch on file: {}", path.display());
+                assert_eq!(
+                    ids_fast,
+                    ids_slow,
+                    "Token IDs mismatch on file: {}",
+                    path.display()
+                );
             }
         }
     }

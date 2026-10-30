@@ -53,8 +53,10 @@ fn test_worktree_resolves_store_to_main_tree() {
 
     // Test Store::open from worktree opens in main repo
     let store = Store::open(&worktree_dir).unwrap();
-    let store_dir_canon = store.dir().canonicalize().unwrap_or_else(|_| store.dir().to_path_buf());
+    let store_dir_canon = store
+        .dir()
+        .canonicalize()
+        .unwrap_or_else(|_| store.dir().to_path_buf());
     assert_eq!(store_dir_canon, expected_store);
     assert!(expected_store.join("scout.db").exists());
 }
-

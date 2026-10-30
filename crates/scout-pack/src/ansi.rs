@@ -10,7 +10,11 @@ pub fn clean(text: &str) -> String {
     let stripped = re.replace_all(text, "");
     stripped
         .lines()
-        .map(|line| line.rsplit('\r').find(|seg| !seg.trim().is_empty()).unwrap_or(""))
+        .map(|line| {
+            line.rsplit('\r')
+                .find(|seg| !seg.trim().is_empty())
+                .unwrap_or("")
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }

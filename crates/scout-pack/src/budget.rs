@@ -99,11 +99,7 @@ impl Ord for HeapEntry {
 
 /// Cost-Effective Lazy Forward (CELF) greedy submodular knapsack selection.
 /// Penalizes semantic and structural redundancy between selected items.
-pub fn select_submodular(
-    cands: &[SubmodularCandidate],
-    budget: usize,
-    lambda: f32,
-) -> Vec<bool> {
+pub fn select_submodular(cands: &[SubmodularCandidate], budget: usize, lambda: f32) -> Vec<bool> {
     let mut keep = vec![false; cands.len()];
     let mut used = 0usize;
     let mut selected_indices = Vec::new();
@@ -209,12 +205,20 @@ mod tests {
     use proptest::prelude::*;
 
     fn cand(tokens: usize, score: f32, pinned: bool) -> Candidate {
-        Candidate { tokens, score, pinned }
+        Candidate {
+            tokens,
+            score,
+            pinned,
+        }
     }
 
     #[test]
     fn prefers_pinned_then_density() {
-        let cands = [cand(5, 1.0, false), cand(4, 0.0, true), cand(2, 10.0, false)];
+        let cands = [
+            cand(5, 1.0, false),
+            cand(4, 0.0, true),
+            cand(2, 10.0, false),
+        ];
         assert_eq!(select(&cands, 6), vec![false, true, true]);
     }
 
@@ -224,9 +228,24 @@ mod tests {
         // Item 1: duplicate topic A (features [10, 20])
         // Item 2: unique topic B (features [30, 40])
         let cands = vec![
-            SubmodularCandidate { tokens: 10, score: 10.0, pinned: false, features: vec![10, 20] },
-            SubmodularCandidate { tokens: 10, score: 9.5, pinned: false, features: vec![10, 20] },
-            SubmodularCandidate { tokens: 10, score: 8.0, pinned: false, features: vec![30, 40] },
+            SubmodularCandidate {
+                tokens: 10,
+                score: 10.0,
+                pinned: false,
+                features: vec![10, 20],
+            },
+            SubmodularCandidate {
+                tokens: 10,
+                score: 9.5,
+                pinned: false,
+                features: vec![10, 20],
+            },
+            SubmodularCandidate {
+                tokens: 10,
+                score: 8.0,
+                pinned: false,
+                features: vec![30, 40],
+            },
         ];
         // Budget 20 allows selecting 2 items out of 3.
         // Standard knapsack would greedily take Item 0 and Item 1 (redundant).

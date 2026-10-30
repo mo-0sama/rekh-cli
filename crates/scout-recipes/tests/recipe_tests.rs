@@ -30,7 +30,11 @@ fn test_project_autodetection() {
 
     // Cleanup and test Node
     fs::remove_file(root.join("App.sln")).unwrap();
-    fs::write(root.join("package.json"), r#"{"scripts": {"build": "tsc", "test": "jest"}}"#).unwrap();
+    fs::write(
+        root.join("package.json"),
+        r#"{"scripts": {"build": "tsc", "test": "jest"}}"#,
+    )
+    .unwrap();
     let info = detect_project(root);
     assert_eq!(info.project_type, "node");
     assert_eq!(info.build_command.as_deref(), Some("npm run build"));
@@ -60,67 +64,88 @@ fn test_labeled_40_task_phrasings_intent_routing() {
     let labeled_tasks: &[(&str, &str)] = &[
         // diagnose-build (5)
         ("fix the build errors in router", "diagnose-build"),
-        ("why does it not compile after recent changes?", "diagnose-build"),
+        (
+            "why does it not compile after recent changes?",
+            "diagnose-build",
+        ),
         ("compile failure in engine core", "diagnose-build"),
         ("the build is broken on main", "diagnose-build"),
-        ("diagnose compiler errors in task executor", "diagnose-build"),
-
+        (
+            "diagnose compiler errors in task executor",
+            "diagnose-build",
+        ),
         // diagnose-tests (5)
         ("fix failing tests in supervisor", "diagnose-tests"),
         ("why are tests failing in router service?", "diagnose-tests"),
         ("test suite broken after merge", "diagnose-tests"),
         ("debug unit test failure in memory store", "diagnose-tests"),
         ("run and fix tests in adapter registry", "diagnose-tests"),
-
         // git-review (5)
         ("review git changes before committing", "git-review"),
         ("summarize diff on working tree", "git-review"),
         ("what changed in git since last commit?", "git-review"),
         ("code review my uncommitted changes", "git-review"),
         ("inspect staged git changes", "git-review"),
-
         // explore (5)
         ("explore the codebase and architecture", "explore"),
-        ("understand high level architecture of this project", "explore"),
-        ("what does this repo do and how is it structured?", "explore"),
+        (
+            "understand high level architecture of this project",
+            "explore",
+        ),
+        (
+            "what does this repo do and how is it structured?",
+            "explore",
+        ),
         ("give me a tour of the code and modules", "explore"),
         ("explore project structure and directory layout", "explore"),
-
         // find (5)
         ("find where RouterService is defined", "find"),
         ("where is implementation of TaskWorkerExecutor?", "find"),
         ("locate function calculate_score", "find"),
         ("search codebase for IAgentAdapter", "find"),
         ("find code for PageRank graph building", "find"),
-
         // impact (5)
         ("what is the impact of changing IRouterService?", "impact"),
         ("find all usages of ContextManager", "impact"),
         ("who calls ResolveRouteAsync?", "impact"),
         ("callers of build_repo_map across repo", "impact"),
         ("breaking change blast radius analysis for Store", "impact"),
-
         // research (5)
         ("research library documentation for reqwest", "research"),
-        ("web search for rust tokio broadcast channel examples", "research"),
+        (
+            "web search for rust tokio broadcast channel examples",
+            "research",
+        ),
         ("look up api docs online for Tantivy 0.27", "research"),
         ("search web for solution to sqlite WAL error", "research"),
-        ("research online documentation for tree-sitter C# grammar", "research"),
-
+        (
+            "research online documentation for tree-sitter C# grammar",
+            "research",
+        ),
         // onboard (5)
         ("onboard to this project as a new developer", "onboard"),
         ("getting started with this repository", "onboard"),
         ("first time setup and codebase walkthrough", "onboard"),
-        ("new developer onboarding and project conventions", "onboard"),
+        (
+            "new developer onboarding and project conventions",
+            "onboard",
+        ),
         ("how to work on this repo and run conventions", "onboard"),
     ];
 
-    assert_eq!(labeled_tasks.len(), 40, "Must have exactly 40 labeled tasks");
+    assert_eq!(
+        labeled_tasks.len(),
+        40,
+        "Must have exactly 40 labeled tasks"
+    );
 
     let mut correct = 0;
     for (task, expected_recipe) in labeled_tasks {
         match route_intent(task, &recipes) {
-            RouteDecision::Selected { ref recipe, confidence } => {
+            RouteDecision::Selected {
+                ref recipe,
+                confidence,
+            } => {
                 if recipe.name == *expected_recipe {
                     correct += 1;
                 } else {
@@ -133,14 +158,20 @@ fn test_labeled_40_task_phrasings_intent_routing() {
             RouteDecision::Ambiguous { ref top_candidates } => {
                 println!(
                     "AMBIGUOUS: task '{}' -> expected '{}', top candidate was '{:?}'",
-                    task, expected_recipe, top_candidates.first()
+                    task,
+                    expected_recipe,
+                    top_candidates.first()
                 );
             }
         }
     }
 
     let accuracy = correct as f64 / labeled_tasks.len() as f64;
-    println!("Intent routing accuracy: {}/40 ({:.1}%)", correct, accuracy * 100.0);
+    println!(
+        "Intent routing accuracy: {}/40 ({:.1}%)",
+        correct,
+        accuracy * 100.0
+    );
 
     // Acceptance criteria: correct recipe >= 85% (at least 34/40)
     assert!(
@@ -180,7 +211,8 @@ name = "broken_crate"
 version = "0.1.0"
 edition = "2021"
 "#,
-    ).unwrap();
+    )
+    .unwrap();
 
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
@@ -190,7 +222,8 @@ edition = "2021"
     println!("{}", broken_var);
 }
 "#,
-    ).unwrap();
+    )
+    .unwrap();
 
     let store = Store::open(root).unwrap();
     let index = Index::open(root).unwrap();
@@ -242,7 +275,8 @@ fn test_bad() {
     assert_eq!(add(1, 1), 3);
 }
 "#,
-    ).unwrap();
+    )
+    .unwrap();
 
     let store = Store::open(root).unwrap();
     let index = Index::open(root).unwrap();
@@ -320,14 +354,27 @@ fn test_read_only_brief_enforcement() {
     let _store = Store::open(root).unwrap();
 
     // 1. Explicitly requesting a recipe with a run step fails under read_only
-    let err = scout_recipes::run_recipe_or_route(root, "fix build", Some("diagnose-build"), 2000, true);
-    assert!(err.is_err(), "Must fail when explicitly running a recipe with 'run' step under read_only");
+    let err =
+        scout_recipes::run_recipe_or_route(root, "fix build", Some("diagnose-build"), 2000, true);
+    assert!(
+        err.is_err(),
+        "Must fail when explicitly running a recipe with 'run' step under read_only"
+    );
     let msg = err.err().unwrap().to_string();
-    assert!(msg.contains("requires executing commands"), "Error message should explain: {msg}");
+    assert!(
+        msg.contains("requires executing commands"),
+        "Error message should explain: {msg}"
+    );
 
     // 2. Unforced task under read_only should route only to read-only recipes
-    let brief = scout_recipes::run_recipe_or_route(root, "understand codebase architecture", None, 2000, true)
-        .expect("read-only unforced route should succeed");
+    let brief = scout_recipes::run_recipe_or_route(
+        root,
+        "understand codebase architecture",
+        None,
+        2000,
+        true,
+    )
+    .expect("read-only unforced route should succeed");
     let rendered = render_markdown(&brief);
     assert!(rendered.contains("Brief"));
 }
@@ -338,7 +385,11 @@ fn test_read_only_brief_incomplete_index_reporting() {
     let root = dir.path();
 
     for i in 0..25 {
-        std::fs::write(root.join(format!("file_{}.rs", i)), format!("pub fn f_{}() {{}}", i)).unwrap();
+        std::fs::write(
+            root.join(format!("file_{}.rs", i)),
+            format!("pub fn f_{}() {{}}", i),
+        )
+        .unwrap();
     }
 
     // Call with index_budget_ms = 0 to simulate cold index budget timeout
@@ -349,7 +400,8 @@ fn test_read_only_brief_incomplete_index_reporting() {
         2000,
         true,
         Some(0),
-    ).expect("read-only brief should succeed even with partial index");
+    )
+    .expect("read-only brief should succeed even with partial index");
 
     let rendered = render_markdown(&brief);
     assert!(
@@ -364,18 +416,35 @@ fn test_read_only_fix_the_build_fallback_to_find() {
     let dir = tempdir().unwrap();
     let root = dir.path();
 
-    fs::write(root.join("build.rs"), "fn build() {\n    println!(\"building project\");\n}\n").unwrap();
-    fs::write(root.join("Cargo.toml"), "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\n").unwrap();
+    fs::write(
+        root.join("build.rs"),
+        "fn build() {\n    println!(\"building project\");\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
 
     let brief = scout_recipes::run_recipe_or_route(root, "fix the build", None, 2000, true)
         .expect("read-only brief should succeed");
 
     assert!(brief.evidence, "brief.evidence must be true");
-    assert!(brief.stats.raw_tokens > 0, "brief.stats.raw_tokens must be > 0");
+    assert!(
+        brief.stats.raw_tokens > 0,
+        "brief.stats.raw_tokens must be > 0"
+    );
 
     let rendered = render_markdown(&brief);
-    assert!(!rendered.contains("Suggested Recipes"), "Must not contain Suggested Recipes in read-only mode");
-    assert!(rendered.contains("build"), "Rendered brief should contain hits for build: {rendered}");
+    assert!(
+        !rendered.contains("Suggested Recipes"),
+        "Must not contain Suggested Recipes in read-only mode"
+    );
+    assert!(
+        rendered.contains("build"),
+        "Rendered brief should contain hits for build: {rendered}"
+    );
 }
 
 #[derive(serde::Deserialize)]
@@ -412,27 +481,34 @@ fn test_eval_routing_toml() {
             RouteDecision::Ambiguous { .. } => false,
         };
         let decision = route_intent(&t.query, &available);
-        let resolved = if t.read_only && (would_run || matches!(decision, RouteDecision::Ambiguous { .. })) {
-            "find".to_string()
-        } else {
-            match decision {
-                RouteDecision::Selected { recipe, .. } => recipe.name,
-                RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
-            }
-        };
+        let resolved =
+            if t.read_only && (would_run || matches!(decision, RouteDecision::Ambiguous { .. })) {
+                "find".to_string()
+            } else {
+                match decision {
+                    RouteDecision::Selected { recipe, .. } => recipe.name,
+                    RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
+                }
+            };
 
         let ok = resolved == t.expected_recipe;
         if ok {
             passed += 1;
         } else {
-            eprintln!("FAIL: task '{}' (query: '{}', read_only: {}) -> got '{}', expected '{}'",
-                t.id, t.query, t.read_only, resolved, t.expected_recipe);
+            eprintln!(
+                "FAIL: task '{}' (query: '{}', read_only: {}) -> got '{}', expected '{}'",
+                t.id, t.query, t.read_only, resolved, t.expected_recipe
+            );
         }
     }
 
     let acc = (passed as f64 / total as f64) * 100.0;
     println!("Routing Eval Accuracy: {}/{} ({:.1}%)", passed, total, acc);
-    assert!(acc >= 80.0, "Routing accuracy must be at least 80%, got {:.1}%", acc);
+    assert!(
+        acc >= 80.0,
+        "Routing accuracy must be at least 80%, got {:.1}%",
+        acc
+    );
 }
 
 #[test]
@@ -455,14 +531,23 @@ fn test_eval_routing_heldout_toml() {
         if ok {
             passed += 1;
         } else {
-            println!("HELDOUT BEFORE FAIL: task '{}' (query: '{}') -> got '{}', expected '{}'",
-                t.id, t.query, resolved, t.expected_recipe);
+            println!(
+                "HELDOUT BEFORE FAIL: task '{}' (query: '{}') -> got '{}', expected '{}'",
+                t.id, t.query, resolved, t.expected_recipe
+            );
         }
     }
 
     let acc = (passed as f64 / total as f64) * 100.0;
-    println!("Held-Out Routing Accuracy: {}/{} ({:.1}%)", passed, total, acc);
-    assert!(acc >= 65.0, "Held-out routing accuracy must be >= 65%, got {:.1}%", acc);
+    println!(
+        "Held-Out Routing Accuracy: {}/{} ({:.1}%)",
+        passed, total, acc
+    );
+    assert!(
+        acc >= 65.0,
+        "Held-out routing accuracy must be >= 65%, got {:.1}%",
+        acc
+    );
 }
 
 #[test]
@@ -486,16 +571,28 @@ fn test_eval_routing_blind_toml() {
         if ok {
             passed += 1;
         } else {
-            failures.push((t.id.clone(), t.query.clone(), resolved, t.expected_recipe.clone()));
+            failures.push((
+                t.id.clone(),
+                t.query.clone(),
+                resolved,
+                t.expected_recipe.clone(),
+            ));
         }
     }
 
     let acc = (passed as f64 / total as f64) * 100.0;
     println!("Blind Routing Accuracy: {}/{} ({:.1}%)", passed, total, acc);
     for (id, q, got, exp) in &failures {
-        println!("  FAIL [{}]: \"{}\" -> got '{}', expected '{}'", id, q, got, exp);
+        println!(
+            "  FAIL [{}]: \"{}\" -> got '{}', expected '{}'",
+            id, q, got, exp
+        );
     }
-    assert!(acc >= 75.0, "Blind routing accuracy target is >= 75%, got {:.1}%", acc);
+    assert!(
+        acc >= 75.0,
+        "Blind routing accuracy target is >= 75%, got {:.1}%",
+        acc
+    );
 }
 
 #[test]
@@ -507,37 +604,133 @@ fn test_eval_routing_blind2_toml() {
     let mut passed = 0;
     let total = file.task.len();
     let mut failures = Vec::new();
-    let mut per_recipe: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
+    let mut per_recipe: std::collections::HashMap<String, (usize, usize)> =
+        std::collections::HashMap::new();
 
     for t in &file.task {
-        let entry = per_recipe.entry(t.expected_recipe.clone()).or_insert((0, 0));
+        let entry = per_recipe
+            .entry(t.expected_recipe.clone())
+            .or_insert((0, 0));
         entry.1 += 1;
 
         let decision = route_intent(&t.query, &all_recipes);
-        let resolved = match decision {
-            RouteDecision::Selected { recipe, .. } => recipe.name,
+        let resolved = match &decision {
+            RouteDecision::Selected { recipe, confidence } => {
+                format!("{} (conf: {:.2})", recipe.name, confidence)
+            }
+            RouteDecision::Ambiguous { top_candidates } => {
+                format!("ambiguous ({:?})", top_candidates)
+            }
+        };
+        let res_name = match &decision {
+            RouteDecision::Selected { recipe, .. } => recipe.name.clone(),
             RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
         };
 
-        let ok = resolved == t.expected_recipe;
+        let ok = res_name == t.expected_recipe;
         if ok {
             passed += 1;
             entry.0 += 1;
         } else {
-            failures.push((t.id.clone(), t.query.clone(), resolved, t.expected_recipe.clone()));
+            failures.push((
+                t.id.clone(),
+                t.query.clone(),
+                resolved,
+                t.expected_recipe.clone(),
+            ));
         }
     }
 
     let acc = (passed as f64 / total as f64) * 100.0;
-    println!("Blind-2 Routing Accuracy: {}/{} ({:.1}%)", passed, total, acc);
+    println!(
+        "Blind-2 Routing Accuracy: {}/{} ({:.1}%)",
+        passed, total, acc
+    );
     println!("Breakdown by recipe:");
     for (recipe, (p, tot)) in &per_recipe {
-        println!("  - {}: {}/{} ({:.1}%)", recipe, p, tot, (*p as f64 / *tot as f64) * 100.0);
+        println!(
+            "  - {}: {}/{} ({:.1}%)",
+            recipe,
+            p,
+            tot,
+            (*p as f64 / *tot as f64) * 100.0
+        );
     }
     for (id, q, got, exp) in &failures {
-        println!("  FAIL [{}]: \"{}\" -> got '{}', expected '{}'", id, q, got, exp);
+        println!(
+            "  FAIL [{}]: \"{}\" -> got '{}', expected '{}'",
+            id, q, got, exp
+        );
     }
-    assert!(acc >= 65.0, "Blind-2 routing accuracy floor is >= 65%, got {:.1}%", acc);
+    assert!(
+        acc >= 65.0,
+        "Blind-2 routing accuracy floor is >= 65%, got {:.1}%",
+        acc
+    );
+}
+
+#[test]
+fn test_eval_routing_blind3_toml() {
+    let toml_str = include_str!("../../../eval/routing_blind3.toml");
+    let file: RoutingEvalFile = toml::from_str(toml_str).expect("parse routing_blind3.toml");
+    let all_recipes = load_builtin_recipes();
+
+    let mut passed = 0;
+    let total = file.task.len();
+    let mut failures = Vec::new();
+    let mut per_recipe: std::collections::HashMap<String, (usize, usize)> =
+        std::collections::HashMap::new();
+
+    for t in &file.task {
+        let entry = per_recipe
+            .entry(t.expected_recipe.clone())
+            .or_insert((0, 0));
+        entry.1 += 1;
+
+        let decision = route_intent(&t.query, &all_recipes);
+        let resolved = match &decision {
+            RouteDecision::Selected { recipe, confidence } => {
+                format!("{} (conf: {:.2})", recipe.name, confidence)
+            }
+            RouteDecision::Ambiguous { top_candidates } => {
+                format!("ambiguous ({:?})", top_candidates)
+            }
+        };
+        let res_name = match &decision {
+            RouteDecision::Selected { recipe, .. } => recipe.name.clone(),
+            RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
+        };
+
+        let ok = res_name == t.expected_recipe;
+        if ok {
+            passed += 1;
+            entry.0 += 1;
+        } else {
+            failures.push((
+                t.id.clone(),
+                t.query.clone(),
+                resolved,
+                t.expected_recipe.clone(),
+            ));
+        }
+    }
+
+    let acc = (passed as f64 / total as f64) * 100.0;
+    println!(
+        "Blind-3 Routing Accuracy: {}/{} ({:.1}%)",
+        passed, total, acc
+    );
+    for (id, q, got, exp) in &failures {
+        println!(
+            "  FAIL [{}]: \"{}\" -> got '{}', expected '{}'",
+            id, q, got, exp
+        );
+    }
+    assert!(
+        acc >= 75.0,
+        "Blind-3 routing accuracy target is >= 75%, got {:.1}%",
+        acc
+    );
 }
 
 #[test]
@@ -557,7 +750,11 @@ fn test_v3_routing_general_phrasings() {
             RouteDecision::Selected { recipe, .. } => recipe.name,
             RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
         };
-        assert_eq!(name, "diagnose-build", "Query '{}' should route to diagnose-build, got '{}'", query, name);
+        assert_eq!(
+            name, "diagnose-build",
+            "Query '{}' should route to diagnose-build, got '{}'",
+            query, name
+        );
     }
 
     // 2. HTTP status mismatch -> diagnose-tests
@@ -572,7 +769,11 @@ fn test_v3_routing_general_phrasings() {
             RouteDecision::Selected { recipe, .. } => recipe.name,
             RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
         };
-        assert_eq!(name, "diagnose-tests", "Query '{}' should route to diagnose-tests, got '{}'", query, name);
+        assert_eq!(
+            name, "diagnose-tests",
+            "Query '{}' should route to diagnose-tests, got '{}'",
+            query, name
+        );
     }
 
     // 3. "break anything" / "references" + identifier -> impact (beats find default)
@@ -588,7 +789,11 @@ fn test_v3_routing_general_phrasings() {
             RouteDecision::Selected { recipe, .. } => recipe.name,
             RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
         };
-        assert_eq!(name, "impact", "Query '{}' should route to impact, got '{}'", query, name);
+        assert_eq!(
+            name, "impact",
+            "Query '{}' should route to impact, got '{}'",
+            query, name
+        );
     }
 }
 
@@ -600,7 +805,11 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
 
     let dir = tempdir().unwrap();
     let root = dir.path().to_path_buf();
-    fs::write(root.join("Cargo.toml"), "[package]\nname = \"dummy\"\nversion = \"0.1.0\"\n").unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"dummy\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
 
@@ -624,7 +833,9 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
 
     // Wait for daemon socket to be ready
     for _ in 0..50 {
-        if let Some(_c) = scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50)) {
+        if let Some(_c) =
+            scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50))
+        {
             break;
         }
         thread::sleep(Duration::from_millis(20));
@@ -632,7 +843,14 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
 
     // Run diagnose-build through recipes executor
     let start = Instant::now();
-    let brief = scout_recipes::run_recipe_or_route(&root, "fix the build", Some("diagnose-build"), 2000, false).unwrap();
+    let brief = scout_recipes::run_recipe_or_route(
+        &root,
+        "fix the build",
+        Some("diagnose-build"),
+        2000,
+        false,
+    )
+    .unwrap();
     let elapsed = start.elapsed();
     println!("Recipe execution with shadow warm hit: {:?}", elapsed);
 
@@ -644,10 +862,15 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
 
     // Assert that warm diagnostics were used
     let rendered = render_markdown(&brief);
-    assert!(rendered.contains("Warm check found 1 diagnostics (shadow runner)") || rendered.contains("E0433"));
+    assert!(
+        rendered.contains("Warm check found 1 diagnostics (shadow runner)")
+            || rendered.contains("E0433")
+    );
 
     // Cleanup daemon
-    server.shutdown_flag().store(true, std::sync::atomic::Ordering::Relaxed);
+    server
+        .shutdown_flag()
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50));
     let _ = server_thread.join();
 }
@@ -659,11 +882,16 @@ fn test_markov_handle_inlining_decision_and_budget() {
     let store = Store::open(root).unwrap();
 
     let verbose_log = "VERBOSE BUILD LOG: thread 'main' panicked at 'assertion failed: 1 == 2'\nstack backtrace:\n  0: std::panicking::begin_panic\n";
-    let handle = store.put("build_raw", "cargo build", verbose_log.as_bytes()).unwrap();
+    let handle = store
+        .put("build_raw", "cargo build", verbose_log.as_bytes())
+        .unwrap();
 
     let make_brief = |h: Option<String>| {
         let mut sec = scout_core::Section::new("$ cargo build · exit 101", false);
-        sec.items.push(scout_core::Item::new("error[E0425]: cannot find value", 1.0));
+        sec.items.push(scout_core::Item::new(
+            "error[E0425]: cannot find value",
+            1.0,
+        ));
         sec.handle = h;
         sec.elided = 3;
         scout_brief::assemble("fix build", vec![sec], 500, 2000, 10)
@@ -671,28 +899,60 @@ fn test_markov_handle_inlining_decision_and_budget() {
 
     // 1. Initial emit: P = (0 + 1) / (1 + 2) = 0.333 < 0.75 -> Handle MUST NOT be inlined
     let mut brief1 = make_brief(Some(handle.clone()));
-    scout_recipes::record_and_apply_markov_inlining(Some(&store), "diagnose-build", &mut brief1, 2000);
-    assert_eq!(brief1.sections[0].handle.as_deref(), Some(handle.as_str()), "Initial handle must not be inlined");
-    assert!(!brief1.sections[0].items.iter().any(|it| it.text.contains("VERBOSE BUILD LOG")));
+    scout_recipes::record_and_apply_markov_inlining(
+        Some(&store),
+        "diagnose-build",
+        &mut brief1,
+        2000,
+    );
+    assert_eq!(
+        brief1.sections[0].handle.as_deref(),
+        Some(handle.as_str()),
+        "Initial handle must not be inlined"
+    );
+    assert!(!brief1.sections[0]
+        .items
+        .iter()
+        .any(|it| it.text.contains("VERBOSE BUILD LOG")));
 
     // 2. Expand handle twice: Expands = 2, Emits = 1 -> P = (2 + 1) / (1 + 2) = 1.0 >= 0.75
     store.record_handle_expand(&handle).unwrap();
     store.record_handle_expand(&handle).unwrap();
 
-    let p = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+    let p = store
+        .get_expand_probability("diagnose-build", "E0425", "section_raw")
+        .unwrap();
     assert!(p >= 0.75, "Probability must be >= 0.75, got {p}");
 
     // 3. With P >= 0.75 and budget 2000 -> Content MUST be inlined!
     let mut brief2 = make_brief(Some(handle.clone()));
-    scout_recipes::record_and_apply_markov_inlining(Some(&store), "diagnose-build", &mut brief2, 2000);
-    assert!(brief2.sections[0].handle.is_none(), "Handle must be removed upon inlining");
+    scout_recipes::record_and_apply_markov_inlining(
+        Some(&store),
+        "diagnose-build",
+        &mut brief2,
+        2000,
+    );
+    assert!(
+        brief2.sections[0].handle.is_none(),
+        "Handle must be removed upon inlining"
+    );
     assert_eq!(brief2.sections[0].elided, 0);
-    assert!(brief2.sections[0].items.iter().any(|it| it.text.contains("VERBOSE BUILD LOG")), "Content must be pre-inlined");
+    assert!(
+        brief2.sections[0]
+            .items
+            .iter()
+            .any(|it| it.text.contains("VERBOSE BUILD LOG")),
+        "Content must be pre-inlined"
+    );
 
     // 4. Budget limit test: when budget is 5 tokens, inlining must be skipped to avoid budget overflow
     let mut brief3 = make_brief(Some(handle.clone()));
     scout_recipes::record_and_apply_markov_inlining(Some(&store), "diagnose-build", &mut brief3, 5);
-    assert_eq!(brief3.sections[0].handle.as_deref(), Some(handle.as_str()), "Budget limit must prevent inlining");
+    assert_eq!(
+        brief3.sections[0].handle.as_deref(),
+        Some(handle.as_str()),
+        "Budget limit must prevent inlining"
+    );
 }
 
 #[test]
@@ -712,7 +972,8 @@ tool = "run"
 args = { command = "cargo check" }
 "#;
 
-    let recipe: scout_recipes::Recipe = toml::from_str(toml_str).expect("deserialize recipe with quotas");
+    let recipe: scout_recipes::Recipe =
+        toml::from_str(toml_str).expect("deserialize recipe with quotas");
     assert_eq!(recipe.name, "custom-diagnose");
     assert_eq!(recipe.quotas.get("diagnostics").copied(), Some(0.70));
     assert_eq!(recipe.quotas.get("source").copied(), Some(0.30));
@@ -722,12 +983,11 @@ args = { command = "cargo check" }
     assert_eq!(quotas.get("source").copied(), Some(0.30));
 
     // Verify built-in recipe defaults
-    let explore = load_builtin_recipes().into_iter().find(|r| r.name == "explore").unwrap();
+    let explore = load_builtin_recipes()
+        .into_iter()
+        .find(|r| r.name == "explore")
+        .unwrap();
     let explore_quotas = explore.get_quotas();
     assert_eq!(explore_quotas.get("map").copied(), Some(0.70));
     assert_eq!(explore_quotas.get("docs").copied(), Some(0.30));
 }
-
-
-
-

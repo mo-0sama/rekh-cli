@@ -29,14 +29,23 @@ pub fn select_lines(text: &str, range: Option<&str>, grep: Option<&str>) -> Resu
                 return Err(anyhow!("--lines expects A:B or A-B"));
             };
             let a: usize = if a.is_empty() { 1 } else { a.parse()? };
-            let b: usize = if b.is_empty() { lines.len() } else { b.parse()? };
+            let b: usize = if b.is_empty() {
+                lines.len()
+            } else {
+                b.parse()?
+            };
             (a.max(1), b.min(lines.len()))
         }
     };
 
     let mut out = String::new();
     let re = grep.map(regex::Regex::new).transpose()?;
-    for (i, line) in lines.iter().enumerate().take(to).skip(from.saturating_sub(1)) {
+    for (i, line) in lines
+        .iter()
+        .enumerate()
+        .take(to)
+        .skip(from.saturating_sub(1))
+    {
         match &re {
             Some(r) if !r.is_match(line) => {}
             Some(_) => out.push_str(&format!("{}: {line}\n", i + 1)),
@@ -192,7 +201,9 @@ fn expand_symbol(
 
         // Filter by type_name matching file path or class
         if let Some(best) = matches.iter().find(|m| {
-            m.path.to_ascii_lowercase().contains(&type_name.to_ascii_lowercase())
+            m.path
+                .to_ascii_lowercase()
+                .contains(&type_name.to_ascii_lowercase())
         }) {
             return read_symbol_content(root, target, best, lines, grep);
         }

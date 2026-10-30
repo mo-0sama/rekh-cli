@@ -285,7 +285,10 @@ pub fn merge_3way_files(
             // Fallback: concatenate ours and theirs if git command unavailable
             let ours_content = fs::read_to_string(ours)?;
             let theirs_content = fs::read_to_string(theirs)?;
-            format!("<<<<<<< ours\n{}=======\n{}>>>>>>> theirs\n", ours_content, theirs_content)
+            format!(
+                "<<<<<<< ours\n{}=======\n{}>>>>>>> theirs\n",
+                ours_content, theirs_content
+            )
         }
     };
 
@@ -380,7 +383,10 @@ pub fn merge_branches(
 
     let initial_merged_text = match merge_output {
         Ok(out) => String::from_utf8_lossy(&out.stdout).to_string(),
-        Err(_) => format!("<<<<<<< ours\n{}=======\n{}>>>>>>> theirs\n", ours_content, theirs_content),
+        Err(_) => format!(
+            "<<<<<<< ours\n{}=======\n{}>>>>>>> theirs\n",
+            ours_content, theirs_content
+        ),
     };
 
     let (final_text, resolved, remaining) = resolve_conflicts_in_text(&initial_merged_text, lang);

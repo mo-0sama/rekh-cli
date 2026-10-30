@@ -169,7 +169,10 @@ fn split_sentences(text: &str) -> Vec<String> {
         if (c == '.' || c == '!' || c == '?') && idx + 1 < len {
             // Check next char is whitespace and next non-whitespace is uppercase
             if chars[idx + 1].is_whitespace() {
-                let next_char = chars[(idx + 1)..len].iter().find(|&&ch| !ch.is_whitespace()).copied();
+                let next_char = chars[(idx + 1)..len]
+                    .iter()
+                    .find(|&&ch| !ch.is_whitespace())
+                    .copied();
                 if let Some(nc) = next_char {
                     if nc.is_uppercase() {
                         sentences.push(current.trim().to_string());
@@ -190,9 +193,9 @@ fn split_sentences(text: &str) -> Vec<String> {
 
 fn tokenize_words(text: &str) -> HashSet<String> {
     let stop_words: HashSet<&str> = [
-        "the", "a", "an", "in", "on", "at", "is", "are", "was", "were", "to", "of",
-        "for", "with", "by", "and", "or", "but", "that", "this", "it", "as", "be",
-        "from", "has", "have", "had", "which", "their", "will", "can", "they",
+        "the", "a", "an", "in", "on", "at", "is", "are", "was", "were", "to", "of", "for", "with",
+        "by", "and", "or", "but", "that", "this", "it", "as", "be", "from", "has", "have", "had",
+        "which", "their", "will", "can", "they",
     ]
     .into_iter()
     .collect();
@@ -226,7 +229,8 @@ fn compute_textrank(units: &[Unit]) -> HashMap<usize, f64> {
         for j in (i + 1)..n {
             let common = units[i].words.intersection(&units[j].words).count();
             if common > 0 {
-                let denom = (units[i].words.len() as f64).ln() + (units[j].words.len() as f64).ln() + 1.0;
+                let denom =
+                    (units[i].words.len() as f64).ln() + (units[j].words.len() as f64).ln() + 1.0;
                 let sim = common as f64 / denom;
                 matrix[i][j] = sim;
                 matrix[j][i] = sim;

@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SubProject {
     pub name: String,
-    pub path: String,          // Relative path from root, e.g. "engine" or "src/AgentForge.Api"
-    pub manifest: String,      // Relative path to manifest file, e.g. "engine/Cargo.toml"
-    pub project_type: String,  // "rust", "node", "dotnet", "go", "jvm", "python", "c/cpp"
+    pub path: String, // Relative path from root, e.g. "engine" or "src/AgentForge.Api"
+    pub manifest: String, // Relative path to manifest file, e.g. "engine/Cargo.toml"
+    pub project_type: String, // "rust", "node", "dotnet", "go", "jvm", "python", "c/cpp"
 }
 
 /// Detect sub-project manifests in a workspace directory tree.
@@ -354,7 +354,11 @@ mod tests {
         // 4. Go service
         let go_dir = root.join("services/worker");
         fs::create_dir_all(&go_dir).unwrap();
-        fs::write(go_dir.join("go.mod"), "module github.com/example/worker\n\ngo 1.22\n").unwrap();
+        fs::write(
+            go_dir.join("go.mod"),
+            "module github.com/example/worker\n\ngo 1.22\n",
+        )
+        .unwrap();
 
         let subprojects = detect_subprojects(root);
         assert_eq!(subprojects.len(), 4);

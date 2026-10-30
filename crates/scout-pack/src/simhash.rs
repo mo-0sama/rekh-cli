@@ -13,12 +13,14 @@ pub fn simhash(text: &str) -> u64 {
     if words.len() < 3 {
         words.iter().for_each(|w| add(xxh3_64(w.as_bytes())));
     } else {
-        words.windows(3).for_each(|w| add(xxh3_64(w.join(" ").as_bytes())));
+        words
+            .windows(3)
+            .for_each(|w| add(xxh3_64(w.join(" ").as_bytes())));
     }
-    weights
-        .iter()
-        .enumerate()
-        .fold(0u64, |acc, (bit, &w)| if w > 0 { acc | (1 << bit) } else { acc })
+    weights.iter().enumerate().fold(
+        0u64,
+        |acc, (bit, &w)| if w > 0 { acc | (1 << bit) } else { acc },
+    )
 }
 
 pub fn distance(a: u64, b: u64) -> u32 {
@@ -32,7 +34,10 @@ pub fn group(texts: &[&str], max_distance: u32) -> Vec<(usize, usize)> {
     let mut groups: Vec<(usize, u64, usize)> = Vec::new();
     for (i, text) in texts.iter().enumerate() {
         let h = simhash(text);
-        match groups.iter_mut().find(|(_, gh, _)| distance(*gh, h) <= max_distance) {
+        match groups
+            .iter_mut()
+            .find(|(_, gh, _)| distance(*gh, h) <= max_distance)
+        {
             Some(g) => g.2 += 1,
             None => groups.push((i, h, 1)),
         }
@@ -54,7 +59,11 @@ mod tests {
 
     #[test]
     fn groups_identical_texts() {
-        let texts = ["same line here ok", "other text entirely now", "same line here ok"];
+        let texts = [
+            "same line here ok",
+            "other text entirely now",
+            "same line here ok",
+        ];
         assert_eq!(group(&texts, 3), vec![(0, 2), (1, 1)]);
     }
 }

@@ -146,6 +146,17 @@ fn extract_parent(node: Node, bytes: &[u8]) -> Option<String> {
             || kind == "interface_declaration"
             || kind == "mod_item"
             || kind == "class_definition"
+            || matches!(
+                kind,
+                "class_specifier"
+                    | "struct_specifier"
+                    | "class"
+                    | "module"
+                    | "trait_declaration"
+                    | "object_declaration"
+                    | "enum_declaration"
+                    | "record_declaration"
+            )
         {
             if let Some(name_node) = parent.child_by_field_name("name") {
                 if let Ok(name) = name_node.utf8_text(bytes) {

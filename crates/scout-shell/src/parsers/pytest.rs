@@ -2,7 +2,9 @@ use super::{invokes, Parsed};
 use scout_core::{Diagnostic, FailingTest, Severity};
 
 pub(super) fn detect(command: &str, output: &str) -> bool {
-    invokes(command, "pytest") || command.contains("-m pytest") || output.contains("short test summary info")
+    invokes(command, "pytest")
+        || command.contains("-m pytest")
+        || output.contains("short test summary info")
 }
 
 pub(super) fn parse(_command: &str, output: &str) -> Parsed {
@@ -46,7 +48,10 @@ mod tests {
         let p = parse("pytest -q", out);
         assert_eq!(p.tool, "pytest");
         assert_eq!(p.failing_tests[0].name, "tests/test_api.py::test_login");
-        assert_eq!(p.failing_tests[0].detail.as_deref(), Some("assert 401 == 200"));
+        assert_eq!(
+            p.failing_tests[0].detail.as_deref(),
+            Some("assert 401 == 200")
+        );
         assert_eq!(p.diagnostics[0].line, Some(14));
         assert_eq!(p.summary.as_deref(), Some("1 failed, 9 passed in 0.42s"));
     }

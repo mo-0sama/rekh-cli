@@ -77,10 +77,10 @@ mod tests {
 
     #[test]
     fn test_redact_connection_string() {
-        let input = "Server=myServerAddress;Database=myDataBase;Uid=myUsername;Pwd=mySecretPassword123;";
+        let input =
+            "Server=myServerAddress;Database=myDataBase;Uid=myUsername;Pwd=mySecretPassword123;";
         let redacted = redact_secrets(input);
         assert!(!redacted.contains("mySecretPassword123"));
         assert!(redacted.contains("Pwd=[REDACTED_CREDENTIAL]"));
     }
 }
-

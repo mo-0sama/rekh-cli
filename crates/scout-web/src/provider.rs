@@ -50,18 +50,38 @@ impl SearXngProvider {
 
 impl SearchProvider for SearXngProvider {
     fn search(&self, query: &str, limit: usize) -> Result<Vec<Hit>> {
-        let url = format!("{}/search?q={}&format=json", self.base_url.trim_end_matches('/'), urlencoding(query));
+        let url = format!(
+            "{}/search?q={}&format=json",
+            self.base_url.trim_end_matches('/'),
+            urlencoding(query)
+        );
         let resp = self.client.get(&url).send()?.json::<serde_json::Value>()?;
 
         let mut hits = Vec::new();
         if let Some(results) = resp.get("results").and_then(|r| r.as_array()) {
             for item in results.iter().take(limit) {
-                let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let snippet = item.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let title = item
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let url = item
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let snippet = item
+                    .get("content")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
 
                 if !url.is_empty() {
-                    hits.push(Hit { title, url, snippet });
+                    hits.push(Hit {
+                        title,
+                        url,
+                        snippet,
+                    });
                 }
             }
         }
@@ -88,7 +108,11 @@ impl BraveProvider {
 
 impl SearchProvider for BraveProvider {
     fn search(&self, query: &str, limit: usize) -> Result<Vec<Hit>> {
-        let url = format!("https://api.search.brave.com/res/v1/web/search?q={}&count={}", urlencoding(query), limit);
+        let url = format!(
+            "https://api.search.brave.com/res/v1/web/search?q={}&count={}",
+            urlencoding(query),
+            limit
+        );
         let resp = self
             .client
             .get(&url)
@@ -98,14 +122,34 @@ impl SearchProvider for BraveProvider {
             .json::<serde_json::Value>()?;
 
         let mut hits = Vec::new();
-        if let Some(results) = resp.get("web").and_then(|w| w.get("results")).and_then(|r| r.as_array()) {
+        if let Some(results) = resp
+            .get("web")
+            .and_then(|w| w.get("results"))
+            .and_then(|r| r.as_array())
+        {
             for item in results.iter().take(limit) {
-                let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let snippet = item.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let title = item
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let url = item
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let snippet = item
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
 
                 if !url.is_empty() {
-                    hits.push(Hit { title, url, snippet });
+                    hits.push(Hit {
+                        title,
+                        url,
+                        snippet,
+                    });
                 }
             }
         }
@@ -183,7 +227,11 @@ pub fn parse_duckduckgo_html(html: &str, limit: usize) -> Result<Vec<Hit>> {
                 .unwrap_or_default();
 
             if !url.is_empty() && !title.is_empty() {
-                hits.push(Hit { title, url, snippet });
+                hits.push(Hit {
+                    title,
+                    url,
+                    snippet,
+                });
             }
         }
     }

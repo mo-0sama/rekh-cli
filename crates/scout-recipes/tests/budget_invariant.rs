@@ -12,7 +12,11 @@ fn test_budget_invariant_across_recipes_and_budgets() {
 
     // Create a realistic multi-file fixture repo
     fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("Cargo.toml"), "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\n").unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
     fs::write(
         root.join("src/lib.rs"),
         r#"
@@ -34,7 +38,8 @@ impl RouterService {
     }
 }
 "#,
-    ).unwrap();
+    )
+    .unwrap();
 
     fs::write(
         root.join("src/main.rs"),
@@ -46,14 +51,30 @@ fn main() {
     println!("{:?}", router.resolve_route("/api/test"));
 }
 "#,
-    ).unwrap();
+    )
+    .unwrap();
 
     // Initialize git repository
-    let _ = std::process::Command::new("git").args(["init"]).current_dir(root).output();
-    let _ = std::process::Command::new("git").args(["config", "user.name", "test"]).current_dir(root).output();
-    let _ = std::process::Command::new("git").args(["config", "user.email", "test@test.com"]).current_dir(root).output();
-    let _ = std::process::Command::new("git").args(["add", "."]).current_dir(root).output();
-    let _ = std::process::Command::new("git").args(["commit", "-m", "initial commit"]).current_dir(root).output();
+    let _ = std::process::Command::new("git")
+        .args(["init"])
+        .current_dir(root)
+        .output();
+    let _ = std::process::Command::new("git")
+        .args(["config", "user.name", "test"])
+        .current_dir(root)
+        .output();
+    let _ = std::process::Command::new("git")
+        .args(["config", "user.email", "test@test.com"])
+        .current_dir(root)
+        .output();
+    let _ = std::process::Command::new("git")
+        .args(["add", "."])
+        .current_dir(root)
+        .output();
+    let _ = std::process::Command::new("git")
+        .args(["commit", "-m", "initial commit"])
+        .current_dir(root)
+        .output();
 
     // Index the fixture repo
     let index = scout_index::Index::open(root).expect("open index");
@@ -82,7 +103,12 @@ fn main() {
             };
 
             let brief = run_recipe_or_route(root, task_query, Some(recipe_name), budget, true)
-                .unwrap_or_else(|e| panic!("recipe '{}' failed at budget {}: {}", recipe_name, budget, e));
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "recipe '{}' failed at budget {}: {}",
+                        recipe_name, budget, e
+                    )
+                });
 
             let rendered = render_markdown(&brief);
             let counted = tokens::count(&rendered);
@@ -90,7 +116,9 @@ fn main() {
             assert!(
                 counted <= budget,
                 "Recipe '{}' exceeded budget {} (rendered: {} tokens)",
-                recipe_name, budget, counted
+                recipe_name,
+                budget,
+                counted
             );
             assert_eq!(
                 brief.stats.packed_tokens, counted,
@@ -100,14 +128,19 @@ fn main() {
             assert!(
                 brief.stats.raw_tokens >= brief.stats.packed_tokens,
                 "Recipe '{}' raw_tokens ({}) must be >= packed_tokens ({}) at budget {}",
-                recipe_name, brief.stats.raw_tokens, brief.stats.packed_tokens, budget
+                recipe_name,
+                brief.stats.raw_tokens,
+                brief.stats.packed_tokens,
+                budget
             );
         }
 
         // 2. Read-only fallback (diagnose-build routed under read_only -> falls back to find + map)
         {
             let brief = run_recipe_or_route(root, "fix the build", None, budget, true)
-                .unwrap_or_else(|e| panic!("read-only fallback failed at budget {}: {}", budget, e));
+                .unwrap_or_else(|e| {
+                    panic!("read-only fallback failed at budget {}: {}", budget, e)
+                });
 
             let rendered = render_markdown(&brief);
             let counted = tokens::count(&rendered);
@@ -115,7 +148,8 @@ fn main() {
             assert!(
                 counted <= budget,
                 "Read-only fallback exceeded budget {} (rendered: {} tokens)",
-                budget, counted
+                budget,
+                counted
             );
             assert_eq!(
                 brief.stats.packed_tokens, counted,
@@ -125,22 +159,38 @@ fn main() {
             assert!(
                 brief.stats.raw_tokens >= brief.stats.packed_tokens,
                 "Read-only fallback raw_tokens ({}) must be >= packed_tokens ({}) at budget {}",
-                brief.stats.raw_tokens, brief.stats.packed_tokens, budget
+                brief.stats.raw_tokens,
+                brief.stats.packed_tokens,
+                budget
             );
         }
 
         // 3. Delta briefs (--session second turn)
         {
-            let brief_turn1 = run_recipe_or_route(root, "explore codebase structure", Some("explore"), budget, true)
-                .expect("turn 1 explore");
+            let brief_turn1 = run_recipe_or_route(
+                root,
+                "explore codebase structure",
+                Some("explore"),
+                budget,
+                true,
+            )
+            .expect("turn 1 explore");
 
             let snap1 = BriefSnapshot::from_brief(&brief_turn1);
             let store = Store::open(root).expect("open store");
             let session_id = format!("budget_inv_session_{}", budget);
-            store.set_session_brief(&session_id, &serde_json::to_string(&snap1).unwrap()).unwrap();
+            store
+                .set_session_brief(&session_id, &serde_json::to_string(&snap1).unwrap())
+                .unwrap();
 
-            let mut brief_turn2 = run_recipe_or_route(root, "explore codebase structure", Some("explore"), budget, true)
-                .expect("turn 2 explore");
+            let mut brief_turn2 = run_recipe_or_route(
+                root,
+                "explore codebase structure",
+                Some("explore"),
+                budget,
+                true,
+            )
+            .expect("turn 2 explore");
 
             apply_delta(&mut brief_turn2, &snap1);
 
@@ -150,7 +200,8 @@ fn main() {
             assert!(
                 counted2 <= budget,
                 "Delta brief exceeded budget {} (rendered: {} tokens)",
-                budget, counted2
+                budget,
+                counted2
             );
             assert_eq!(
                 brief_turn2.stats.packed_tokens, counted2,
@@ -160,7 +211,9 @@ fn main() {
             assert!(
                 brief_turn2.stats.raw_tokens >= brief_turn2.stats.packed_tokens,
                 "Delta brief raw_tokens ({}) must be >= packed_tokens ({}) at budget {}",
-                brief_turn2.stats.raw_tokens, brief_turn2.stats.packed_tokens, budget
+                brief_turn2.stats.raw_tokens,
+                brief_turn2.stats.packed_tokens,
+                budget
             );
         }
     }

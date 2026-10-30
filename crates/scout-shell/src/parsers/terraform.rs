@@ -71,7 +71,9 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
         } else if let Some(c) = loc_re.captures(stripped) {
             current_file = Some(c[1].to_string());
             current_line = c[2].parse::<u32>().ok();
-            current_scope = c.get(3).map(|m| m.as_str().trim_matches([':', ' ']).to_string());
+            current_scope = c
+                .get(3)
+                .map(|m| m.as_str().trim_matches([':', ' ']).to_string());
         } else if stripped.starts_with(|ch: char| ch.is_ascii_digit()) && stripped.contains(':') {
             // Source line echo: skip (e.g. "15: resource ...")
             continue;
@@ -129,8 +131,12 @@ mod tests {
             p.diagnostics[0].code.as_deref(),
             Some("resource \"aws_s3_bucket\" \"assets\"")
         );
-        assert!(p.diagnostics[0].message.contains("Missing required argument"));
-        assert!(p.diagnostics[0].message.contains("The argument \"bucket\" is required"));
+        assert!(p.diagnostics[0]
+            .message
+            .contains("Missing required argument"));
+        assert!(p.diagnostics[0]
+            .message
+            .contains("The argument \"bucket\" is required"));
 
         assert_eq!(p.diagnostics[1].severity, scout_core::Severity::Warning);
         assert_eq!(p.diagnostics[1].file.as_deref(), Some("variables.tf"));

@@ -122,18 +122,21 @@ pub fn compute_modified_line_ranges(original: &str, patched: &str) -> Vec<(usize
 }
 
 fn intersects_any(start: usize, end: usize, ranges: &[(usize, usize)]) -> bool {
-    ranges.iter().any(|(h_start, h_end)| {
-        !(end < *h_start || start > *h_end)
-    })
+    ranges
+        .iter()
+        .any(|(h_start, h_end)| !(end < *h_start || start > *h_end))
 }
 
 /// Recursively extract named top-level and sibling declarations from an AST tree.
-pub fn extract_sibling_nodes(node: tree_sitter::Node, source: &str, siblings: &mut Vec<AstSibling>) {
+pub fn extract_sibling_nodes(
+    node: tree_sitter::Node,
+    source: &str,
+    siblings: &mut Vec<AstSibling>,
+) {
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
         let kind = child.kind();
-        let name_opt = child
-            .child_by_field_name("name")
+        let name_opt = crate::declared_name_node(child)
             .or_else(|| child.child_by_field_name("type"))
             .map(|n| source[n.byte_range()].trim().to_string());
 
@@ -312,7 +315,12 @@ pub fn validate_ast_diff(
     }
 }
 
-pub fn validate_ast(original: &str, patched: &str, lang: Lang, force: bool) -> PatchValidationResult {
+pub fn validate_ast(
+    original: &str,
+    patched: &str,
+    lang: Lang,
+    force: bool,
+) -> PatchValidationResult {
     validate_ast_diff(original, patched, None, lang, force)
 }
 
@@ -491,10 +499,16 @@ pub fn edit_me() -> i32 {
 "#;
 
         let res = validate_ast_diff(orig, broken_patched, Some(diff), Lang::Rust, false);
-        assert!(!res.valid, "Patch deleting neighbor method outside hunk range must be rejected");
+        assert!(
+            !res.valid,
+            "Patch deleting neighbor method outside hunk range must be rejected"
+        );
         assert!(!res.sibling_nodes_preserved);
         let err = res.error_message.expect("Error message expected");
-        assert!(err.contains("neighbour_method"), "Error should mention deleted neighbor method: {err}");
+        assert!(
+            err.contains("neighbour_method"),
+            "Error should mention deleted neighbor method: {err}"
+        );
         assert!(err.contains("outside hunk range disappeared"));
     }
 
@@ -535,7 +549,10 @@ pub fn neighbour_method() -> String {
 "#;
 
         let res = validate_ast_diff(orig, valid_patched, Some(diff), Lang::Rust, false);
-        assert!(res.valid, "Valid edit must pass AST and sibling scope validation");
+        assert!(
+            res.valid,
+            "Valid edit must pass AST and sibling scope validation"
+        );
         assert!(res.sibling_nodes_preserved);
         assert!(res.error_message.is_none());
     }
@@ -547,12 +564,21 @@ pub fn neighbour_method() -> String {
 
         // Without force -> rejected with no grammar message
         let res_no_force = validate_ast(orig, patched, Lang::Other, false);
-        assert!(!res_no_force.valid, "Unsupported language must be rejected when force=false");
+        assert!(
+            !res_no_force.valid,
+            "Unsupported language must be rejected when force=false"
+        );
         let err = res_no_force.error_message.expect("Error expected");
-        assert!(err.contains("No Tree-sitter grammar support"), "Expected no grammar error: {err}");
+        assert!(
+            err.contains("No Tree-sitter grammar support"),
+            "Expected no grammar error: {err}"
+        );
 
         // With force -> passes
         let res_forced = validate_ast(orig, patched, Lang::Other, true);
-        assert!(res_forced.valid, "Unsupported language must pass when force=true");
+        assert!(
+            res_forced.valid,
+            "Unsupported language must pass when force=true"
+        );
     }
 }

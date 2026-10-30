@@ -13,7 +13,10 @@ fn test_golden_rust() {
     assert!(names.contains(&"Greeter"), "should contain Greeter struct");
     assert!(names.contains(&"new"), "should contain new method");
     assert!(names.contains(&"greet"), "should contain greet method");
-    assert!(names.contains(&"standalone"), "should contain standalone function");
+    assert!(
+        names.contains(&"standalone"),
+        "should contain standalone function"
+    );
 
     let skel = skeleton(&content, Lang::Rust);
     assert!(skel.contains("pub struct Greeter"));
@@ -35,8 +38,14 @@ fn test_golden_csharp() {
 
     let skel = skeleton(&content, Lang::CSharp);
     assert!(skel.contains("public class Greeter"));
-    assert!(skel.contains("public Greeter(string greeting){ … }") || skel.contains("public Greeter(string greeting)\n    { … }"));
-    assert!(skel.contains("public string Greet(string name)\n    { … }") || skel.contains("public string Greet(string name){ … }"));
+    assert!(
+        skel.contains("public Greeter(string greeting){ … }")
+            || skel.contains("public Greeter(string greeting)\n    { … }")
+    );
+    assert!(
+        skel.contains("public string Greet(string name)\n    { … }")
+            || skel.contains("public string Greet(string name){ … }")
+    );
 }
 
 #[test]
@@ -53,7 +62,10 @@ fn test_golden_typescript() {
     let skel = skeleton(&content, Lang::TypeScript);
     assert!(skel.contains("export interface Message"));
     assert!(skel.contains("export class Greeter"));
-    assert!(skel.contains("greet(name: string): string { … }") || skel.contains("greet(name: string): string{ … }"));
+    assert!(
+        skel.contains("greet(name: string): string { … }")
+            || skel.contains("greet(name: string): string{ … }")
+    );
 }
 
 #[test]
@@ -85,7 +97,10 @@ fn test_golden_go() {
 
     let skel = skeleton(&content, Lang::Go);
     assert!(skel.contains("type Greeter struct"));
-    assert!(skel.contains("func (g *Greeter) Greet(name string) string { … }") || skel.contains("func (g *Greeter) Greet(name string) string{ … }"));
+    assert!(
+        skel.contains("func (g *Greeter) Greet(name string) string { … }")
+            || skel.contains("func (g *Greeter) Greet(name string) string{ … }")
+    );
 }
 
 #[test]
@@ -93,7 +108,11 @@ fn test_skeleton_token_budget_on_native_supervisor_adapter() {
     let cwd = std::env::current_dir().unwrap();
     let root = scout_core::find_root(&cwd);
     let adapter_path = root.join("src/AgentForge.Adapters/Providers/NativeSupervisorAdapter.cs");
-    assert!(adapter_path.exists(), "Adapter path must exist: {}", adapter_path.display());
+    assert!(
+        adapter_path.exists(),
+        "Adapter path must exist: {}",
+        adapter_path.display()
+    );
 
     let raw_content = fs::read_to_string(&adapter_path).unwrap();
     let raw_tokens = scout_pack::tokens::count(&raw_content);
@@ -131,7 +150,10 @@ fn test_repo_map_acceptance() {
     let map = scout_code::build_repo_map(&conn, &graph, 2000, None).unwrap();
     let duration = started.elapsed();
 
-    println!("Map tokens: {}, files: {}, elapsed: {:?}", map.tokens, map.files_included, duration);
+    println!(
+        "Map tokens: {}, files: {}, elapsed: {:?}",
+        map.tokens, map.files_included, duration
+    );
 
     let ranks = scout_code::pagerank(&graph, None);
     let mut file_order: Vec<usize> = (0..graph.files.len()).collect();
@@ -139,7 +161,10 @@ fn test_repo_map_acceptance() {
 
     for (rank_idx, &file_idx) in file_order.iter().enumerate().take(66) {
         let path = &graph.files[file_idx];
-        println!("Rank #{}: {} (pagerank={})", rank_idx, path, ranks[file_idx]);
+        println!(
+            "Rank #{}: {} (pagerank={})",
+            rank_idx, path, ranks[file_idx]
+        );
     }
 
     let targets = [
@@ -187,38 +212,22 @@ fn test_expand_file_range_and_symbol() {
 
     // 2. Expand symbol via sym:...
     if root.join(".scout/scout.db").exists() {
-        let expanded_sym = scout_code::expand_target(
-            &root,
-            &store,
-            "sym:RouterService.ResolveRoute",
-            None,
-            None,
-        )
-        .unwrap();
+        let expanded_sym =
+            scout_code::expand_target(&root, &store, "sym:RouterService.ResolveRoute", None, None)
+                .unwrap();
         assert_eq!(expanded_sym.kind, "method");
         assert!(expanded_sym.text.contains("ResolveRoute"));
 
-        let expanded_class = scout_code::expand_target(
-            &root,
-            &store,
-            "sym:ContextManager",
-            None,
-            None,
-        )
-        .unwrap();
+        let expanded_class =
+            scout_code::expand_target(&root, &store, "sym:ContextManager", None, None).unwrap();
         assert!(expanded_class.text.contains("ContextManager"));
     }
 
     // 3. Expand blob handle
-    let handle = store.put("output", "test_label", b"Hello from blob storage!").unwrap();
-    let expanded_blob = scout_code::expand_target(
-        &root,
-        &store,
-        &handle,
-        None,
-        None,
-    )
-    .unwrap();
+    let handle = store
+        .put("output", "test_label", b"Hello from blob storage!")
+        .unwrap();
+    let expanded_blob = scout_code::expand_target(&root, &store, &handle, None, None).unwrap();
     assert_eq!(expanded_blob.text.trim(), "Hello from blob storage!");
 }
 
@@ -271,8 +280,12 @@ impl ComplexPipeline {
 
     // 1. Output includes enclosing struct/impl and function signatures (never cut mid-scope)
     assert!(res.folded_text.contains("impl ComplexPipeline {"));
-    assert!(res.folded_text.contains("pub fn step_target(&self, input: usize) -> Result<usize, String> {"));
-    assert!(res.folded_text.contains("let error_line = intermediate + 1;"));
+    assert!(res
+        .folded_text
+        .contains("pub fn step_target(&self, input: usize) -> Result<usize, String> {"));
+    assert!(res
+        .folded_text
+        .contains("let error_line = intermediate + 1;"));
     assert!(res.folded_text.ends_with('}'));
 
     // 2. Unrelated siblings are folded and carry [expand: h:...]
@@ -287,7 +300,9 @@ impl ComplexPipeline {
 
     let expanded = scout_code::expand_target(dir.path(), &store, handle, None, None).unwrap();
     assert!(
-        expanded.text.contains("ComplexPipeline") || expanded.text.contains("step_alpha") || expanded.text.contains("step_omega"),
+        expanded.text.contains("ComplexPipeline")
+            || expanded.text.contains("step_alpha")
+            || expanded.text.contains("step_omega"),
         "Blob behind handle must contain the folded sibling code: got {}",
         expanded.text
     );
@@ -335,12 +350,18 @@ impl DataProcessor {
     .unwrap();
 
     println!("Map with contracts:\n{}", map.text);
-    assert!(map.tokens <= 500, "Tokens {} must be <= budget 500", map.tokens);
+    assert!(
+        map.tokens <= 500,
+        "Tokens {} must be <= budget 500",
+        map.tokens
+    );
     assert!(map.text.contains("DataProcessor"));
     assert!(map.text.contains("process_file"));
     // Verify contract annotation appears
     assert!(
-        map.text.contains("// @guards:") && map.text.contains("@panics:") && map.text.contains("@io:"),
+        map.text.contains("// @guards:")
+            && map.text.contains("@panics:")
+            && map.text.contains("@io:"),
         "Map text must contain contract annotation: got {}",
         map.text
     );
@@ -359,7 +380,11 @@ impl DataProcessor {
         Some(root),
     )
     .unwrap();
-    assert!(tight_map.tokens <= 25, "Tight tokens {} must be <= 25", tight_map.tokens);
+    assert!(
+        tight_map.tokens <= 25,
+        "Tight tokens {} must be <= 25",
+        tight_map.tokens
+    );
 }
 
 #[test]
@@ -387,8 +412,16 @@ fn test_churn_weighted_pagerank_and_latency_bound() {
     let old_file = src_dir.join("old_module.rs");
     let recent_file = src_dir.join("recent_module.rs");
 
-    std::fs::write(&old_file, "pub struct OldModule;\nimpl OldModule { pub fn old_fn(&self) {} }\n").unwrap();
-    std::fs::write(&recent_file, "pub struct RecentModule;\nimpl RecentModule { pub fn recent_fn(&self) {} }\n").unwrap();
+    std::fs::write(
+        &old_file,
+        "pub struct OldModule;\nimpl OldModule { pub fn old_fn(&self) {} }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &recent_file,
+        "pub struct RecentModule;\nimpl RecentModule { pub fn recent_fn(&self) {} }\n",
+    )
+    .unwrap();
 
     run_git(&["add", "."]);
     run_git(&["commit", "-m", "commit 1: initial"]);
@@ -436,8 +469,14 @@ fn test_churn_weighted_pagerank_and_latency_bound() {
     );
 
     // 4. Verify that recent_module.rs ranks higher than old_module.rs
-    let pos_recent = map.text.find("src/recent_module.rs").expect("recent_module must be in map");
-    let pos_old = map.text.find("src/old_module.rs").expect("old_module must be in map");
+    let pos_recent = map
+        .text
+        .find("src/recent_module.rs")
+        .expect("recent_module must be in map");
+    let pos_old = map
+        .text
+        .find("src/old_module.rs")
+        .expect("old_module must be in map");
     assert!(
         pos_recent < pos_old,
         "Recent module (pos {}) must appear earlier in map than old module (pos {}) due to churn weighting",
@@ -515,7 +554,11 @@ impl Service{i} {{
     let elapsed = start.elapsed();
 
     println!("Parallel edge extraction cold index took: {:?}", elapsed);
-    assert!(count > 60, "Expected symbols from all 30 files, got {}", count);
+    assert!(
+        count > 60,
+        "Expected symbols from all 30 files, got {}",
+        count
+    );
     assert!(
         elapsed < std::time::Duration::from_secs(2),
         "Cold index must be < 2 seconds, took {:?}",
@@ -523,14 +566,15 @@ impl Service{i} {{
     );
 
     // Verify references table populated
-    let ref_count: usize = store.conn().query_row("SELECT count(*) FROM refs", [], |r| r.get(0)).unwrap();
-    assert!(ref_count > 0, "References must be extracted across files in parallel");
+    let ref_count: usize = store
+        .conn()
+        .query_row("SELECT count(*) FROM refs", [], |r| r.get(0))
+        .unwrap();
+    assert!(
+        ref_count > 0,
+        "References must be extracted across files in parallel"
+    );
 }
-
-
-
-
-
 
 #[test]
 fn test_run_impact_targeting_and_fallback_in_git_repo() {
@@ -607,7 +651,11 @@ fn test_product() {
 
     // 1. Modifying src/calculator.rs:
     // git diff points to src/calculator.rs
-    std::fs::write(src.join("calculator.rs"), format!("{}\n// modification", calc_code)).unwrap();
+    std::fs::write(
+        src.join("calculator.rs"),
+        format!("{}\n// modification", calc_code),
+    )
+    .unwrap();
 
     let diff_out = std::process::Command::new("git")
         .args(["diff", "--name-only", "HEAD"])
@@ -616,7 +664,11 @@ fn test_product() {
         .unwrap();
 
     let stdout = String::from_utf8_lossy(&diff_out.stdout);
-    let changed_files: Vec<&str> = stdout.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    let changed_files: Vec<&str> = stdout
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
     assert_eq!(changed_files, vec!["src/calculator.rs"]);
 
     let mut affected_tests = std::collections::HashSet::new();
@@ -647,7 +699,11 @@ fn test_product() {
         .output()
         .unwrap();
     let stdout_docs = String::from_utf8_lossy(&diff_out_docs.stdout);
-    let changed_docs: Vec<&str> = stdout_docs.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    let changed_docs: Vec<&str> = stdout_docs
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
     assert_eq!(changed_docs, vec!["README.md"]);
 
     let mut affected_docs_tests = Vec::new();
@@ -787,7 +843,12 @@ fn test_3way_ast_merge_in_git_repo() {
             .current_dir(root)
             .output()
             .unwrap();
-        assert!(output.status.success(), "git {:?} failed: {:?}", args, String::from_utf8_lossy(&output.stderr));
+        assert!(
+            output.status.success(),
+            "git {:?} failed: {:?}",
+            args,
+            String::from_utf8_lossy(&output.stderr)
+        );
     };
 
     run_cmd(&["init"]);
@@ -834,7 +895,10 @@ fn test_3way_ast_merge_in_git_repo() {
     assert!(!merge_res.status.success(), "expected git merge conflict");
 
     let conflicted_content = std::fs::read_to_string(src_dir.join("lib.rs")).unwrap();
-    assert!(conflicted_content.contains("<<<<<<<"), "must contain git conflict markers");
+    assert!(
+        conflicted_content.contains("<<<<<<<"),
+        "must contain git conflict markers"
+    );
 
     // 5. Run scout AST merge
     let report = scout_code::merge_conflicted_file(&src_dir.join("lib.rs")).unwrap();
@@ -864,7 +928,12 @@ fn test_3way_ast_merge_real_conflict_preserved() {
             .current_dir(root)
             .output()
             .unwrap();
-        assert!(output.status.success(), "git {:?} failed: {:?}", args, String::from_utf8_lossy(&output.stderr));
+        assert!(
+            output.status.success(),
+            "git {:?} failed: {:?}",
+            args,
+            String::from_utf8_lossy(&output.stderr)
+        );
     };
 
     run_cmd(&["init"]);
@@ -932,7 +1001,12 @@ fn test_3way_ast_merge_branch_names() {
             .current_dir(root)
             .output()
             .unwrap();
-        assert!(output.status.success(), "git {:?} failed: {:?}", args, String::from_utf8_lossy(&output.stderr));
+        assert!(
+            output.status.success(),
+            "git {:?} failed: {:?}",
+            args,
+            String::from_utf8_lossy(&output.stderr)
+        );
     };
 
     run_cmd(&["init"]);
@@ -978,4 +1052,85 @@ fn test_3way_ast_merge_branch_names() {
     assert!(merged.contains("pub fn add_a()"));
     assert!(merged.contains("pub fn add_b()"));
     assert!(!merged.contains("<<<<<<<"));
+}
+
+#[test]
+fn test_golden_outline_all_fixtures() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::open(tmp.path()).unwrap();
+
+    let fixtures = [
+        ("tests/fixtures/rust/sample.rs", "pub fn new", "{ … [h:"),
+        ("tests/fixtures/csharp/sample.cs", "Greet", "{ … [h:"),
+        ("tests/fixtures/typescript/sample.ts", "greet", "{ … [h:"),
+        ("tests/fixtures/python/sample.py", "def greet", "... [h:"),
+        ("tests/fixtures/go/sample.go", "Greet", "{ … [h:"),
+    ];
+
+    for (fixture_path, expected_sig, expected_fold) in fixtures {
+        let path = std::path::Path::new(fixture_path);
+        let content = std::fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {}", fixture_path, e));
+        let res = scout_code::outline_file(path, &content, Some(&store), 1500)
+            .unwrap_or_else(|e| panic!("failed to outline {}: {}", fixture_path, e));
+
+        assert!(
+            res.handles_count > 0,
+            "{} should produce at least 1 handle",
+            fixture_path
+        );
+        assert!(
+            res.text.contains(expected_sig),
+            "{} should retain signature '{}'",
+            fixture_path,
+            expected_sig
+        );
+        assert!(
+            res.text.contains(expected_fold),
+            "{} should contain folded marker '{}'",
+            fixture_path,
+            expected_fold
+        );
+
+        // Verify handle can be fetched from store and expanded
+        let start_pos = res.text.find("[h:").unwrap() + 3;
+        let end_pos = res.text[start_pos..].find(']').unwrap() + start_pos;
+        let handle = &res.text[start_pos..end_pos];
+        let blob = store.get(handle).unwrap();
+        assert!(blob.is_some(), "handle {} must exist in blob store", handle);
+    }
+}
+
+#[test]
+fn test_golden_outline_directory_mode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let store = Store::open(root).unwrap();
+
+    let src = root.join("src");
+    std::fs::create_dir_all(&src).unwrap();
+
+    std::fs::write(
+        src.join("alpha.rs"),
+        "pub fn alpha_one() -> i32 {\n    1\n}\npub fn alpha_two() -> i32 {\n    2\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("beta.rs"),
+        "pub fn beta_func() -> String {\n    \"hello\".to_string()\n}\n",
+    )
+    .unwrap();
+
+    let res = scout_code::outline_target(&src, root, Some(&store), 1500).unwrap();
+    match res {
+        scout_code::OutlineResult::Directory(d) => {
+            assert_eq!(d.total_files, 2);
+            assert_eq!(d.elided_files, 0);
+            assert!(d.text.contains("alpha_one"));
+            assert!(d.text.contains("alpha_two"));
+            assert!(d.text.contains("beta_func"));
+            assert!(d.text.contains("[h:"));
+        }
+        _ => panic!("Expected Directory outline result"),
+    }
 }

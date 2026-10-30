@@ -44,10 +44,15 @@ fn test_labeled_retrieval_on_repo() {
             })
             .collect();
 
-        let matched = top3_files.iter().any(|f| f.ends_with(&tc.expected_file) || tc.expected_file.ends_with(f));
+        let matched = top3_files
+            .iter()
+            .any(|f| f.ends_with(&tc.expected_file) || tc.expected_file.ends_with(f));
         if matched {
             top3_hits += 1;
-            println!("PASS: query '{}' -> found in top 3: {:?}", tc.query, top3_files);
+            println!(
+                "PASS: query '{}' -> found in top 3: {:?}",
+                tc.query, top3_files
+            );
         } else {
             println!(
                 "FAIL: query '{}' -> expected '{}', got {:?}",

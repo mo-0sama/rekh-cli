@@ -39,7 +39,9 @@ pub fn run(command: &str, cwd: &Path, timeout: Duration) -> Result<RunOutput> {
         cmd.process_group(0);
     }
 
-    let mut child = cmd.spawn().with_context(|| format!("spawning `{command}`"))?;
+    let mut child = cmd
+        .spawn()
+        .with_context(|| format!("spawning `{command}`"))?;
     let stdout = capture(child.stdout.take());
     let stderr = capture(child.stderr.take());
 
@@ -103,7 +105,12 @@ mod tests {
 
     #[test]
     fn captures_output_and_exit_code() {
-        let out = run("echo hi; echo oops >&2; exit 3", Path::new("."), Duration::from_secs(5)).unwrap();
+        let out = run(
+            "echo hi; echo oops >&2; exit 3",
+            Path::new("."),
+            Duration::from_secs(5),
+        )
+        .unwrap();
         assert_eq!(out.exit_code, Some(3));
         assert_eq!(out.stdout.trim(), "hi");
         assert_eq!(out.stderr.trim(), "oops");
@@ -112,7 +119,12 @@ mod tests {
 
     #[test]
     fn times_out_and_kills_children() {
-        let out = run("sleep 5 & sleep 5; wait", Path::new("."), Duration::from_millis(200)).unwrap();
+        let out = run(
+            "sleep 5 & sleep 5; wait",
+            Path::new("."),
+            Duration::from_millis(200),
+        )
+        .unwrap();
         assert!(out.timed_out);
         assert!(out.elapsed_ms < 3000, "took {}ms", out.elapsed_ms);
     }

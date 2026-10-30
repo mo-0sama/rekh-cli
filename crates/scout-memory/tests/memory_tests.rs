@@ -89,7 +89,10 @@ fn test_recall_10k_memories_under_20ms() {
         let content = if i == 5432 {
             "Special critical insight about database connection pool timeouts".to_string()
         } else {
-            format!("Routine log or observation number {} about system status and heartbeats", i)
+            format!(
+                "Routine log or observation number {} about system status and heartbeats",
+                i
+            )
         };
 
         items.push(RememberOptions {

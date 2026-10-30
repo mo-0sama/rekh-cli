@@ -31,14 +31,26 @@ mod tests {
 
     #[test]
     fn blocks_destructive() {
-        for c in ["rm -rf /", "rm -rf ~", "sudo rm -fr / ", "mkfs.ext4 /dev/sda1", "git push --force origin main"] {
+        for c in [
+            "rm -rf /",
+            "rm -rf ~",
+            "sudo rm -fr / ",
+            "mkfs.ext4 /dev/sda1",
+            "git push --force origin main",
+        ] {
             assert!(check(c).is_err(), "{c}");
         }
     }
 
     #[test]
     fn allows_normal_work() {
-        for c in ["cargo test", "rm -rf target", "rm -rf ./node_modules", "git push origin feature", "dotnet build"] {
+        for c in [
+            "cargo test",
+            "rm -rf target",
+            "rm -rf ./node_modules",
+            "git push origin feature",
+            "dotnet build",
+        ] {
             assert!(check(c).is_ok(), "{c}");
         }
     }

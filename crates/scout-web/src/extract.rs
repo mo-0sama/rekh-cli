@@ -32,8 +32,8 @@ pub fn extract_markdown(html_content: &str) -> Result<ExtractedPage> {
 
     // Tags to ignore completely
     let drop_tags: HashSet<&str> = [
-        "script", "style", "noscript", "iframe", "svg", "nav", "footer", "aside",
-        "form", "header", "button", "input", "select", "textarea", "menu", "dialog",
+        "script", "style", "noscript", "iframe", "svg", "nav", "footer", "aside", "form", "header",
+        "button", "input", "select", "textarea", "menu", "dialog",
     ]
     .into_iter()
     .collect();
@@ -44,7 +44,10 @@ pub fn extract_markdown(html_content: &str) -> Result<ExtractedPage> {
     let main_heading = document
         .select(h1_sel)
         .find(|el| {
-            let parent_tag = el.parent().and_then(|p| p.value().as_element()).map(|e| e.name());
+            let parent_tag = el
+                .parent()
+                .and_then(|p| p.value().as_element())
+                .map(|e| e.name());
             !parent_tag.is_some_and(|t| drop_tags.contains(t))
         })
         .map(|el| el.text().collect::<Vec<_>>().join(" ").trim().to_string());
@@ -74,7 +77,11 @@ pub fn extract_markdown(html_content: &str) -> Result<ExtractedPage> {
 
         if let Some(class) = p.value().attr("class") {
             let cl = class.to_lowercase();
-            if cl.contains("byline") || cl.contains("author") || cl.contains("date") || cl.contains("meta") {
+            if cl.contains("byline")
+                || cl.contains("author")
+                || cl.contains("date")
+                || cl.contains("meta")
+            {
                 continue;
             }
         }
@@ -191,7 +198,10 @@ fn render_node_to_markdown(
             let full_text: String = element.text().collect();
             static LINK_SEL: OnceLock<Selector> = OnceLock::new();
             let link_sel = LINK_SEL.get_or_init(|| Selector::parse("a").unwrap());
-            let link_text: String = element.select(link_sel).map(|a| a.text().collect::<String>()).collect();
+            let link_text: String = element
+                .select(link_sel)
+                .map(|a| a.text().collect::<String>())
+                .collect();
 
             if !full_text.is_empty() {
                 let link_density = link_text.len() as f64 / full_text.len() as f64;
@@ -240,7 +250,11 @@ fn render_node_to_markdown(
             let href = element.value().attr("href").unwrap_or("");
             let text: String = element.text().collect();
             let trimmed = text.trim();
-            if !trimmed.is_empty() && !href.is_empty() && !href.starts_with('#') && !href.starts_with("javascript:") {
+            if !trimmed.is_empty()
+                && !href.is_empty()
+                && !href.starts_with('#')
+                && !href.starts_with("javascript:")
+            {
                 out.push_str(&format!("[{}]({})", trimmed, href));
             } else {
                 out.push_str(trimmed);

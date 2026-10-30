@@ -70,6 +70,18 @@ pub fn load_all_recipes(root: &Path) -> Vec<Recipe> {
     let ws_dir = scout_store::resolve_store_dir(root).join("recipes");
     load_dir_recipes(&ws_dir, &mut recipes_map);
 
+    // 4. Configured recipe directories from scout.toml: [recipes] dirs = [...]
+    let config = scout_core::ScoutConfig::load(root);
+    for dir_str in &config.recipes.dirs {
+        let dir = Path::new(dir_str);
+        let effective_dir = if dir.is_absolute() {
+            dir.to_path_buf()
+        } else {
+            root.join(dir)
+        };
+        load_dir_recipes(&effective_dir, &mut recipes_map);
+    }
+
     recipes_map.into_values().collect()
 }
 

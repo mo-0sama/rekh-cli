@@ -19,7 +19,9 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
     let prisma_code_re = re!(r"^(?:Error:\s+)?(P\d{4}):\s*(.+)$");
     let prisma_schema_re = re!(r"^(?:Error in\s+)?([^\s:]+\.prisma):(\d+)(?::(\d+))?:\s*(.+)$");
     let prisma_val_re = re!(r"^Schema validation error.*line (\d+)(?:,\s*column (\d+))?:?\s*(.*)$");
-    let ef_unable_re = re!(r"^Unable to create (?:an instance of |a )?DbContext.*?'([^']+)'.*?(?:The exception '(.+?)'|was thrown)");
+    let ef_unable_re = re!(
+        r"^Unable to create (?:an instance of |a )?DbContext.*?'([^']+)'.*?(?:The exception '(.+?)'|was thrown)"
+    );
     let ef_no_ctx_re = re!(r"^No DbContext named '([^']+)' was found");
 
     let lines: Vec<&str> = output.lines().collect();
@@ -47,10 +49,18 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
                 message: c[4].trim().to_string(),
             });
         } else if let Some(c) = prisma_val_re.captures(trimmed) {
-            let next_msg = lines.iter().skip(i + 1).take(2).find(|l| !l.trim().is_empty()).map(|l| l.trim().to_string()).unwrap_or_default();
+            let next_msg = lines
+                .iter()
+                .skip(i + 1)
+                .take(2)
+                .find(|l| !l.trim().is_empty())
+                .map(|l| l.trim().to_string())
+                .unwrap_or_default();
             let mut msg = c[3].trim().to_string();
             if !next_msg.is_empty() {
-                if !msg.is_empty() { msg.push(' '); }
+                if !msg.is_empty() {
+                    msg.push(' ');
+                }
                 msg.push_str(&next_msg);
             }
             p.diagnostics.push(Diagnostic {
@@ -85,7 +95,8 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
     }
 
     super::dedup(&mut p.diagnostics);
-    p.summary = count_summary(&p.diagnostics).or_else(|| p.diagnostics.first().map(|d| d.message.clone()));
+    p.summary =
+        count_summary(&p.diagnostics).or_else(|| p.diagnostics.first().map(|d| d.message.clone()));
     p
 }
 
@@ -119,7 +130,9 @@ Unable to create a DbContext of type 'ApplicationDbContext'. The exception 'Unab
         assert_eq!(p.tool, "orm");
         assert_eq!(p.diagnostics.len(), 1);
         assert_eq!(p.diagnostics[0].code.as_deref(), Some("P1001"));
-        assert!(p.diagnostics[0].message.contains("Can't reach database server"));
+        assert!(p.diagnostics[0]
+            .message
+            .contains("Can't reach database server"));
     }
 
     #[test]
@@ -140,7 +153,8 @@ Unable to create a DbContext of type 'ApplicationDbContext'. The exception 'Unab
         assert_eq!(p.diagnostics.len(), 1);
         assert_eq!(p.diagnostics[0].code.as_deref(), Some("EFCore"));
         assert!(p.diagnostics[0].message.contains("ApplicationDbContext"));
-        assert!(p.diagnostics[0].message.contains("Unable to resolve service"));
+        assert!(p.diagnostics[0]
+            .message
+            .contains("Unable to resolve service"));
     }
 }
-

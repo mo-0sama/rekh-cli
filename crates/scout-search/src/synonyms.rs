@@ -7,7 +7,16 @@ pub static CODE_SYNONYMS: &[(&[&str], &[&str])] = &[
     // Authentication / authorization / identity
     (
         &["auth", "authentication"],
-        &["login", "session", "token", "credential", "jwt", "oauth", "identity", "bearer"],
+        &[
+            "login",
+            "session",
+            "token",
+            "credential",
+            "jwt",
+            "oauth",
+            "identity",
+            "bearer",
+        ],
     ),
     (
         &["login", "signin", "sign_in"],
@@ -19,54 +28,130 @@ pub static CODE_SYNONYMS: &[(&[&str], &[&str])] = &[
     ),
     (
         &["permission", "permissions"],
-        &["role", "privilege", "scope", "access", "policy", "grant", "rbac", "allow"],
+        &[
+            "role",
+            "privilege",
+            "scope",
+            "access",
+            "policy",
+            "grant",
+            "rbac",
+            "allow",
+        ],
     ),
     (
         &["user", "users"],
-        &["account", "member", "profile", "identity", "actor", "principal"],
+        &[
+            "account",
+            "member",
+            "profile",
+            "identity",
+            "actor",
+            "principal",
+        ],
     ),
     // Storage / persistence / databases
     (
         &["repo", "repository"],
-        &["store", "storage", "database", "db", "dao", "table", "collection", "persistence"],
+        &[
+            "store",
+            "storage",
+            "database",
+            "db",
+            "dao",
+            "table",
+            "collection",
+            "persistence",
+        ],
     ),
     (
         &["store", "storage"],
-        &["repo", "repository", "database", "db", "dao", "cache", "persistence"],
+        &[
+            "repo",
+            "repository",
+            "database",
+            "db",
+            "dao",
+            "cache",
+            "persistence",
+        ],
     ),
     (
         &["db", "database"],
-        &["store", "repo", "sql", "sqlite", "postgres", "mysql", "mongo", "dao"],
+        &[
+            "store", "repo", "sql", "sqlite", "postgres", "mysql", "mongo", "dao",
+        ],
     ),
     (
         &["cache", "caching"],
-        &["memo", "buffer", "pool", "temp", "store", "lru", "evict", "ttl"],
+        &[
+            "memo", "buffer", "pool", "temp", "store", "lru", "evict", "ttl",
+        ],
     ),
     // Configuration / settings
     (
         &["config", "configuration"],
-        &["settings", "options", "preferences", "env", "properties", "params", "setup"],
+        &[
+            "settings",
+            "options",
+            "preferences",
+            "env",
+            "properties",
+            "params",
+            "setup",
+        ],
     ),
     (
         &["settings", "options"],
-        &["config", "configuration", "preferences", "properties", "params"],
+        &[
+            "config",
+            "configuration",
+            "preferences",
+            "properties",
+            "params",
+        ],
     ),
     // Routing / dispatch / workers
     (
         &["dispatch", "dispatcher"],
-        &["route", "router", "schedule", "scheduler", "worker", "handler", "event", "queue"],
+        &[
+            "route",
+            "router",
+            "schedule",
+            "scheduler",
+            "worker",
+            "handler",
+            "event",
+            "queue",
+        ],
     ),
     (
         &["route", "router", "routing"],
-        &["dispatch", "endpoint", "path", "controller", "handler", "url"],
+        &[
+            "dispatch",
+            "endpoint",
+            "path",
+            "controller",
+            "handler",
+            "url",
+        ],
     ),
     (
         &["handler", "handlers"],
-        &["controller", "endpoint", "action", "callback", "listener", "processor"],
+        &[
+            "controller",
+            "endpoint",
+            "action",
+            "callback",
+            "listener",
+            "processor",
+        ],
     ),
     (
         &["queue", "task_queue"],
-        &["worker", "job", "message", "channel", "buffer", "dequeue", "enqueue"],
+        &[
+            "worker", "job", "message", "channel", "buffer", "dequeue", "enqueue",
+        ],
     ),
     // HTTP / Network / API
     (
@@ -88,7 +173,16 @@ pub static CODE_SYNONYMS: &[(&[&str], &[&str])] = &[
     // Error / Diagnostics / Exceptions
     (
         &["err", "error", "errors"],
-        &["fault", "exception", "failure", "diagnostic", "panic", "issue", "warn", "warning"],
+        &[
+            "fault",
+            "exception",
+            "failure",
+            "diagnostic",
+            "panic",
+            "issue",
+            "warn",
+            "warning",
+        ],
     ),
     (
         &["warn", "warning"],
@@ -101,7 +195,15 @@ pub static CODE_SYNONYMS: &[(&[&str], &[&str])] = &[
     ),
     (
         &["create", "construct"],
-        &["new", "insert", "build", "make", "spawn", "init", "instantiate"],
+        &[
+            "new",
+            "insert",
+            "build",
+            "make",
+            "spawn",
+            "init",
+            "instantiate",
+        ],
     ),
     (
         &["update", "modify"],
@@ -126,7 +228,9 @@ pub static CODE_SYNONYMS: &[(&[&str], &[&str])] = &[
     // Testing / Verification
     (
         &["test", "tests"],
-        &["spec", "mock", "stub", "fixture", "assert", "check", "verify"],
+        &[
+            "spec", "mock", "stub", "fixture", "assert", "check", "verify",
+        ],
     ),
 ];
 
@@ -232,4 +336,3 @@ mod tests {
         assert_eq!(expand_query_synonyms(plain), plain);
     }
 }
-

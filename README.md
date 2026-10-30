@@ -3,8 +3,10 @@
 Scout is a deterministic command-line tool (`scout`) that does the mechanical work
 for an LLM coding agent: it runs commands, parses their errors, searches and maps
 code, fetches web docs, and keeps memories, then returns compact output that fits a
-token budget. It is the "shell" for the engine: a one-shot CLI, an interactive REPL,
-and an MCP server.
+token budget. It runs as a one-shot CLI, an interactive REPL (`scout repl`), and an MCP
+server (`scout mcp`).
+
+**Platforms:** Linux and macOS. Windows is not supported yet: the daemon uses Unix sockets.
 
 ## Build and install
 
@@ -12,6 +14,51 @@ and an MCP server.
 cargo build --release          # binary: target/release/scout
 cargo install --path crates/scout-cli   # or install `scout` onto your PATH
 ```
+
+### Optional features
+
+| Cargo feature | Adds | Cost |
+| --- | --- | --- |
+| `cpp` | C++ parsing (symbols, outline, slice, contracts) | +3.45 MB |
+| `kotlin` | Kotlin parsing | +3.47 MB |
+| `lsp` | Exact callers in `scout impact` from an installed language server | none when off |
+
+```bash
+cargo build --release -p scout-cli --features cpp,kotlin,lsp
+```
+
+Release binaries are built with `cpp,kotlin`. The default build is 37,011,744 bytes (measured on macOS arm64).
+
+### Automated install
+
+`install.sh` downloads a release archive, verifies its SHA-256, and installs `scout`. It has no
+default repository: set `REPO` to the GitHub `owner/name` that publishes your releases.
+
+```bash
+REPO=OWNER/scout sh install.sh     # replace OWNER; INSTALL_DIR defaults to /usr/local/bin
+```
+
+### Cutting a release
+
+To cut a new release:
+1. Update version numbers in `engine/Cargo.toml` and crate manifests.
+2. Ensure tests, lints, and format checks pass:
+   ```bash
+   cd engine && cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check
+   ```
+3. Create and push a git tag prefixed with `v`:
+   ```bash
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+4. The tag triggers `.github/workflows/release.yml`, which compiles release binaries (with the
+   `cpp` and `kotlin` features) for:
+   - Linux: `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`
+   - macOS: `x86_64-apple-darwin`, `aarch64-apple-darwin`
+   generates SHA-256 checksums, and attaches the release archives to the GitHub Release.
+
+To rehearse without publishing, run the workflow manually (`workflow_dispatch`, `dry_run` on):
+it builds and packages every target and keeps the archives as workflow artifacts.
 
 ## Global options
 
@@ -23,6 +70,7 @@ These work on every command:
 | `--store <STORE>` | Custom `.scout` store directory. Also settable with `SCOUT_STORE`. |
 | `--json` | Machine-readable JSON output. |
 | `--json-fields <a,b,...>` | Only emit the listed JSON fields. Default: `all`. |
+| `--format <markdown|compact>` | Text output format for briefs and diagnostic reports. Default: `markdown`. |
 | `-h, --help` / `-V, --version` | Help and version. |
 
 ## Where state lives
@@ -36,6 +84,27 @@ These work on every command:
   - `SCOUT_SESSION`: default session ID for `run`, `test`, `brief`, `repl`, and `recipe run`.
   - `SCOUT_SEARXNG_URL`: SearXNG instance for `web search`.
   - `SCOUT_BRAVE_API_KEY`: Brave Search API key for `web search`.
+
+## Configuration and ignore files
+
+- **`scout.toml`**: placed in the workspace root. Supports:
+  - `[budgets]`: per-command token budgets (`run`, `test`, `brief`, `pack`, `search`, `map`, `recall`, `repl`, `eval`, `impact`).
+  - `[recipes] dirs = [...]`: additional directories containing custom recipe `.toml` files.
+  - `[index] ignore = [...]`: patterns to ignore during file indexing and code search.
+- **`.scoutignore`**: uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
+- **Precedence**: CLI flag > environment variable (`SCOUT_BUDGET_<CMD>` or `SCOUT_BUDGET`) > `scout.toml` > built-in default.
+
+## Supported languages
+
+Symbols, repo map, outline, skeletons, contracts, and program slicing:
+
+| Languages | Build |
+| --- | --- |
+| Rust, C#, TypeScript, TSX, JavaScript, Python, Go, Java, C, Ruby, PHP | default |
+| C++ | `--features cpp` |
+| Kotlin | `--features kotlin` |
+
+`scout doctor` lists the grammars in your build.
 
 ## Commands
 
@@ -51,7 +120,7 @@ tests, and a short summary instead of raw output.
 | `--no-cache` | off | Run even if an identical workspace state has a cached result. |
 | `--impact` | off | Run only the tests affected by uncommitted changes. |
 | `--allow-unsafe` | off | Skip the destructive-command guard. |
-| `--session <ID>` | | Session for turn tracking and runbooks. |
+| `--session <ID>` | | Session for turn tracking, runbooks, and delta diagnostics (highlights new/fixed errors and collapses unchanged failures across turns). |
 
 The exit status mirrors the command's status (so `scout run cargo test && ...` works).
 A timeout exits with `124`, like `timeout(1)`.
@@ -59,6 +128,12 @@ A timeout exits with `124`, like `timeout(1)`.
 Parsers recognize: `cargo`, ORM tools, `dotnet`, `docker`, `terraform`, JVM build tools,
 `clang`, `tsc`, `eslint`, `jest`, `pytest`, `go`, and `git status`. Any other output
 falls back to a generic summary.
+
+When `--session <ID>` is specified, repeated runs track diagnostic signatures (keyed by
+file, error code, and Drain message template) across turns. Subsequent runs categorize
+diagnostics into **New**, **Fixed**, and collapses unchanged failures into
+`Still failing: N unchanged diagnostic(s)`, saving substantial token budget during
+iterative debug loops.
 
 **`scout test [args...]`** auto-detects the project's test runner (`cargo test`,
 `dotnet test`, `pytest`, and others) and forwards extra arguments to it. It accepts
@@ -109,6 +184,7 @@ certificates, JWTs, AWS credentials, and passwords).
 | --- | --- |
 | `--lines <N:M>` | 1-based inclusive range: `40:80`, `40:`, or `:80`. |
 | `--grep <REGEX>` | Only matching lines, with line numbers. |
+| `--session <ID>` | Session identifier for turn tracking and read deduplication (`unchanged since turn N [h:...]`). |
 
 **`scout web fetch <URL>`** fetches a page and extracts clean Markdown, reduced to a
 budget. Options: `--query <Q>` to focus the extraction, `--budget` (default `1200`).
@@ -131,9 +207,14 @@ reranking.
 | `--regex` | off | Treat the query as a regex. |
 | `--semantic` | off | Enable conceptual/semantic query expansion. |
 | `--scope <NAME\|PATH>` | | Limit to a sub-project or path prefix. |
+| `--changed` | off | Only files with uncommitted changes (needs a git repo). |
+| `--since <REV>` | | Only files changed since `REV`, e.g. `HEAD~3` or `main` (needs a git repo). |
 
 **`scout map`** emits a PageRank repo map under a token budget.
 Options: `--budget` (default `2000`), `--focus <PATH>`, `--contracts`, `--scope`.
+
+**`scout outline <PATH>`** generates a signature-only outline for a file or directory with `[h:...]` expand handles per folded body (bodies stored in blob storage for instant `scout expand`). When given a directory, files are ranked by PageRank.
+Options: `--budget <N>` (default `1500`), `--session <ID>` (read deduplication across turns), `--json`.
 
 **`scout projects`** lists sub-projects detected in a multi-root workspace.
 
@@ -146,6 +227,20 @@ include one-hop caller sites.
 
 **`scout impact <SYMBOL|FILE>`** runs a transitive blast-radius analysis.
 Options: `--depth` (default `3`), `--budget` (default `1500`).
+Callers are matched by name, so unrelated functions with the same name can show up. A build with
+`--features lsp` asks an installed language server (`rust-analyzer`, `gopls`, `clangd`,
+`pyright-langserver`, `typescript-language-server`, ...) for the exact direct callers of a symbol and
+replaces the name matches with them. If no server is installed, or it fails or takes longer than 2 s
+(`SCOUT_LSP_TIMEOUT_MS`), the name-matched result is used unchanged. `SCOUT_LSP=0` turns it off and
+`SCOUT_LSP_CMD="prog args"` overrides the server command. Only direct callers are refined.
+
+**`scout diff [REV]`** computes a symbol-level git change summary (added, removed, and modified functions/types with caller counts from impact analysis) under a token budget. Defaults to working tree vs. `HEAD`.
+Options: `--budget <N>` (default `1200`), `--json`.
+
+**`scout history <SYMBOL|FILE:LINE>`** shows the git history of one symbol: the commits that touched
+its line range, newest first, each with author, date, subject, and a short hunk (`git log -L`).
+Options: `--max-commits <N>` (default `10`), `--budget <N>` (default `1000`), `--json`. The line range
+comes from the index, so run `scout index` after editing files.
 
 **`scout graph scc`** detects strongly connected components (Tarjan).
 **`scout graph cycles`** reports circular dependencies and a suggested topological order.
@@ -210,6 +305,37 @@ reports whether it is running.
 **`scout eval`** measures token savings and fact retention across tasks in a TOML
 file. Options: `--tasks <FILE>` (default `eval/tasks.toml`), `--budget` (default `2000`).
 The `eval/` directory also holds routing test sets (`routing*.toml`).
+Benchmark (`bash eval/bench.sh`, which needs `jq`, prints a per-task table of raw tokens vs Scout
+tokens; `repomix` and `aider` are included when installed). Last run on this repository:
+- **Median token reduction:** 76% (raw files and command output vs Scout briefs)
+- **Fact retention:** 14/15 tasks (`project-detection` misses its facts: a retrieval ranking gap)
+- **Routing accuracy:** 15/15 (100%) on the eval set; 23/30 (76.7%) on the frozen blind set
+  `eval/routing_blind3.toml`
+
+The repomix and aider baselines have not been measured. See `eval/RESULTS.md` for the evidence.
+
+**`scout completions <bash|zsh|fish|powershell|elvish>`** generates shell completion scripts for the specified shell.
+
+**`scout man`** renders the troff man page for the scout CLI.
+
+**`scout doctor`** runs diagnostic health checks on workspace root, git availability, store path and size, index freshness (files indexed and age), daemon status, search API key presence, and supported tree-sitter grammars. Prints a one-line fix for each failing check and exits with code 1 on failure, 0 on success. Supports `--json`.
+
+**`scout hook <install|uninstall|rewrite>`** manages a Claude Code `PreToolUse` hook for `Bash` that
+routes noisy build and test commands through `scout run --budget <N> -- <cmd>`.
+- `scout hook install [--claude-code] [--print] [--settings <PATH>] [--budget <N>] [--auto-allow]`:
+  adds the hook to `.claude/settings.json` (merging with your existing hooks; a settings file that is
+  not valid JSON is refused, never overwritten). `--print` only shows the snippet.
+- `scout hook uninstall [--settings <PATH>]`: removes only Scout's entry. Settings you changed after
+  installing are kept; if nothing else differs, the original file is restored byte for byte.
+- `scout hook rewrite [--budget <N>] [--auto-allow]`: the hook itself. It reads the `PreToolUse` JSON on
+  stdin and rewrites simple `cargo`, `dotnet`, `npm|pnpm|yarn`, `pytest`, `go`, `tsc`, `eslint`,
+  `gradle`, `mvn` and `git status` commands (leading `VAR=value` assignments are kept).
+
+The hook only ever **asks**: a rewritten command is returned with `permissionDecision: "ask"`, so Claude
+Code still confirms it. Everything else (other tools, interactive programs, pipes, `&&`/`;`, redirects,
+`$(...)`, anything not on the list, and anything starting with `scout`) gets no output at all, which
+leaves Claude Code's normal permission handling untouched. Pass `--auto-allow` to skip the prompt for
+rewritten commands only.
 
 ## Interactive shell (REPL)
 
@@ -249,9 +375,12 @@ scout recall "runtime"
 ## Development
 
 ```bash
-cargo test --workspace   # all crates
+cargo test --workspace                                   # default features
+cargo test -p scout-code --features cpp,kotlin,lsp       # optional grammars and LSP
 cargo run -p scout-cli -- --help
 ```
+
+The `lsp` tests use a fake language server written in Python and skip themselves without `python3`.
 
 The workspace has 14 crates under `crates/`. The CLI is `scout-cli`; the shell
 runner and error parsers are `scout-shell`.

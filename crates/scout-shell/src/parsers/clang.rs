@@ -105,7 +105,10 @@ CMake Error at CMakeLists.txt:14 (add_subdirectory):
         assert_eq!(p.diagnostics.len(), 3);
         assert_eq!(p.diagnostics[0].file.as_deref(), Some("src/server.cpp"));
         assert_eq!(p.diagnostics[0].line, Some(12));
-        assert_eq!(p.diagnostics[0].message, "use of undeclared identifier 'initialize_socket'");
+        assert_eq!(
+            p.diagnostics[0].message,
+            "use of undeclared identifier 'initialize_socket'"
+        );
         assert_eq!(p.diagnostics[1].message, "'openssl/ssl.h' file not found");
         assert_eq!(p.diagnostics[2].code.as_deref(), Some("-Wunused-variable"));
         assert_eq!(p.summary.as_deref(), Some("2 errors, 1 warnings"));

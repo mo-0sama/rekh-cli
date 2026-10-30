@@ -25,7 +25,9 @@ pub fn extract_contracts(content: &str, lang: Lang) -> Result<Vec<FunctionContra
     };
 
     let mut parser = Parser::new();
-    parser.set_language(&language).map_err(|e| anyhow!("Failed to set language: {:?}", e))?;
+    parser
+        .set_language(&language)
+        .map_err(|e| anyhow!("Failed to set language: {:?}", e))?;
 
     let tree = match parser.parse(content, None) {
         Some(t) => t,
@@ -67,7 +69,7 @@ fn find_functions_and_extract_contracts(
         }
         Lang::Python => kind == "function_definition",
         Lang::Go => kind == "function_declaration" || kind == "method_declaration",
-        _ => false,
+        _ => crate::extra_function_kinds(lang).contains(&kind),
     };
 
     if is_func {
@@ -83,7 +85,7 @@ fn find_functions_and_extract_contracts(
 }
 
 fn analyze_function_node(node: Node, bytes: &[u8]) -> Option<FunctionContract> {
-    let name_node = node.child_by_field_name("name")?;
+    let name_node = crate::declared_name_node(node)?;
     let function_name = name_node.utf8_text(bytes).ok()?.to_string();
 
     let line_start = node.start_position().row + 1;
@@ -112,16 +114,35 @@ fn analyze_function_node(node: Node, bytes: &[u8]) -> Option<FunctionContract> {
     }
 
     let body_node = node.child_by_field_name("body").unwrap_or(node);
-    scan_body(body_node, bytes, &mut guards, &mut panics, &mut io_markers, &mut is_mutating);
+    scan_body(
+        body_node,
+        bytes,
+        &mut guards,
+        &mut panics,
+        &mut io_markers,
+        &mut is_mutating,
+    );
 
     // Determine IO kind
-    let io_kind = if io_markers.iter().any(|m| m.contains("net") || m.contains("http") || m.contains("fetch")) {
+    let io_kind = if io_markers
+        .iter()
+        .any(|m| m.contains("net") || m.contains("http") || m.contains("fetch"))
+    {
         "net".to_string()
-    } else if io_markers.iter().any(|m| m.contains("fs") || m.contains("file") || m.contains("path")) {
+    } else if io_markers
+        .iter()
+        .any(|m| m.contains("fs") || m.contains("file") || m.contains("path"))
+    {
         "fs".to_string()
-    } else if io_markers.iter().any(|m| m.contains("cmd") || m.contains("process")) {
+    } else if io_markers
+        .iter()
+        .any(|m| m.contains("cmd") || m.contains("process"))
+    {
         "cmd".to_string()
-    } else if io_markers.iter().any(|m| m.contains("db") || m.contains("sql")) {
+    } else if io_markers
+        .iter()
+        .any(|m| m.contains("db") || m.contains("sql"))
+    {
         "db".to_string()
     } else if !io_markers.is_empty() {
         "io".to_string()
@@ -194,7 +215,10 @@ fn scan_body(
     }
 
     // Assertions
-    if text.starts_with("assert!") || text.starts_with("assert_eq!") || text.starts_with("debug_assert!") {
+    if text.starts_with("assert!")
+        || text.starts_with("assert_eq!")
+        || text.starts_with("debug_assert!")
+    {
         let name = text.split('(').next().unwrap_or("assert!").trim();
         if !guards.contains(&name.to_string()) && guards.len() < 3 {
             guards.push(name.to_string());
@@ -212,7 +236,9 @@ fn scan_body(
         }
     }
 
-    if (kind == "throw_statement" || kind == "throw_expression") && !panics.contains(&"throw".to_string()) {
+    if (kind == "throw_statement" || kind == "throw_expression")
+        && !panics.contains(&"throw".to_string())
+    {
         panics.push("throw".to_string());
     }
 

@@ -13,9 +13,14 @@ pub(super) fn parse_tsc(_command: &str, output: &str) -> Parsed {
     let mut p = Parsed::default();
     for line in output.lines() {
         if let Some(c) = diag.captures(line.trim()) {
-            let num = |a: usize, b: usize| c.get(a).or(c.get(b)).and_then(|m| m.as_str().parse().ok());
+            let num =
+                |a: usize, b: usize| c.get(a).or(c.get(b)).and_then(|m| m.as_str().parse().ok());
             p.diagnostics.push(Diagnostic {
-                severity: if &c[6] == "error" { Severity::Error } else { Severity::Warning },
+                severity: if &c[6] == "error" {
+                    Severity::Error
+                } else {
+                    Severity::Warning
+                },
                 code: Some(c[7].to_string()),
                 file: Some(c[1].to_string()),
                 line: num(2, 4),
@@ -45,7 +50,11 @@ pub(super) fn parse_eslint(_command: &str, output: &str) -> Parsed {
             current = Some(line.trim().to_string());
         } else if let Some(c) = problem.captures(line) {
             p.diagnostics.push(Diagnostic {
-                severity: if &c[3] == "error" { Severity::Error } else { Severity::Warning },
+                severity: if &c[3] == "error" {
+                    Severity::Error
+                } else {
+                    Severity::Warning
+                },
                 code: Some(c[5].to_string()),
                 file: current.clone(),
                 line: c[1].parse().ok(),
@@ -81,7 +90,10 @@ pub(super) fn parse_jest(_command: &str, output: &str) -> Parsed {
             .map(|c| c[1].trim().to_string())
             .filter(|n| !n.starts_with("Console"));
         if let Some(name) = name {
-            p.failing_tests.push(FailingTest { name, detail: next_text(&lines, i, 4) });
+            p.failing_tests.push(FailingTest {
+                name,
+                detail: next_text(&lines, i, 4),
+            });
         } else if summary.is_match(line) {
             summaries.push(line.split_whitespace().collect::<Vec<_>>().join(" "));
         }
@@ -101,7 +113,10 @@ mod tests {
         let p = parse("npx tsc --noEmit", out);
         assert_eq!(p.tool, "tsc");
         assert_eq!(p.diagnostics.len(), 2);
-        assert_eq!(p.diagnostics[1].to_string(), "error[TS2304] src/b.ts:7:1 Cannot find name 'foo'.");
+        assert_eq!(
+            p.diagnostics[1].to_string(),
+            "error[TS2304] src/b.ts:7:1 Cannot find name 'foo'."
+        );
         assert_eq!(p.summary.as_deref(), Some("Found 2 errors in 2 files."));
     }
 
@@ -122,7 +137,11 @@ mod tests {
         assert_eq!(p.tool, "jest");
         assert_eq!(p.failing_tests.len(), 1);
         assert_eq!(p.failing_tests[0].name, "math › adds numbers");
-        assert!(p.failing_tests[0].detail.as_deref().unwrap().starts_with("expect(received)"));
+        assert!(p.failing_tests[0]
+            .detail
+            .as_deref()
+            .unwrap()
+            .starts_with("expect(received)"));
         assert!(p.summary.unwrap().contains("1 failed, 3 passed"));
     }
 }

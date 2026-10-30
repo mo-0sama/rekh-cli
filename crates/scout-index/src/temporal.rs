@@ -237,19 +237,29 @@ mod tests {
             fs::write(root.join(format!("mega_{i}.rs")), "fn m() {}").unwrap();
         }
         run_git(root, &["add", "."]);
-        run_git(root, &["commit", "-m", "commit 6: mega commit with 35 files"]);
+        run_git(
+            root,
+            &["commit", "-m", "commit 6: mega commit with 35 files"],
+        );
 
         // Mine history
         let couplings = mine_git_history(root, 50).unwrap();
         let rule_ab = couplings
             .iter()
             .find(|c| c.file_a == "file_a.rs" && c.file_b == "file_b.rs");
-        assert!(rule_ab.is_some(), "Expected temporal coupling between file_a and file_b");
+        assert!(
+            rule_ab.is_some(),
+            "Expected temporal coupling between file_a and file_b"
+        );
         let rule = rule_ab.unwrap();
         assert_eq!(rule.co_commits, 3);
         assert_eq!(rule.total_a, 4);
         assert_eq!(rule.total_b, 3);
-        assert!((rule.confidence - 0.75).abs() < 1e-4, "Confidence should be 3/4 = 0.75, got {}", rule.confidence);
+        assert!(
+            (rule.confidence - 0.75).abs() < 1e-4,
+            "Confidence should be 3/4 = 0.75, got {}",
+            rule.confidence
+        );
         assert!(rule.lift > 1.0, "Lift should be > 1.0, got {}", rule.lift);
 
         // Mega-commit files should not be present in couplings
@@ -276,10 +286,13 @@ mod tests {
         assert_eq!(cached_head.as_deref(), Some(head.trim()));
 
         // Query warnings for file_a: file_b should be reported as implicit coupling
-        let warnings = query_coupling_warnings(index.store.conn(), &["file_a.rs".to_string()]).unwrap();
+        let warnings =
+            query_coupling_warnings(index.store.conn(), &["file_a.rs".to_string()]).unwrap();
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("Implicit Co-Change Coupling"));
-        assert!(warnings[0].contains("`file_a.rs` was modified alongside `file_b.rs` in 75% of historical commits (3/4)"));
+        assert!(warnings[0].contains(
+            "`file_a.rs` was modified alongside `file_b.rs` in 75% of historical commits (3/4)"
+        ));
 
         // If file_b is already active, warning is suppressed
         let warnings_both = query_coupling_warnings(
@@ -290,4 +303,3 @@ mod tests {
         assert!(warnings_both.is_empty());
     }
 }
-

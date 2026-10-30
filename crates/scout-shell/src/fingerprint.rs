@@ -16,7 +16,10 @@ pub fn is_cacheable(command: &str) -> bool {
     static PURE: OnceLock<Regex> = OnceLock::new();
     static IMPURE: OnceLock<Regex> = OnceLock::new();
     let pure = PURE.get_or_init(|| {
-        Regex::new(r"\b(build|test|check|clippy|lint|vet|tsc|jest|vitest|pytest|eslint|fmt --check)\b").unwrap()
+        Regex::new(
+            r"\b(build|test|check|clippy|lint|vet|tsc|jest|vitest|pytest|eslint|fmt --check)\b",
+        )
+        .unwrap()
     });
     let impure = IMPURE.get_or_init(|| {
         Regex::new(r"\b(run|install|add|publish|push|deploy|watch|serve|start|update|upgrade|curl|wget)\b|--watch").unwrap()
@@ -27,7 +30,12 @@ pub fn is_cacheable(command: &str) -> bool {
 /// Fingerprint of the workspace state, or `None` outside a git repo with commits.
 pub fn workspace(cwd: &Path) -> Option<u64> {
     let git = |args: &[&str]| -> Option<Vec<u8>> {
-        let out = Command::new("git").args(args).current_dir(cwd).stderr(Stdio::null()).output().ok()?;
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
         out.status.success().then_some(out.stdout)
     };
 
@@ -40,7 +48,10 @@ pub fn workspace(cwd: &Path) -> Option<u64> {
         if let Ok(meta) = fs::metadata(cwd.join(String::from_utf8_lossy(path).as_ref())) {
             h.update(&meta.len().to_le_bytes());
             if let Ok(t) = meta.modified() {
-                let nanos = t.duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+                let nanos = t
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
                 h.update(&nanos.to_le_bytes());
             }
         }

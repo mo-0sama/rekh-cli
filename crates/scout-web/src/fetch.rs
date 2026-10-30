@@ -51,7 +51,10 @@ impl WebFetcher {
 
     pub fn fetch(&self, url_str: &str, store: Option<&Store>) -> Result<String> {
         let url = Url::parse(url_str).map_err(|e| anyhow!("invalid url: {e}"))?;
-        let host = url.host_str().ok_or_else(|| anyhow!("url has no host"))?.to_string();
+        let host = url
+            .host_str()
+            .ok_or_else(|| anyhow!("url has no host"))?
+            .to_string();
 
         // 1. Check robots.txt
         self.check_robots(&url, &host)?;
@@ -61,7 +64,10 @@ impl WebFetcher {
 
         // 3. Check HTTP cache in store (24h TTL)
         let cache_key = format!("http_cache:{}", url_str);
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
 
         if let Some(s) = store {
             if let Ok(Some(ref cached_json)) = s.cache_get(&cache_key) {
@@ -79,7 +85,10 @@ impl WebFetcher {
 
         // Add conditional headers if available in store
         let cached_meta = store.and_then(|s| {
-            s.cache_get(&cache_key).ok().flatten().and_then(|j| serde_json::from_str::<CachedHttp>(&j).ok())
+            s.cache_get(&cache_key)
+                .ok()
+                .flatten()
+                .and_then(|j| serde_json::from_str::<CachedHttp>(&j).ok())
         });
 
         if let Some(ref meta) = cached_meta {
@@ -91,7 +100,9 @@ impl WebFetcher {
             }
         }
 
-        let resp = req.send().map_err(|e| anyhow!("fetch error for {url_str}: {e}"))?;
+        let resp = req
+            .send()
+            .map_err(|e| anyhow!("fetch error for {url_str}: {e}"))?;
 
         if resp.status() == reqwest::StatusCode::NOT_MODIFIED {
             if let Some(meta) = cached_meta {
@@ -139,7 +150,10 @@ impl WebFetcher {
     }
 
     fn check_robots(&self, url: &Url, host: &str) -> Result<()> {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
         let path = url.path();
 
         let rules = {
@@ -170,7 +184,12 @@ impl WebFetcher {
 
     fn fetch_robots(&self, url: &Url, host: &str) -> RobotsRules {
         let robots_url = format!("{}://{}/robots.txt", url.scheme(), host);
-        let resp = match self.client.get(&robots_url).timeout(Duration::from_secs(5)).send() {
+        let resp = match self
+            .client
+            .get(&robots_url)
+            .timeout(Duration::from_secs(5))
+            .send()
+        {
             Ok(r) if r.status().is_success() => r,
             _ => return RobotsRules::default(),
         };

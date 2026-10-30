@@ -69,7 +69,10 @@ impl DaemonServer {
         };
         let s = self.store.lock().unwrap();
         let needs_code = stats.added > 0 || stats.changed > 0 || stats.removed > 0 || {
-            let count: i64 = s.conn().query_row("SELECT count(*) FROM symbols", [], |r| r.get(0)).unwrap_or(0);
+            let count: i64 = s
+                .conn()
+                .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
+                .unwrap_or(0);
             count == 0 && stats.total_files > 0
         };
         if needs_code {
@@ -220,7 +223,9 @@ impl DaemonServer {
                         let shutdown = self.shutdown_flag.clone();
 
                         thread::spawn(move || {
-                            let _ = handle_connection(stream, &root, &store, &index, &lexical, &graph, &shadow, &shutdown);
+                            let _ = handle_connection(
+                                stream, &root, &store, &index, &lexical, &graph, &shadow, &shutdown,
+                            );
                         });
                     }
                     Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
@@ -283,28 +288,55 @@ fn handle_connection(
             "search" => {
                 let query = params.get("query").and_then(|v| v.as_str()).unwrap_or("");
                 let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
-                let budget = params.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
-                let regex = params.get("regex").and_then(|v| v.as_bool()).unwrap_or(false);
+                let budget = params
+                    .get("budget")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(1500) as usize;
+                let regex = params
+                    .get("regex")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let scope = params.get("scope").and_then(|v| v.as_str());
 
                 let s = store.lock().unwrap();
                 let lex = lexical.read().unwrap();
-                match scout_search::search_with_components_scoped(root, &s, &lex, query, limit, budget, regex, scope) {
+                match scout_search::search_with_components_scoped(
+                    root, &s, &lex, query, limit, budget, regex, scope,
+                ) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "map" => {
-                let budget = params.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
+                let budget = params
+                    .get("budget")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(2000) as usize;
                 let focus = params.get("focus").and_then(|v| v.as_str());
-                let contracts = params.get("contracts").and_then(|v| v.as_bool()).unwrap_or(false);
+                let contracts = params
+                    .get("contracts")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let scope = params.get("scope").and_then(|v| v.as_str());
 
                 let g = graph.read().unwrap();
                 let s = store.lock().unwrap();
-                match scout_code::build_repo_map_scoped(s.conn(), &g, budget, focus, None, contracts, Some(root), scope) {
+                match scout_code::build_repo_map_scoped(
+                    s.conn(),
+                    &g,
+                    budget,
+                    focus,
+                    None,
+                    contracts,
+                    Some(root),
+                    scope,
+                ) {
                     Ok(m) => json!({ "jsonrpc": "2.0", "id": id, "result": m }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "expand" => {
@@ -316,7 +348,9 @@ fn handle_connection(
                 let _ = s.record_handle_expand(target);
                 match expand_target(root, &s, target, lines, grep) {
                     Ok(exp) => json!({ "jsonrpc": "2.0", "id": id, "result": exp }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "index.refresh" => {
@@ -326,12 +360,17 @@ fn handle_connection(
                 };
                 match stats {
                     Ok(s) => json!({ "jsonrpc": "2.0", "id": id, "result": s }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "brief" => {
                 let task = params.get("task").and_then(|v| v.as_str()).unwrap_or("");
-                let budget = params.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
+                let budget = params
+                    .get("budget")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(2000) as usize;
                 let run_cmd = params.get("run").and_then(|v| v.as_str());
 
                 let started = Instant::now();
@@ -343,12 +382,21 @@ fn handle_connection(
 
                 if let Some(cmd) = run_cmd {
                     let warm_report = if cmd.contains("build") || cmd.contains("check") {
-                        if let Some(warm_diags) = shadow.get_warm_diagnostics(Duration::from_secs(30)) {
-                            let exit_code = if warm_diags.is_empty() { Some(0) } else { Some(1) };
+                        if let Some(warm_diags) =
+                            shadow.get_warm_diagnostics(Duration::from_secs(30))
+                        {
+                            let exit_code = if warm_diags.is_empty() {
+                                Some(0)
+                            } else {
+                                Some(1)
+                            };
                             let summary = if warm_diags.is_empty() {
                                 Some("Warm check passed (shadow runner)".to_string())
                             } else {
-                                Some(format!("Warm check found {} diagnostics (shadow runner)", warm_diags.len()))
+                                Some(format!(
+                                    "Warm check found {} diagnostics (shadow runner)",
+                                    warm_diags.len()
+                                ))
                             };
                             Some(scout_shell::RunReport {
                                 command: cmd.to_string(),
@@ -364,6 +412,7 @@ fn handle_connection(
                                 excerpt: None,
                                 raw_handle: None,
                                 raw_tokens: 0,
+                                delta: None,
                             })
                         } else {
                             None
@@ -395,7 +444,13 @@ fn handle_connection(
                 let depth = params.get("depth").and_then(|v| v.as_u64()).unwrap_or(2) as usize;
                 {
                     let s = store.lock().unwrap();
-                    if let Some(shape_sec) = scout_code::build_type_shapes_section(s.conn(), root, &sections, depth, budget) {
+                    if let Some(shape_sec) = scout_code::build_type_shapes_section(
+                        s.conn(),
+                        root,
+                        &sections,
+                        depth,
+                        budget,
+                    ) {
                         raw += scout_pack::tokens::count(&shape_sec.items[0].text);
                         sections.push(shape_sec);
                     }
@@ -413,7 +468,9 @@ fn handle_connection(
                 let full_path = root.join(path_str);
                 match scout_code::slice::backward_slice_file(&full_path, target_line, var) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "impact" => {
@@ -422,25 +479,42 @@ fn handle_connection(
                 let s = store.lock().unwrap();
                 match scout_code::impact::analyze_impact(s.conn(), target, depth, 0.05) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "graph" => {
                 let s = store.lock().unwrap();
                 match scout_code::scc::analyze_scc(s.conn()) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "patch" => {
                 let file = params.get("file").and_then(|v| v.as_str()).unwrap_or("");
                 let diff = params.get("diff").and_then(|v| v.as_str()).unwrap_or("");
-                let validate_ast = params.get("validate_ast").and_then(|v| v.as_bool()).unwrap_or(true);
-                let force = params.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+                let validate_ast = params
+                    .get("validate_ast")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let force = params
+                    .get("force")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let full_path = root.join(file);
-                match scout_code::patch::apply_and_validate_patch(&full_path, diff, validate_ast, force) {
+                match scout_code::patch::apply_and_validate_patch(
+                    &full_path,
+                    diff,
+                    validate_ast,
+                    force,
+                ) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "contracts" => {
@@ -448,11 +522,16 @@ fn handle_connection(
                 let full_path = root.join(target);
                 match scout_code::contracts::extract_contracts_file(&full_path) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
-                    Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } }),
+                    Err(e) => {
+                        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
+                    }
                 }
             }
             "shadow.warm_diagnostics" => {
-                let ttl_secs = params.get("ttl_secs").and_then(|v| v.as_u64()).unwrap_or(30);
+                let ttl_secs = params
+                    .get("ttl_secs")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(30);
                 let warm = shadow.get_warm_diagnostics(Duration::from_secs(ttl_secs));
                 json!({
                     "jsonrpc": "2.0",

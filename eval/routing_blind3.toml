@@ -1,0 +1,153 @@
+# Blind Routing Evaluation Suite - Round 3 (30 phrasings)
+# Written without inspecting route.rs exemplars
+# Timestamp: 2026-10-30T21:18:30+03:00
+
+[[task]]
+id = "blind3-build-1"
+query = "cargo check is spitting hundreds of type mismatch errors"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind3-build-2"
+query = "the target binary is failing to compile on CI"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind3-build-3"
+query = "cannot link libssl due to missing architecture symbols"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind3-build-4"
+query = "the build script exits with non-zero status"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind3-build-5"
+query = "rustc reports E0382 use of moved value in request handler"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind3-build-6"
+query = "fatal error: header file not found during make"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "blind3-explore-1"
+query = "provide high-level map of repository layout"
+expected_recipe = "explore"
+
+[[task]]
+id = "blind3-explore-2"
+query = "how is this project structured from top to bottom"
+expected_recipe = "explore"
+
+[[task]]
+id = "blind3-explore-3"
+query = "explain the system architecture and key directories"
+expected_recipe = "explore"
+
+[[task]]
+id = "blind3-explore-4"
+query = "overview of the codebase components and services"
+expected_recipe = "explore"
+
+[[task]]
+id = "blind3-explore-5"
+query = "just joined the project, summarize repository contents"
+expected_recipe = "explore"
+
+[[task]]
+id = "blind3-explore-6"
+query = "walk me through the main architectural layers"
+expected_recipe = "explore"
+
+[[task]]
+id = "blind3-find-1"
+query = "locate where the jwt validation middleware is defined"
+expected_recipe = "find"
+
+[[task]]
+id = "blind3-find-2"
+query = "where can I find the user authentication handler"
+expected_recipe = "find"
+
+[[task]]
+id = "blind3-find-3"
+query = "search for the database connection pooling configuration"
+expected_recipe = "find"
+
+[[task]]
+id = "blind3-find-4"
+query = "show me where the payment webhook payload is parsed"
+expected_recipe = "find"
+
+[[task]]
+id = "blind3-find-5"
+query = "which file defines the redis cache eviction policy"
+expected_recipe = "find"
+
+[[task]]
+id = "blind3-find-6"
+query = "find the struct or class that handles token refresh"
+expected_recipe = "find"
+
+[[task]]
+id = "blind3-impact-1"
+query = "what breaks if I change the signature of authenticate_token"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind3-impact-2"
+query = "show all callers and dependents of the dispatch_event method"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind3-impact-3"
+query = "assess transitive impact of modifying database schema model"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind3-impact-4"
+query = "who depends on the IEventBus interface"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind3-impact-5"
+query = "calculate downstream impact of updating the payment processor"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind3-impact-6"
+query = "which functions will be affected if I edit the session validator"
+expected_recipe = "impact"
+
+[[task]]
+id = "blind3-git-1"
+query = "review recent changes made on the feature branch"
+expected_recipe = "git-review"
+
+[[task]]
+id = "blind3-git-2"
+query = "what files and methods were touched since origin/main"
+expected_recipe = "git-review"
+
+[[task]]
+id = "blind3-git-3"
+query = "summarize the git diff before I push this PR"
+expected_recipe = "git-review"
+
+[[task]]
+id = "blind3-git-4"
+query = "inspect uncommitted modifications locally on disk"
+expected_recipe = "git-review"
+
+[[task]]
+id = "blind3-git-5"
+query = "show modifications introduced by recent three commits"
+expected_recipe = "git-review"
+
+[[task]]
+id = "blind3-git-6"
+query = "show me the diff summary against the default branch"
+expected_recipe = "git-review"

@@ -422,8 +422,14 @@ mod tests {
 
     #[test]
     fn test_template_matches_and_drain_extraction() {
-        assert!(template_matches("cannot find value <*> in this scope", "error[E0425]: cannot find value `foo` in this scope"));
-        assert!(template_matches("GET <*> <*> in <*>", "GET /api/v1/orders 200 in 15ms"));
+        assert!(template_matches(
+            "cannot find value <*> in this scope",
+            "error[E0425]: cannot find value `foo` in this scope"
+        ));
+        assert!(template_matches(
+            "GET <*> <*> in <*>",
+            "GET /api/v1/orders 200 in 15ms"
+        ));
         assert!(!template_matches("mismatched types", "cannot find value"));
 
         let lines = vec![
@@ -471,15 +477,23 @@ mod tests {
             error_template: "cannot find value <*> in this scope".to_string(),
         }];
         let harvested_t1 = auto_harvest_runbook(&conn, dir.path(), sid, 101, &sigs_t1).unwrap();
-        assert!(harvested_t1.is_empty(), "Turn 1 failure should not harvest runbooks yet");
+        assert!(
+            harvested_t1.is_empty(),
+            "Turn 1 failure should not harvest runbooks yet"
+        );
 
         // Turn 2: Success with exit_code == 0, error is gone
         let sigs_t2 = Vec::new();
         let harvested_t2 = auto_harvest_runbook(&conn, dir.path(), sid, 0, &sigs_t2).unwrap();
-        assert_eq!(harvested_t2.len(), 1, "Turn 2 green should harvest 1 runbook");
+        assert_eq!(
+            harvested_t2.len(),
+            1,
+            "Turn 2 green should harvest 1 runbook"
+        );
 
         // Turn 3: Query matching runbook for E0425
-        let matched = find_matching_runbook(&conn, "E0425", "cannot find value `x` in this scope").unwrap();
+        let matched =
+            find_matching_runbook(&conn, "E0425", "cannot find value `x` in this scope").unwrap();
         assert!(matched.is_some());
         let rb = matched.unwrap();
         assert_eq!(rb.error_code, "E0425");

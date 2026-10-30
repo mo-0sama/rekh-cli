@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+pub mod config;
+pub use config::{resolve_budget, IndexConfig, RecipesConfig, ScoutConfig};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Provenance {
@@ -27,7 +30,10 @@ pub enum Provenance {
 impl fmt::Display for Provenance {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Provenance::File { path, line: Some(l) } => write!(f, "{path}:{l}"),
+            Provenance::File {
+                path,
+                line: Some(l),
+            } => write!(f, "{path}:{l}"),
             Provenance::File { path, line: None } => write!(f, "{path}"),
             Provenance::Cmd { id } => write!(f, "cmd#{id}"),
             Provenance::Url { url } => write!(f, "{url}"),
@@ -64,6 +70,11 @@ pub enum Lang {
     Python,
     Go,
     Java,
+    C,
+    Cpp,
+    Kotlin,
+    Ruby,
+    Php,
     Other,
 }
 
@@ -78,6 +89,11 @@ impl Lang {
             Lang::Python => "python",
             Lang::Go => "go",
             Lang::Java => "java",
+            Lang::C => "c",
+            Lang::Cpp => "cpp",
+            Lang::Kotlin => "kotlin",
+            Lang::Ruby => "ruby",
+            Lang::Php => "php",
             Lang::Other => "other",
         }
     }
@@ -92,6 +108,11 @@ impl Lang {
             "py" => Lang::Python,
             "go" => Lang::Go,
             "java" => Lang::Java,
+            "c" | "h" => Lang::C,
+            "cc" | "cpp" | "cxx" | "hh" | "hpp" | "hxx" => Lang::Cpp,
+            "kt" | "kts" => Lang::Kotlin,
+            "rb" => Lang::Ruby,
+            "php" => Lang::Php,
             _ => Lang::Other,
         }
     }
@@ -192,11 +213,19 @@ pub struct Item {
 
 impl Item {
     pub fn new(text: impl Into<String>, score: f32) -> Self {
-        Self { text: text.into(), source: None, score, pinned: false }
+        Self {
+            text: text.into(),
+            source: None,
+            score,
+            pinned: false,
+        }
     }
 
     pub fn pinned(text: impl Into<String>) -> Self {
-        Self { pinned: true, ..Self::new(text, f32::MAX) }
+        Self {
+            pinned: true,
+            ..Self::new(text, f32::MAX)
+        }
     }
 
     pub fn with_source(mut self, source: Provenance) -> Self {
@@ -224,7 +253,13 @@ fn is_zero(n: &usize) -> bool {
 
 impl Section {
     pub fn new(title: impl Into<String>, stable: bool) -> Self {
-        Self { title: title.into(), stable, items: Vec::new(), handle: None, elided: 0 }
+        Self {
+            title: title.into(),
+            stable,
+            items: Vec::new(),
+            handle: None,
+            elided: 0,
+        }
     }
 }
 
@@ -273,12 +308,22 @@ mod tests {
             col: Some(5),
             message: "mismatched types".into(),
         };
-        assert_eq!(d.to_string(), "error[E0308] src/lib.rs:12:5 mismatched types");
+        assert_eq!(
+            d.to_string(),
+            "error[E0308] src/lib.rs:12:5 mismatched types"
+        );
     }
 
     #[test]
     fn provenance_display() {
-        assert_eq!(Provenance::File { path: "a.rs".into(), line: Some(3) }.to_string(), "a.rs:3");
+        assert_eq!(
+            Provenance::File {
+                path: "a.rs".into(),
+                line: Some(3)
+            }
+            .to_string(),
+            "a.rs:3"
+        );
         assert_eq!(Provenance::Cmd { id: "abc".into() }.to_string(), "cmd#abc");
     }
 }

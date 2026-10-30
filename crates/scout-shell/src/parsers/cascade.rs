@@ -31,14 +31,15 @@ pub fn filter_cascaded_diagnostics(diags: &[Diagnostic]) -> (Vec<Diagnostic>, Ve
             .find(|d| d.severity == Severity::Error && is_root_diagnostic(d));
 
         if let Some(root_diag) = primary_root {
-            let primary_label = root_diag
-                .code
-                .as_deref()
-                .unwrap_or(if root_diag.message.len() > 30 {
-                    &root_diag.message[..30]
-                } else {
-                    &root_diag.message
-                });
+            let primary_label =
+                root_diag
+                    .code
+                    .as_deref()
+                    .unwrap_or(if root_diag.message.len() > 30 {
+                        &root_diag.message[..30]
+                    } else {
+                        &root_diag.message
+                    });
 
             // Find secondary diagnostics that can be cascaded
             let mut file_kept = Vec::new();
@@ -219,7 +220,9 @@ mod tests {
                 file: Some("src/App.java".to_string()),
                 line: Some(12 + i),
                 col: None,
-                message: format!("incompatible types: Token cannot be converted to String in step {i}"),
+                message: format!(
+                    "incompatible types: Token cannot be converted to String in step {i}"
+                ),
             });
         }
         let (kept_jvm, summaries_jvm) = filter_cascaded_diagnostics(&jvm_diags);

@@ -10,9 +10,12 @@ pub mod policy;
 pub mod regression;
 pub mod runner;
 
-pub use regression::{correlate_regression, format_regression_markdown, RegressionReport, SuspectHunk};
+pub use regression::{
+    correlate_regression, format_regression_markdown, RegressionReport, SuspectHunk,
+};
 
 use anyhow::Result;
+use rusqlite::OptionalExtension;
 use scout_core::{Diagnostic, FailingTest};
 use scout_store::Store;
 use serde::{Deserialize, Serialize};
@@ -39,6 +42,16 @@ pub struct RunReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_handle: Option<String>,
     pub raw_tokens: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta: Option<RunDelta>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunDelta {
+    pub previous_turn: usize,
+    pub new_diagnostics: Vec<Diagnostic>,
+    pub fixed_diagnostics: Vec<Diagnostic>,
+    pub still_failing_count: usize,
 }
 
 impl RunReport {
@@ -66,7 +79,11 @@ pub fn execute(store: Option<&Store>, command: &str, opts: &ExecOptions) -> Resu
         .then(|| fingerprint::workspace(&opts.cwd))
         .flatten()
         .map(|fp| {
-            let key = format!("run\0{command}\0{}\0{fp:016x}\0{}", opts.cwd.display(), opts.excerpt_budget);
+            let key = format!(
+                "run\0{command}\0{}\0{fp:016x}\0{}",
+                opts.cwd.display(),
+                opts.excerpt_budget
+            );
             format!("run:{:016x}", xxh3_64(key.as_bytes()))
         });
 
@@ -83,14 +100,20 @@ pub fn execute(store: Option<&Store>, command: &str, opts: &ExecOptions) -> Resu
     let combined = scout_pack::ansi::clean(&format!("{}\n{}", out.stdout, out.stderr));
     let parsed = parsers::parse(command, &combined);
 
-    let unexplained = parsed.diagnostics.is_empty() && parsed.failing_tests.is_empty() && parsed.facts.is_empty();
-    let needs_excerpt = out.timed_out || (unexplained && (out.exit_code != Some(0) || parsed.summary.is_none()));
+    let unexplained =
+        parsed.diagnostics.is_empty() && parsed.failing_tests.is_empty() && parsed.facts.is_empty();
+    let needs_excerpt =
+        out.timed_out || (unexplained && (out.exit_code != Some(0) || parsed.summary.is_none()));
     let compressed = scout_pack::compress::compress(&combined, opts.excerpt_budget);
-    let excerpt = (needs_excerpt && !compressed.text.trim().is_empty()).then(|| compressed.text.clone());
+    let excerpt =
+        (needs_excerpt && !compressed.text.trim().is_empty()).then(|| compressed.text.clone());
 
     let raw_handle = match store {
         Some(store) => {
-            let raw = format!("$ {command}\n--- stdout ---\n{}\n--- stderr ---\n{}", out.stdout, out.stderr);
+            let raw = format!(
+                "$ {command}\n--- stdout ---\n{}\n--- stderr ---\n{}",
+                out.stdout, out.stderr
+            );
             Some(store.put("cmd", command, raw.as_bytes())?)
         }
         None => None,
@@ -110,6 +133,7 @@ pub fn execute(store: Option<&Store>, command: &str, opts: &ExecOptions) -> Resu
         excerpt,
         raw_handle,
         raw_tokens: compressed.raw_tokens,
+        delta: None,
     };
 
     if let (Some(store), Some(key)) = (store, &cache_key) {
@@ -118,4 +142,208 @@ pub fn execute(store: Option<&Store>, command: &str, opts: &ExecOptions) -> Resu
         }
     }
     Ok(report)
+}
+
+pub fn compute_and_record_run_delta(
+    store: &Store,
+    session_id: &str,
+    command: &str,
+    report: &mut RunReport,
+) -> Result<()> {
+    let current_turn = store.advance_session_turn(session_id)?;
+
+    // 1. Find previous turn for this command
+    let prev_turn: Option<i64> = store
+        .conn()
+        .query_row(
+            "SELECT MAX(turn) FROM session_run_diagnostics WHERE session_id = ?1 AND command = ?2 AND turn < ?3",
+            rusqlite::params![session_id, command, current_turn as i64],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+
+    // 2. Stable keys for current diagnostics; failing tests are tracked the same way.
+    let mut curr_diags: std::collections::HashMap<String, Diagnostic> =
+        std::collections::HashMap::new();
+
+    let test_diags = report.failing_tests.iter().map(|t| Diagnostic {
+        severity: scout_core::Severity::Error,
+        code: Some("test".to_string()),
+        file: None,
+        line: None,
+        col: None,
+        message: format!("FAILED {}", t.name),
+    });
+    for d in report.diagnostics.iter().cloned().chain(test_diags) {
+        let key = make_diag_key(&d);
+        curr_diags.entry(key).or_insert(d);
+    }
+
+    // 3. If previous turn exists, load previous diagnostics
+    if let Some(prev_t) = prev_turn {
+        let mut stmt = store.conn().prepare(
+            "SELECT diag_key, severity, code, file, line, col, message
+             FROM session_run_diagnostics
+             WHERE session_id = ?1 AND command = ?2 AND turn = ?3 AND diag_key != ?4",
+        )?;
+
+        let mut prev_diags: std::collections::HashMap<String, Diagnostic> =
+            std::collections::HashMap::new();
+        let rows = stmt.query_map(
+            rusqlite::params![session_id, command, prev_t, CLEAN_RUN_KEY],
+            |r| {
+                let key: String = r.get(0)?;
+                let sev_str: String = r.get(1)?;
+                let code: Option<String> = r.get(2)?;
+                let file: Option<String> = r.get(3)?;
+                let line: Option<u32> = r.get(4)?;
+                let col: Option<u32> = r.get(5)?;
+                let message: String = r.get(6)?;
+                let severity = match sev_str.as_str() {
+                    "warning" => scout_core::Severity::Warning,
+                    _ => scout_core::Severity::Error,
+                };
+                Ok((
+                    key,
+                    Diagnostic {
+                        severity,
+                        code,
+                        file,
+                        line,
+                        col,
+                        message,
+                    },
+                ))
+            },
+        )?;
+
+        for r in rows {
+            let (k, d) = r?;
+            prev_diags.insert(k, d);
+        }
+
+        let mut new_diagnostics = Vec::new();
+        let mut still_failing_count = 0;
+
+        for (k, d) in &curr_diags {
+            if prev_diags.contains_key(k) {
+                still_failing_count += 1;
+            } else {
+                new_diagnostics.push(d.clone());
+            }
+        }
+
+        let mut fixed_diagnostics = Vec::new();
+        for (k, d) in &prev_diags {
+            if !curr_diags.contains_key(k) {
+                fixed_diagnostics.push(d.clone());
+            }
+        }
+
+        new_diagnostics.sort_by(|a, b| a.message.cmp(&b.message));
+        fixed_diagnostics.sort_by(|a, b| a.message.cmp(&b.message));
+
+        report.delta = Some(RunDelta {
+            previous_turn: prev_t as usize,
+            new_diagnostics,
+            fixed_diagnostics,
+            still_failing_count,
+        });
+    }
+
+    // 4. Save current diagnostics to session_run_diagnostics
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+
+    // A clean run leaves a marker row so the next run compares against it, not an older failure.
+    if curr_diags.is_empty() {
+        store.conn().execute(
+            "INSERT INTO session_run_diagnostics (session_id, command, turn, diag_key, severity, code, file, line, col, message, created_at)
+             VALUES (?1, ?2, ?3, ?4, 'error', NULL, NULL, NULL, NULL, '', ?5)",
+            rusqlite::params![session_id, command, current_turn as i64, CLEAN_RUN_KEY, now],
+        )?;
+    }
+
+    for (key, d) in &curr_diags {
+        let sev_str = match d.severity {
+            scout_core::Severity::Error => "error",
+            scout_core::Severity::Warning => "warning",
+        };
+        store.conn().execute(
+            "INSERT INTO session_run_diagnostics (session_id, command, turn, diag_key, severity, code, file, line, col, message, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            rusqlite::params![
+                session_id,
+                command,
+                current_turn as i64,
+                key,
+                sev_str,
+                d.code,
+                d.file,
+                d.line,
+                d.col,
+                d.message,
+                now,
+            ],
+        )?;
+    }
+
+    Ok(())
+}
+
+/// Marker row recorded for runs with no diagnostics (never a real key: it contains NUL).
+const CLEAN_RUN_KEY: &str = "\u{0}clean";
+
+/// Order-independent key: numbers, hex ids and quoted names are masked so the same
+/// diagnostic keeps one key regardless of what else the run printed.
+fn make_diag_key(d: &Diagnostic) -> String {
+    let file = d.file.as_deref().unwrap_or("<unknown>");
+    let code = d.code.as_deref().unwrap_or("");
+    let mut template = String::with_capacity(d.message.len());
+    let mut chars = d.message.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_ascii_digit() {
+            while chars
+                .peek()
+                .is_some_and(|n| n.is_ascii_hexdigit() || *n == 'x')
+            {
+                chars.next();
+            }
+            template.push('#');
+        } else {
+            template.push(c);
+        }
+    }
+    format!(
+        "{file}::{code}::{}",
+        template.split_whitespace().collect::<Vec<_>>().join(" ")
+    )
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    #[test]
+    fn diag_key_is_independent_of_other_messages_and_masks_numbers() {
+        let mk = |m: &str| Diagnostic {
+            severity: scout_core::Severity::Error,
+            code: Some("E1".into()),
+            file: Some("a.rs".into()),
+            line: Some(1),
+            col: None,
+            message: m.into(),
+        };
+        assert_eq!(
+            make_diag_key(&mk("expected 3 args, found 4")),
+            make_diag_key(&mk("expected 5 args, found 9"))
+        );
+        assert_ne!(
+            make_diag_key(&mk("mismatched types")),
+            make_diag_key(&mk("unresolved import"))
+        );
+    }
 }

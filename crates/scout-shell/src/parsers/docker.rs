@@ -3,7 +3,9 @@ use scout_core::{Diagnostic, Severity};
 
 pub(super) fn detect(command: &str, output: &str) -> bool {
     let is_docker_cmd = (invokes(command, "docker") || invokes(command, "podman"))
-        && command.split_whitespace().any(|w| w == "build" || w == "buildx");
+        && command
+            .split_whitespace()
+            .any(|w| w == "build" || w == "buildx");
     is_docker_cmd
         || output.contains("ERROR: failed to solve:")
         || output.contains("failed to solve with frontend")
@@ -27,10 +29,7 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
         } else if let Some(c) = step_re.captures(trimmed) {
             p.facts.push(format!("Step [{}]: {}", &c[1], c[2].trim()));
         } else if let Some(c) = err_solve_re.captures(trimmed) {
-            let (file, line_no) = file_loc.clone().unwrap_or((
-                "Dockerfile".to_string(),
-                None,
-            ));
+            let (file, line_no) = file_loc.clone().unwrap_or(("Dockerfile".to_string(), None));
             p.diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: Some("DockerBuild".to_string()),
@@ -40,10 +39,7 @@ pub(super) fn parse(_command: &str, output: &str) -> Parsed {
                 message: c[1].trim().to_string(),
             });
         } else if let Some(c) = step_fail_re.captures(trimmed) {
-            let (file, line_no) = file_loc.clone().unwrap_or((
-                "Dockerfile".to_string(),
-                None,
-            ));
+            let (file, line_no) = file_loc.clone().unwrap_or(("Dockerfile".to_string(), None));
             p.diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: Some(format!("exit:{}", &c[2])),
@@ -95,7 +91,9 @@ ERROR: failed to solve: process "/bin/sh -c cargo build --release" did not compl
         assert_eq!(p.diagnostics[0].file.as_deref(), Some("Dockerfile"));
         assert_eq!(p.diagnostics[0].line, Some(6));
         assert_eq!(p.diagnostics[0].code.as_deref(), Some("DockerBuild"));
-        assert!(p.diagnostics[0].message.contains("did not complete successfully"));
+        assert!(p.diagnostics[0]
+            .message
+            .contains("did not complete successfully"));
         assert!(p.summary.as_deref().unwrap().contains("exit code: 101"));
     }
 }

@@ -83,7 +83,7 @@ fn find_bodies(node: Node, lang: Lang, ranges: &mut Vec<(usize, usize)>) {
         }
         Lang::Python => kind == "function_definition",
         Lang::Go => kind == "function_declaration" || kind == "method_declaration",
-        _ => false,
+        _ => crate::extra_function_kinds(lang).contains(&kind),
     };
 
     if is_func_or_method {
@@ -116,6 +116,7 @@ fn find_body_child<'a>(node: Node<'a>, lang: Lang) -> Option<Node<'a>> {
             }
             Lang::Python if ck == "block" => return Some(child),
             Lang::Go if ck == "block" => return Some(child),
+            _ if crate::extra_body_kinds(lang).contains(&ck) => return Some(child),
             _ => {}
         }
     }

@@ -12,11 +12,7 @@ pub struct FusedCandidate {
 }
 
 /// Combine multiple ranked hit lists using Reciprocal Rank Fusion, then rerank with MMR (λ = 0.7).
-pub fn fuse_and_rerank(
-    lists: &[Vec<ChunkHit>],
-    limit: usize,
-    lambda: f64,
-) -> Vec<FusedCandidate> {
+pub fn fuse_and_rerank(lists: &[Vec<ChunkHit>], limit: usize, lambda: f64) -> Vec<FusedCandidate> {
     // 1. RRF: key is (path, line_start, line_end)
     let mut candidate_map: HashMap<(String, u32, u32), (ChunkHit, f64)> = HashMap::new();
 
@@ -24,7 +20,9 @@ pub fn fuse_and_rerank(
         for (rank, hit) in list.iter().enumerate() {
             let key = (hit.path.clone(), hit.line_start, hit.line_end);
             let rrf_inc = 1.0 / (60.0 + rank as f64);
-            let entry = candidate_map.entry(key).or_insert_with(|| (hit.clone(), 0.0));
+            let entry = candidate_map
+                .entry(key)
+                .or_insert_with(|| (hit.clone(), 0.0));
             entry.1 += rrf_inc;
         }
     }
@@ -98,11 +96,7 @@ fn similarity(a: &FusedCandidate, b: &FusedCandidate) -> f64 {
 }
 
 /// Format a FusedCandidate into a scored Scout Item with a <= 3-line snippet and handle.
-pub fn format_candidate(
-    cand: &FusedCandidate,
-    query: &str,
-    store: &Store,
-) -> anyhow::Result<Item> {
+pub fn format_candidate(cand: &FusedCandidate, query: &str, store: &Store) -> anyhow::Result<Item> {
     let hit = &cand.hit;
     let snippet = extract_snippet(&hit.chunk_text, hit.line_start, query);
 

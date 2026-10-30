@@ -13,7 +13,12 @@ fn test_runbook_auto_harvesting_end_to_end() {
             .current_dir(td)
             .output()
             .expect("command execution failed");
-        assert!(out.status.success(), "Command {:?} failed: {:?}", args, String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "Command {:?} failed: {:?}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
     };
 
     // 1. Setup git repo
@@ -66,7 +71,10 @@ fn test_runbook_auto_harvesting_end_to_end() {
         .output()
         .expect("scout brief failed");
     let stdout1 = String::from_utf8_lossy(&out1.stdout);
-    assert!(!stdout1.contains("Historical Fixes & Runbooks"), "Turn 1 must not contain historical fixes yet");
+    assert!(
+        !stdout1.contains("Historical Fixes & Runbooks"),
+        "Turn 1 must not contain historical fixes yet"
+    );
 
     // Turn 2: Apply fix & run green
     fs::write(
@@ -93,7 +101,12 @@ fn test_runbook_auto_harvesting_end_to_end() {
         .output()
         .expect("scout brief failed");
     let stdout3 = String::from_utf8_lossy(&out3.stdout);
-    assert!(stdout3.contains("Historical Fixes & Runbooks"), "Turn 3 must inject Historical Fixes & Runbooks!");
-    assert!(stdout3.contains("missing_helper"), "Historical fix must show the resolved helper diff");
+    assert!(
+        stdout3.contains("Historical Fixes & Runbooks"),
+        "Turn 3 must inject Historical Fixes & Runbooks!"
+    );
+    assert!(
+        stdout3.contains("missing_helper"),
+        "Historical fix must show the resolved helper diff"
+    );
 }
-

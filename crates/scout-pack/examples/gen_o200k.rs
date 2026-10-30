@@ -7,13 +7,23 @@ fn main() -> anyhow::Result<()> {
     let t_slow_start = std::time::Instant::now();
     let bpe = tiktoken_rs::o200k_base()?;
     let slow_elapsed = t_slow_start.elapsed();
-    println!("tiktoken_rs::o200k_base() load time: {:.2}ms", slow_elapsed.as_secs_f64() * 1000.0);
+    println!(
+        "tiktoken_rs::o200k_base() load time: {:.2}ms",
+        slow_elapsed.as_secs_f64() * 1000.0
+    );
 
     let t_fast_start = std::time::Instant::now();
     let _fast_bpe = scout_pack::tokens::init_bpe_fast()?;
     let fast_elapsed = t_fast_start.elapsed();
-    println!("scout_pack::tokens::init_bpe_fast() load time: {:.2}ms", fast_elapsed.as_secs_f64() * 1000.0);
-    println!("Speedup: {:.1}x (saving {:.1}ms)", slow_elapsed.as_secs_f64() / fast_elapsed.as_secs_f64(), (slow_elapsed - fast_elapsed).as_secs_f64() * 1000.0);
+    println!(
+        "scout_pack::tokens::init_bpe_fast() load time: {:.2}ms",
+        fast_elapsed.as_secs_f64() * 1000.0
+    );
+    println!(
+        "Speedup: {:.1}x (saving {:.1}ms)",
+        slow_elapsed.as_secs_f64() / fast_elapsed.as_secs_f64(),
+        (slow_elapsed - fast_elapsed).as_secs_f64() * 1000.0
+    );
 
     // There are 199,998 ordinary token ranks (0..199998) in o200k_base.
     const COUNT: u32 = 199_998;

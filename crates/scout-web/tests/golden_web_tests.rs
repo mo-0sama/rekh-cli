@@ -30,8 +30,15 @@ fn test_blog_fixture_extraction() {
     let raw_tokens = scout_pack::tokens::count(&html);
     let extracted_tokens = scout_pack::tokens::count(&res.markdown);
     let ratio = extracted_tokens as f64 / raw_tokens as f64;
-    println!("Blog fixture: raw={}, extracted={}, ratio={:.2}", raw_tokens, extracted_tokens, ratio);
-    assert!(ratio <= 0.15, "Extracted markdown ratio should be <= 15%, got {:.2}", ratio);
+    println!(
+        "Blog fixture: raw={}, extracted={}, ratio={:.2}",
+        raw_tokens, extracted_tokens, ratio
+    );
+    assert!(
+        ratio <= 0.15,
+        "Extracted markdown ratio should be <= 15%, got {:.2}",
+        ratio
+    );
 }
 
 #[test]
@@ -48,7 +55,9 @@ fn test_docs_fixture_extraction() {
 
     // Nav tree and footer dropped
     assert!(!res.markdown.contains("Getting Started"));
-    assert!(!res.markdown.contains("Documentation built with Antigravity Engine"));
+    assert!(!res
+        .markdown
+        .contains("Documentation built with Antigravity Engine"));
 
     // Code block preserved
     assert!(res.markdown.contains("IRouterService"));
@@ -57,8 +66,15 @@ fn test_docs_fixture_extraction() {
     let raw_tokens = scout_pack::tokens::count(&html);
     let extracted_tokens = scout_pack::tokens::count(&res.markdown);
     let ratio = extracted_tokens as f64 / raw_tokens as f64;
-    println!("Docs fixture: raw={}, extracted={}, ratio={:.2}", raw_tokens, extracted_tokens, ratio);
-    assert!(ratio <= 0.15, "Extracted markdown ratio should be <= 15%, got {:.2}", ratio);
+    println!(
+        "Docs fixture: raw={}, extracted={}, ratio={:.2}",
+        raw_tokens, extracted_tokens, ratio
+    );
+    assert!(
+        ratio <= 0.15,
+        "Extracted markdown ratio should be <= 15%, got {:.2}",
+        ratio
+    );
 }
 
 #[test]
@@ -79,13 +95,22 @@ fn test_github_fixture_extraction() {
     assert!(!res.markdown.contains("example.org"));
 
     // Quick start preserved
-    assert!(res.markdown.contains("cargo install --path crates/scout-cli"));
+    assert!(res
+        .markdown
+        .contains("cargo install --path crates/scout-cli"));
 
     let raw_tokens = scout_pack::tokens::count(&html);
     let extracted_tokens = scout_pack::tokens::count(&res.markdown);
     let ratio = extracted_tokens as f64 / raw_tokens as f64;
-    println!("GitHub fixture: raw={}, extracted={}, ratio={:.2}", raw_tokens, extracted_tokens, ratio);
-    assert!(ratio <= 0.15, "Extracted markdown ratio should be <= 15%, got {:.2}", ratio);
+    println!(
+        "GitHub fixture: raw={}, extracted={}, ratio={:.2}",
+        raw_tokens, extracted_tokens, ratio
+    );
+    assert!(
+        ratio <= 0.15,
+        "Extracted markdown ratio should be <= 15%, got {:.2}",
+        ratio
+    );
 }
 
 #[test]
@@ -97,7 +122,11 @@ fn test_textrank_and_bm25_reduction() {
     let reduced = reduce_markdown(&res.markdown, Some("architecture domain layer"), 100);
     let tokens = scout_pack::tokens::count(&reduced);
 
-    assert!(tokens <= 100, "Reduced tokens {} must fit budget 100", tokens);
+    assert!(
+        tokens <= 100,
+        "Reduced tokens {} must fit budget 100",
+        tokens
+    );
     assert!(reduced.contains("Domain") || reduced.contains("architecture"));
 }
 

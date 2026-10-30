@@ -206,7 +206,9 @@ mod tests {
         fs::write(&file_a, "fn main() {}").unwrap();
 
         let runner = ShadowRunner::new(primary);
-        assert!(runner.sync_changed_files(std::slice::from_ref(&file_a)).is_ok());
+        assert!(runner
+            .sync_changed_files(std::slice::from_ref(&file_a))
+            .is_ok());
 
         let shadow_file = runner.shadow_root.join("src").join("main.rs");
         assert!(shadow_file.exists());

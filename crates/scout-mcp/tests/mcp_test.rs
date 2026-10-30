@@ -17,7 +17,9 @@ fn test_mcp_in_memory_flow() {
         method: "initialize".to_string(),
         params: json!({}),
     };
-    let resp = server.handle_request(init_req).expect("must respond to initialize");
+    let resp = server
+        .handle_request(init_req)
+        .expect("must respond to initialize");
     assert_eq!(resp.id, Some(json!(1)));
     let result = resp.result.expect("result must be present");
     assert_eq!(result["serverInfo"]["name"], "scout");
@@ -29,15 +31,14 @@ fn test_mcp_in_memory_flow() {
         method: "tools/list".to_string(),
         params: json!({}),
     };
-    let resp = server.handle_request(list_req).expect("must respond to tools/list");
+    let resp = server
+        .handle_request(list_req)
+        .expect("must respond to tools/list");
     let result = resp.result.expect("result must be present");
     let tools = result["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 15);
+    assert_eq!(tools.len(), 17);
 
-    let tool_names: Vec<&str> = tools
-        .iter()
-        .filter_map(|t| t["name"].as_str())
-        .collect();
+    let tool_names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert!(tool_names.contains(&"scout_search"));
     assert!(tool_names.contains(&"scout_map"));
     assert!(tool_names.contains(&"scout_run"));
@@ -53,6 +54,8 @@ fn test_mcp_in_memory_flow() {
     assert!(tool_names.contains(&"scout_patch"));
     assert!(tool_names.contains(&"scout_contracts"));
     assert!(tool_names.contains(&"scout_merge"));
+    assert!(tool_names.contains(&"scout_outline"));
+    assert!(tool_names.contains(&"scout_history"));
 
     // 3. Tools call scout_search
     let call_req = JsonRpcRequest {
@@ -67,7 +70,9 @@ fn test_mcp_in_memory_flow() {
             }
         }),
     };
-    let resp = server.handle_request(call_req).expect("must respond to tools/call");
+    let resp = server
+        .handle_request(call_req)
+        .expect("must respond to tools/call");
     assert_eq!(resp.id, Some(json!(3)));
     let result = resp.result.expect("result must be present");
     assert_eq!(result["isError"], false);
@@ -81,16 +86,14 @@ fn test_mcp_spawn_stdio_flow() {
     let cwd = std::env::current_dir().unwrap();
     let root = find_root(&cwd);
 
-    // Build the scout binary first if not already present
+    // Always build: a leftover binary from an older source tree would silently test stale code.
     let scout_bin = root.join("engine/target/debug/scout");
-    if !scout_bin.exists() {
-        let status = Command::new("cargo")
-            .args(["build", "-p", "scout-cli"])
-            .current_dir(root.join("engine"))
-            .status()
-            .expect("cargo build failed");
-        assert!(status.success());
-    }
+    let status = Command::new("cargo")
+        .args(["build", "-q", "-p", "scout-cli"])
+        .current_dir(root.join("engine"))
+        .status()
+        .expect("cargo build failed");
+    assert!(status.success());
 
     let mut child = Command::new(&scout_bin)
         .arg("mcp")
@@ -133,7 +136,7 @@ fn test_mcp_spawn_stdio_flow() {
     let resp: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(resp["id"], 2);
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 15);
+    assert_eq!(tools.len(), 17);
 
     // 3. Send tools/call scout_search
     let call_msg = json!({

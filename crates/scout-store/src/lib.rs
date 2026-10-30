@@ -65,8 +65,12 @@ pub fn find_git_worktree_main_root(workspace_root: &Path) -> Option<PathBuf> {
         return None;
     }
 
-    let git_dir = String::from_utf8_lossy(&git_dir_out.stdout).trim().to_string();
-    let common_dir = String::from_utf8_lossy(&git_common_out.stdout).trim().to_string();
+    let git_dir = String::from_utf8_lossy(&git_dir_out.stdout)
+        .trim()
+        .to_string();
+    let common_dir = String::from_utf8_lossy(&git_common_out.stdout)
+        .trim()
+        .to_string();
 
     if git_dir != common_dir && !common_dir.is_empty() {
         let common_path = Path::new(&common_dir);
@@ -239,8 +243,44 @@ impl Store {
                  PRAGMA user_version = 3;",
             )?;
         }
-        let _ = conn.execute("ALTER TABLE session_states ADD COLUMN diff_summary TEXT NOT NULL DEFAULT ''", []);
-        let _ = conn.execute("ALTER TABLE session_states ADD COLUMN diag_count INTEGER NOT NULL DEFAULT 0", []);
+        let _ = conn.execute(
+            "ALTER TABLE session_states ADD COLUMN diff_summary TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE session_states ADD COLUMN diag_count INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS session_reads (
+                 session_id   TEXT NOT NULL,
+                 target       TEXT NOT NULL,
+                 content_hash TEXT NOT NULL,
+                 turn         INTEGER NOT NULL,
+                 handle       TEXT NOT NULL,
+                 updated_at   INTEGER NOT NULL,
+                 PRIMARY KEY (session_id, target)
+             );
+             CREATE TABLE IF NOT EXISTS session_turns (
+                 session_id   TEXT PRIMARY KEY,
+                 current_turn INTEGER NOT NULL DEFAULT 1,
+                 updated_at   INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS session_run_diagnostics (
+                 session_id      TEXT NOT NULL,
+                 command         TEXT NOT NULL,
+                 turn            INTEGER NOT NULL,
+                 diag_key        TEXT NOT NULL,
+                 severity        TEXT NOT NULL,
+                 code            TEXT,
+                 file            TEXT,
+                 line            INTEGER,
+                 col             INTEGER,
+                 message         TEXT NOT NULL,
+                 created_at      INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_session_run_diags ON session_run_diagnostics(session_id, command, turn);",
+        )?;
         Ok(Self { conn, dir })
     }
 
@@ -287,18 +327,39 @@ impl Store {
             .query_row(
                 "SELECT kind, label, size, data FROM blobs WHERE handle = ?1",
                 params![handle],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Vec<u8>>(3)?)),
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, Vec<u8>>(3)?,
+                    ))
+                },
             )
             .optional()?;
-        let Some((kind, label, size, data)) = row else { return Ok(None) };
+        let Some((kind, label, size, data)) = row else {
+            return Ok(None);
+        };
         let data = zstd::decode_all(data.as_slice())?;
-        Ok(Some((BlobMeta { handle, kind, label, size: size as usize }, data)))
+        Ok(Some((
+            BlobMeta {
+                handle,
+                kind,
+                label,
+                size: size as usize,
+            },
+            data,
+        )))
     }
 
     pub fn cache_get(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .conn
-            .query_row("SELECT value FROM cache WHERE key = ?1", params![key], |r| r.get(0))
+            .query_row(
+                "SELECT value FROM cache WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
             .optional()?)
     }
 
@@ -332,7 +393,13 @@ impl Store {
         Ok(())
     }
 
-    pub fn record_handle_emit(&self, recipe: &str, error_code: &str, item_kind: &str, target: &str) -> Result<()> {
+    pub fn record_handle_emit(
+        &self,
+        recipe: &str,
+        error_code: &str,
+        item_kind: &str,
+        target: &str,
+    ) -> Result<()> {
         self.conn.execute(
             "INSERT INTO handle_telemetry (recipe, error_code, item_kind, target, emits, expands)
              VALUES (?1, ?2, ?3, ?4, 1, 0)
@@ -351,7 +418,12 @@ impl Store {
         Ok(())
     }
 
-    pub fn get_expand_probability(&self, recipe: &str, error_code: &str, item_kind: &str) -> Result<f64> {
+    pub fn get_expand_probability(
+        &self,
+        recipe: &str,
+        error_code: &str,
+        item_kind: &str,
+    ) -> Result<f64> {
         let row: Option<(i64, i64)> = self.conn.query_row(
             "SELECT COALESCE(SUM(expands), 0), COALESCE(SUM(emits), 0)
              FROM handle_telemetry
@@ -365,6 +437,92 @@ impl Store {
         let prob = (expands as f64 + 1.0) / (emits as f64 + 2.0);
         Ok(prob)
     }
+
+    /// Advance and return the current turn number for a session.
+    pub fn advance_session_turn(&self, session_id: &str) -> Result<usize> {
+        let now = now();
+        let turn: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT current_turn FROM session_turns WHERE session_id = ?1",
+                params![session_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+
+        let next_turn = match turn {
+            Some(t) => (t + 1) as usize,
+            None => 1,
+        };
+
+        self.conn.execute(
+            "INSERT INTO session_turns (session_id, current_turn, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(session_id) DO UPDATE SET current_turn = excluded.current_turn, updated_at = excluded.updated_at",
+            params![session_id, next_turn as i64, now],
+        )?;
+
+        Ok(next_turn)
+    }
+
+    /// Check if target was previously read in this session and if content_hash matches.
+    /// If content_hash matches, returns Some(record).
+    /// If content_hash differs or not seen, records the new read under current_turn and returns None.
+    pub fn check_or_record_session_read(
+        &self,
+        session_id: &str,
+        target: &str,
+        content_hash: &str,
+        handle: &str,
+        current_turn: usize,
+    ) -> Result<Option<SessionReadRecord>> {
+        let existing: Option<(String, i64, String)> = self
+            .conn
+            .query_row(
+                "SELECT content_hash, turn, handle FROM session_reads WHERE session_id = ?1 AND target = ?2",
+                params![session_id, target],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+
+        if let Some((prev_hash, prev_turn, prev_handle)) = existing {
+            if prev_hash == content_hash {
+                return Ok(Some(SessionReadRecord {
+                    content_hash: prev_hash,
+                    turn: prev_turn as usize,
+                    handle: prev_handle,
+                }));
+            }
+        }
+
+        let now = now();
+        self.conn.execute(
+            "INSERT INTO session_reads (session_id, target, content_hash, turn, handle, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(session_id, target) DO UPDATE SET
+                 content_hash = excluded.content_hash,
+                 turn = excluded.turn,
+                 handle = excluded.handle,
+                 updated_at = excluded.updated_at",
+            params![
+                session_id,
+                target,
+                content_hash,
+                current_turn as i64,
+                handle,
+                now
+            ],
+        )?;
+
+        Ok(None)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SessionReadRecord {
+    pub content_hash: String,
+    pub turn: usize,
+    pub handle: String,
 }
 
 pub fn handle_for(data: &[u8]) -> String {
@@ -373,11 +531,18 @@ pub fn handle_for(data: &[u8]) -> String {
 
 fn normalize(handle: &str) -> String {
     let h = handle.trim();
-    if h.starts_with("h:") { h.to_string() } else { format!("h:{h}") }
+    if h.starts_with("h:") {
+        h.to_string()
+    } else {
+        format!("h:{h}")
+    }
 }
 
 fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -412,10 +577,20 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::open(tmp.path()).unwrap();
         assert!(store.get_session_brief("sess1").unwrap().is_none());
-        store.set_session_brief("sess1", "brief_content_v1").unwrap();
-        assert_eq!(store.get_session_brief("sess1").unwrap().as_deref(), Some("brief_content_v1"));
-        store.set_session_brief("sess1", "brief_content_v2").unwrap();
-        assert_eq!(store.get_session_brief("sess1").unwrap().as_deref(), Some("brief_content_v2"));
+        store
+            .set_session_brief("sess1", "brief_content_v1")
+            .unwrap();
+        assert_eq!(
+            store.get_session_brief("sess1").unwrap().as_deref(),
+            Some("brief_content_v1")
+        );
+        store
+            .set_session_brief("sess1", "brief_content_v2")
+            .unwrap();
+        assert_eq!(
+            store.get_session_brief("sess1").unwrap().as_deref(),
+            Some("brief_content_v2")
+        );
     }
 
     #[test]
@@ -424,29 +599,45 @@ mod tests {
         let store = Store::open(tmp.path()).unwrap();
 
         // Baseline unobserved: (0 + 1) / (0 + 2) = 0.5
-        let p0 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        let p0 = store
+            .get_expand_probability("diagnose-build", "E0425", "section_raw")
+            .unwrap();
         assert!((p0 - 0.5).abs() < 1e-6);
 
         // Emit once: (0 + 1) / (1 + 2) = 1/3
-        store.record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc1").unwrap();
-        let p1 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        store
+            .record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc1")
+            .unwrap();
+        let p1 = store
+            .get_expand_probability("diagnose-build", "E0425", "section_raw")
+            .unwrap();
         assert!((p1 - (1.0 / 3.0)).abs() < 1e-6);
 
         // Expand once: (1 + 1) / (1 + 2) = 2/3 ≈ 0.667 < 0.75
         store.record_handle_expand("h:abc1").unwrap();
-        let p2 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        let p2 = store
+            .get_expand_probability("diagnose-build", "E0425", "section_raw")
+            .unwrap();
         assert!((p2 - (2.0 / 3.0)).abs() < 1e-6);
 
         // Emit second time, expand second time: (2 + 1) / (2 + 2) = 3/4 = 0.75 >= 0.75
-        store.record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc2").unwrap();
+        store
+            .record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc2")
+            .unwrap();
         store.record_handle_expand("h:abc2").unwrap();
-        let p3 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        let p3 = store
+            .get_expand_probability("diagnose-build", "E0425", "section_raw")
+            .unwrap();
         assert!((p3 - 0.75).abs() < 1e-6);
 
         // Emit third time, expand third time: (3 + 1) / (3 + 2) = 4/5 = 0.80
-        store.record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc3").unwrap();
+        store
+            .record_handle_emit("diagnose-build", "E0425", "section_raw", "h:abc3")
+            .unwrap();
         store.record_handle_expand("h:abc3").unwrap();
-        let p4 = store.get_expand_probability("diagnose-build", "E0425", "section_raw").unwrap();
+        let p4 = store
+            .get_expand_probability("diagnose-build", "E0425", "section_raw")
+            .unwrap();
         assert!((p4 - 0.80).abs() < 1e-6);
     }
 }

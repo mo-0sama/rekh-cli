@@ -1,0 +1,288 @@
+use anyhow::{Context, Result};
+use rusqlite::Connection;
+use scout_core::{Brief, Item, Lang, Provenance, Section};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Command;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SymbolDiffItem {
+    pub name: String,
+    pub kind: String,
+    pub path: String,
+    pub line: u32,
+    pub signature: String,
+    pub callers: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiffSummary {
+    pub rev: String,
+    pub files_changed: usize,
+    pub added: Vec<SymbolDiffItem>,
+    pub removed: Vec<SymbolDiffItem>,
+    pub modified: Vec<SymbolDiffItem>,
+}
+
+pub fn compute_symbol_diff(
+    root: &Path,
+    rev: Option<&str>,
+    conn: Option<&Connection>,
+) -> Result<DiffSummary> {
+    let rev_str = rev.unwrap_or("HEAD");
+    if rev_str.starts_with('-') {
+        anyhow::bail!("invalid revision: {rev_str}");
+    }
+
+    // 1. Run git diff
+    let output = Command::new("git")
+        .arg("diff")
+        .arg("--no-renames")
+        .arg(rev_str)
+        .arg("--")
+        .current_dir(root)
+        .output()
+        .with_context(|| format!("Failed to run git diff {rev_str} in {}", root.display()))?;
+
+    if !output.status.success() {
+        anyhow::bail!(
+            "git diff {} failed: {}",
+            rev_str,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+
+    let diff_text = String::from_utf8_lossy(&output.stdout);
+    let file_changes = scout_shell::regression::parse_git_diff_text(&diff_text);
+
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    let mut modified = Vec::new();
+
+    for change in &file_changes {
+        let lang = Lang::from_path(Path::new(&change.file));
+        if lang == Lang::Other {
+            continue;
+        }
+
+        // Get old content at rev
+        let show_out = Command::new("git")
+            .arg("show")
+            .arg(format!("{}:{}", rev_str, change.file))
+            .current_dir(root)
+            .output();
+
+        let old_content = match show_out {
+            Ok(ref out) if out.status.success() => String::from_utf8_lossy(&out.stdout).to_string(),
+            _ => String::new(),
+        };
+
+        // Get new content from working tree
+        let new_path = root.join(&change.file);
+        let new_content = if new_path.exists() {
+            std::fs::read_to_string(&new_path).unwrap_or_default()
+        } else {
+            String::new()
+        };
+
+        let syms_old = if !old_content.is_empty() {
+            crate::symbols::extract_symbols(&change.file, &old_content, lang)
+                .map(|a| a.symbols)
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+
+        let syms_new = if !new_content.is_empty() {
+            crate::symbols::extract_symbols(&change.file, &new_content, lang)
+                .map(|a| a.symbols)
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+
+        // Key by (name, nth occurrence) so same-named methods in different types don't collapse.
+        let old_keyed = keyed_symbols(&syms_old);
+        let new_keyed = keyed_symbols(&syms_new);
+        let old_map: HashMap<&(String, usize), &crate::symbols::Symbol> =
+            old_keyed.iter().map(|(k, s)| (k, *s)).collect();
+        let new_map: HashMap<&(String, usize), &crate::symbols::Symbol> =
+            new_keyed.iter().map(|(k, s)| (k, *s)).collect();
+
+        let old_lines: Vec<&str> = old_content.lines().collect();
+        let new_lines: Vec<&str> = new_content.lines().collect();
+
+        // 2. Identify Added and Modified
+        for (key, new_sym) in &new_keyed {
+            if let Some(old_sym) = old_map.get(key) {
+                let old_body = get_symbol_text(&old_lines, old_sym.line_start, old_sym.line_end);
+                let new_body = get_symbol_text(&new_lines, new_sym.line_start, new_sym.line_end);
+
+                if old_body != new_body {
+                    let callers = get_caller_count(conn, &new_sym.name);
+                    modified.push(SymbolDiffItem {
+                        name: new_sym.name.clone(),
+                        kind: new_sym.kind.clone(),
+                        path: change.file.clone(),
+                        line: new_sym.line_start,
+                        signature: new_sym.signature.clone(),
+                        callers,
+                    });
+                }
+            } else {
+                // New symbol not in old map -> Added
+                let callers = get_caller_count(conn, &new_sym.name);
+                added.push(SymbolDiffItem {
+                    name: new_sym.name.clone(),
+                    kind: new_sym.kind.clone(),
+                    path: change.file.clone(),
+                    line: new_sym.line_start,
+                    signature: new_sym.signature.clone(),
+                    callers,
+                });
+            }
+        }
+
+        // 3. Identify Removed
+        for (key, old_sym) in &old_keyed {
+            if !new_map.contains_key(key) {
+                let callers = get_caller_count(conn, &old_sym.name);
+                removed.push(SymbolDiffItem {
+                    name: old_sym.name.clone(),
+                    kind: old_sym.kind.clone(),
+                    path: change.file.clone(),
+                    line: old_sym.line_start,
+                    signature: old_sym.signature.clone(),
+                    callers,
+                });
+            }
+        }
+    }
+
+    Ok(DiffSummary {
+        rev: rev_str.to_string(),
+        files_changed: file_changes.len(),
+        added,
+        removed,
+        modified,
+    })
+}
+
+fn keyed_symbols(
+    syms: &[crate::symbols::Symbol],
+) -> Vec<((String, usize), &crate::symbols::Symbol)> {
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    syms.iter()
+        .map(|s| {
+            let n = seen.entry(s.name.as_str()).or_insert(0);
+            *n += 1;
+            ((s.name.clone(), *n), s)
+        })
+        .collect()
+}
+
+fn get_symbol_text(lines: &[&str], line_start: u32, line_end: u32) -> String {
+    if line_start == 0 || line_start > line_end {
+        return String::new();
+    }
+    let start_idx = (line_start - 1) as usize;
+    let end_idx = line_end as usize;
+    if start_idx < lines.len() {
+        let actual_end = end_idx.min(lines.len());
+        lines[start_idx..actual_end].join("\n")
+    } else {
+        String::new()
+    }
+}
+
+fn get_caller_count(conn: Option<&Connection>, sym_name: &str) -> usize {
+    if let Some(c) = conn {
+        if let Ok(report) = crate::impact::analyze_impact(c, sym_name, 2, 0.05) {
+            return report.direct_callers_count;
+        }
+    }
+    0
+}
+
+pub fn format_diff_brief(summary: &DiffSummary, budget: usize) -> Brief {
+    let mut sections = Vec::new();
+
+    if !summary.added.is_empty() {
+        let mut sec = Section::new("Added symbols", false);
+        for item in &summary.added {
+            let callers_str = if item.callers == 1 {
+                "1 caller".to_string()
+            } else {
+                format!("{} callers", item.callers)
+            };
+            let text = format!(
+                "{}:{} {} ({}) · {}",
+                item.path, item.line, item.name, item.kind, callers_str
+            );
+            sec.items
+                .push(Item::new(text, 9.0).with_source(Provenance::File {
+                    path: item.path.clone(),
+                    line: Some(item.line),
+                }));
+        }
+        sections.push(sec);
+    }
+
+    if !summary.removed.is_empty() {
+        let mut sec = Section::new("Removed symbols", false);
+        for item in &summary.removed {
+            let callers_str = if item.callers == 1 {
+                "1 caller".to_string()
+            } else {
+                format!("{} callers", item.callers)
+            };
+            let text = format!(
+                "{}:{} {} ({}) · {}",
+                item.path, item.line, item.name, item.kind, callers_str
+            );
+            sec.items
+                .push(Item::new(text, 8.5).with_source(Provenance::File {
+                    path: item.path.clone(),
+                    line: Some(item.line),
+                }));
+        }
+        sections.push(sec);
+    }
+
+    if !summary.modified.is_empty() {
+        let mut sec = Section::new("Modified symbols", false);
+        for item in &summary.modified {
+            let callers_str = if item.callers == 1 {
+                "1 caller".to_string()
+            } else {
+                format!("{} callers", item.callers)
+            };
+            let text = format!(
+                "{}:{} {} ({}) · {}",
+                item.path, item.line, item.name, item.kind, callers_str
+            );
+            sec.items
+                .push(Item::new(text, 8.0).with_source(Provenance::File {
+                    path: item.path.clone(),
+                    line: Some(item.line),
+                }));
+        }
+        sections.push(sec);
+    }
+
+    if sections.is_empty() {
+        let mut sec = Section::new("Diff summary", true);
+        sec.items.push(Item::new(
+            format!(
+                "{} file(s) changed · no symbol changes detected",
+                summary.files_changed
+            ),
+            5.0,
+        ));
+        sections.push(sec);
+    }
+
+    let task_title = format!("diff {}", summary.rev);
+    scout_brief::assemble(&task_title, sections, 1000, budget, 0)
+}

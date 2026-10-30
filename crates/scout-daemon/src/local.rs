@@ -1,8 +1,8 @@
 use crate::service::EngineService;
 use anyhow::Result;
 use scout_brief::{assemble, run_section, workspace_section};
-use scout_core::Brief;
 use scout_code::{expand_target, index_code, ExpandedContent, RefGraph, RepoMap};
+use scout_core::Brief;
 use scout_index::{Index, RefreshStats};
 use scout_search::{LexicalIndex, SearchResult};
 use scout_shell::{execute, ExecOptions};
@@ -21,17 +21,56 @@ impl LocalEngineService {
 }
 
 impl EngineService for LocalEngineService {
-    fn search_scoped(&self, query: &str, limit: usize, budget: usize, regex: bool, scope: Option<&str>) -> Result<SearchResult> {
+    fn search_scoped(
+        &self,
+        query: &str,
+        limit: usize,
+        budget: usize,
+        regex: bool,
+        scope: Option<&str>,
+    ) -> Result<SearchResult> {
         scout_search::search_scoped(&self.root, query, limit, budget, regex, scope)
     }
 
-    fn map_scoped(&self, budget: usize, focus: Option<&str>, contracts: bool, scope: Option<&str>) -> Result<RepoMap> {
-        let store = Store::open(&self.root)?;
-        let graph = RefGraph::build(store.conn())?;
-        scout_code::build_repo_map_scoped(store.conn(), &graph, budget, focus, None, contracts, Some(&self.root), scope)
+    fn search_filtered(
+        &self,
+        query: &str,
+        limit: usize,
+        budget: usize,
+        regex: bool,
+        scope: Option<&str>,
+        file_filter: Option<&std::collections::HashSet<std::path::PathBuf>>,
+    ) -> Result<SearchResult> {
+        scout_search::search_filtered(&self.root, query, limit, budget, regex, scope, file_filter)
     }
 
-    fn expand(&self, target: &str, lines: Option<&str>, grep: Option<&str>) -> Result<ExpandedContent> {
+    fn map_scoped(
+        &self,
+        budget: usize,
+        focus: Option<&str>,
+        contracts: bool,
+        scope: Option<&str>,
+    ) -> Result<RepoMap> {
+        let store = Store::open(&self.root)?;
+        let graph = RefGraph::build(store.conn())?;
+        scout_code::build_repo_map_scoped(
+            store.conn(),
+            &graph,
+            budget,
+            focus,
+            None,
+            contracts,
+            Some(&self.root),
+            scope,
+        )
+    }
+
+    fn expand(
+        &self,
+        target: &str,
+        lines: Option<&str>,
+        grep: Option<&str>,
+    ) -> Result<ExpandedContent> {
         let store = Store::open(&self.root)?;
         let _ = store.record_handle_expand(target);
         expand_target(&self.root, &store, target, lines, grep)
@@ -69,7 +108,10 @@ impl EngineService for LocalEngineService {
         let store = Store::open(&self.root)?;
 
         let needs_code = stats.added > 0 || stats.changed > 0 || stats.removed > 0 || {
-            let count: i64 = store.conn().query_row("SELECT count(*) FROM symbols", [], |r| r.get(0)).unwrap_or(0);
+            let count: i64 = store
+                .conn()
+                .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
+                .unwrap_or(0);
             count == 0 && stats.total_files > 0
         };
 

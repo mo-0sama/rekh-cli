@@ -64,8 +64,15 @@ pub fn correlate_regression_with_diff(
         };
 
         // Check if fail_file is directly in modified files (distance = 0)
-        if let Some(change) = diff_changes.iter().find(|d| &d.file == fail_file || fail_file.ends_with(&d.file)) {
-            let hunk = change.hunks.first().cloned().unwrap_or_else(|| "modified file".to_string());
+        if let Some(change) = diff_changes
+            .iter()
+            .find(|d| &d.file == fail_file || fail_file.ends_with(&d.file))
+        {
+            let hunk = change
+                .hunks
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "modified file".to_string());
             suspects.push(SuspectHunk {
                 file: change.file.clone(),
                 symbol: None,
@@ -114,7 +121,11 @@ pub fn correlate_regression(
     failure_locations: &[(String, Option<u32>)], // (file, line)
 ) -> Result<RegressionReport> {
     let diff_changes = parse_git_diff_hunks(root)?;
-    Ok(correlate_regression_with_diff(&diff_changes, conn, failure_locations))
+    Ok(correlate_regression_with_diff(
+        &diff_changes,
+        conn,
+        failure_locations,
+    ))
 }
 
 fn find_graph_suspect(
@@ -124,8 +135,12 @@ fn find_graph_suspect(
     fail_label: &str,
 ) -> Option<SuspectHunk> {
     // 1. Find symbols referenced in fail_file
-    let mut ref_stmt = conn.prepare("SELECT DISTINCT name FROM refs WHERE path = ?1").ok()?;
-    let ref_rows = ref_stmt.query_map([fail_file], |r| r.get::<_, String>(0)).ok()?;
+    let mut ref_stmt = conn
+        .prepare("SELECT DISTINCT name FROM refs WHERE path = ?1")
+        .ok()?;
+    let ref_rows = ref_stmt
+        .query_map([fail_file], |r| r.get::<_, String>(0))
+        .ok()?;
     let mut direct_refs = HashSet::new();
     for r in ref_rows.flatten() {
         direct_refs.insert(r);
@@ -133,8 +148,12 @@ fn find_graph_suspect(
 
     // 2. Check which modified files define any of these referenced symbols (distance = 1)
     for change in diff_changes {
-        let mut sym_stmt = conn.prepare("SELECT name FROM symbols WHERE path = ?1").ok()?;
-        let sym_rows = sym_stmt.query_map([&change.file], |r| r.get::<_, String>(0)).ok()?;
+        let mut sym_stmt = conn
+            .prepare("SELECT name FROM symbols WHERE path = ?1")
+            .ok()?;
+        let sym_rows = sym_stmt
+            .query_map([&change.file], |r| r.get::<_, String>(0))
+            .ok()?;
         for sym in sym_rows.flatten() {
             if direct_refs.contains(&sym) {
                 let hunk = change.hunks.first().cloned().unwrap_or_default();
@@ -240,14 +259,24 @@ pub fn format_regression_markdown(report: &RegressionReport) -> String {
     }
 
     if report.suspect_hunks.is_empty() {
-        out.push_str("No direct correlation between current uncommitted diffs and the failure sites.\n");
+        out.push_str(
+            "No direct correlation between current uncommitted diffs and the failure sites.\n",
+        );
     } else {
         out.push_str("### Suspect Modified Hunks\n");
         for s in &report.suspect_hunks {
-            let sym_label = s.symbol.as_deref().map(|sym| format!(" (symbol `{sym}`) ")).unwrap_or_default();
+            let sym_label = s
+                .symbol
+                .as_deref()
+                .map(|sym| format!(" (symbol `{sym}`) "))
+                .unwrap_or_default();
             out.push_str(&format!(
                 "- **`{}`**{}— distance {} to failure `{}` (confidence {:.0}%):\n",
-                s.file, sym_label, s.graph_distance, s.failure_site, s.confidence * 100.0
+                s.file,
+                sym_label,
+                s.graph_distance,
+                s.failure_site,
+                s.confidence * 100.0
             ));
             out.push_str("```diff\n");
             out.push_str(&s.diff_hunk);
@@ -367,7 +396,10 @@ index 3333333..4444444 100644
         assert_eq!(report.suspect_hunks[1].file, "src/models.rs");
         assert_eq!(report.suspect_hunks[1].graph_distance, 1);
         assert!((report.suspect_hunks[1].confidence - 0.85).abs() < 1e-4);
-        assert_eq!(report.suspect_hunks[1].symbol, Some("SharedState".to_string()));
+        assert_eq!(
+            report.suspect_hunks[1].symbol,
+            Some("SharedState".to_string())
+        );
 
         let summary = report.top_suspect_summary.unwrap();
         assert!(summary.contains("src/direct_fail.rs"));

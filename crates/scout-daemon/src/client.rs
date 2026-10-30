@@ -1,8 +1,8 @@
 use crate::service::EngineService;
 use crate::socket_path;
 use anyhow::{anyhow, Result};
-use scout_core::Brief;
 use scout_code::{ExpandedContent, RepoMap};
+use scout_core::Brief;
 use scout_index::RefreshStats;
 use scout_search::SearchResult;
 use serde_json::{json, Value};
@@ -67,7 +67,9 @@ impl DaemonClient {
             return Err(anyhow!("daemon rpc error: {err}"));
         }
 
-        resp.get("result").cloned().ok_or_else(|| anyhow!("missing result in daemon response"))
+        resp.get("result")
+            .cloned()
+            .ok_or_else(|| anyhow!("missing result in daemon response"))
     }
 
     pub fn shutdown(&self) -> Result<()> {
@@ -88,14 +90,20 @@ impl DaemonClient {
     }
 
     pub fn patch(&self, file: &str, diff: &str, validate_ast: bool) -> Result<Value> {
-        self.rpc_call("patch", json!({ "file": file, "diff": diff, "validate_ast": validate_ast }))
+        self.rpc_call(
+            "patch",
+            json!({ "file": file, "diff": diff, "validate_ast": validate_ast }),
+        )
     }
 
     pub fn contracts(&self, target: &str) -> Result<Value> {
         self.rpc_call("contracts", json!({ "target": target }))
     }
 
-    pub fn get_warm_diagnostics(&self, ttl_secs: u64) -> Result<Option<Vec<scout_core::Diagnostic>>> {
+    pub fn get_warm_diagnostics(
+        &self,
+        ttl_secs: u64,
+    ) -> Result<Option<Vec<scout_core::Diagnostic>>> {
         let res = self.rpc_call("shadow.warm_diagnostics", json!({ "ttl_secs": ttl_secs }))?;
         if let Some(diags_val) = res.get("diagnostics") {
             if !diags_val.is_null() {
@@ -108,7 +116,14 @@ impl DaemonClient {
 }
 
 impl EngineService for DaemonClient {
-    fn search_scoped(&self, query: &str, limit: usize, budget: usize, regex: bool, scope: Option<&str>) -> Result<SearchResult> {
+    fn search_scoped(
+        &self,
+        query: &str,
+        limit: usize,
+        budget: usize,
+        regex: bool,
+        scope: Option<&str>,
+    ) -> Result<SearchResult> {
         let res = self.rpc_call(
             "search",
             json!({
@@ -122,7 +137,13 @@ impl EngineService for DaemonClient {
         Ok(serde_json::from_value(res)?)
     }
 
-    fn map_scoped(&self, budget: usize, focus: Option<&str>, contracts: bool, scope: Option<&str>) -> Result<RepoMap> {
+    fn map_scoped(
+        &self,
+        budget: usize,
+        focus: Option<&str>,
+        contracts: bool,
+        scope: Option<&str>,
+    ) -> Result<RepoMap> {
         let res = self.rpc_call(
             "map",
             json!({
@@ -135,7 +156,12 @@ impl EngineService for DaemonClient {
         Ok(serde_json::from_value(res)?)
     }
 
-    fn expand(&self, target: &str, lines: Option<&str>, grep: Option<&str>) -> Result<ExpandedContent> {
+    fn expand(
+        &self,
+        target: &str,
+        lines: Option<&str>,
+        grep: Option<&str>,
+    ) -> Result<ExpandedContent> {
         let res = self.rpc_call(
             "expand",
             json!({

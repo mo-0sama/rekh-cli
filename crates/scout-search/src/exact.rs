@@ -17,7 +17,10 @@ pub fn is_exact_candidate(query: &str, force_regex: bool) -> bool {
         return true;
     }
     // Single identifier token (alphanumeric + underscore)
-    if !q.is_empty() && q.split_whitespace().count() == 1 && q.chars().all(|c| c.is_alphanumeric() || c == '_') {
+    if !q.is_empty()
+        && q.split_whitespace().count() == 1
+        && q.chars().all(|c| c.is_alphanumeric() || c == '_')
+    {
         return true;
     }
     // Check for camelCase / PascalCase with transitions
@@ -38,6 +41,27 @@ pub fn search_exact(
     force_regex: bool,
     limit: usize,
     candidate_hint: Option<&[String]>,
+) -> Result<Vec<ChunkHit>> {
+    search_exact_filtered(
+        root,
+        conn,
+        query_str,
+        force_regex,
+        limit,
+        candidate_hint,
+        None,
+    )
+}
+
+/// Run ripgrep exact matching over workspace files with optional file filter.
+pub fn search_exact_filtered(
+    root: &Path,
+    conn: &Connection,
+    query_str: &str,
+    force_regex: bool,
+    limit: usize,
+    candidate_hint: Option<&[String]>,
+    file_filter: Option<&std::collections::HashSet<std::path::PathBuf>>,
 ) -> Result<Vec<ChunkHit>> {
     let mut matcher_builder = RegexMatcherBuilder::new();
     // If query has no uppercase, search case-insensitively
@@ -67,14 +91,18 @@ pub fn search_exact(
                 candidate_set.insert(h.clone());
             }
         }
-        if let Ok(mut sym_stmt) = conn.prepare_cached("SELECT DISTINCT path FROM symbols WHERE name = ?1") {
+        if let Ok(mut sym_stmt) =
+            conn.prepare_cached("SELECT DISTINCT path FROM symbols WHERE name = ?1")
+        {
             if let Ok(rows) = sym_stmt.query_map([q_trimmed], |r| r.get::<_, String>(0)) {
                 for p in rows.flatten() {
                     candidate_set.insert(p);
                 }
             }
         }
-        if let Ok(mut ref_stmt) = conn.prepare_cached("SELECT DISTINCT path FROM refs WHERE name = ?1") {
+        if let Ok(mut ref_stmt) =
+            conn.prepare_cached("SELECT DISTINCT path FROM refs WHERE name = ?1")
+        {
             if let Ok(rows) = ref_stmt.query_map([q_trimmed], |r| r.get::<_, String>(0)) {
                 for p in rows.flatten() {
                     candidate_set.insert(p);
@@ -92,6 +120,18 @@ pub fn search_exact(
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         for r in rows {
             files.push(r?);
+        }
+    }
+
+    // If file filter is supplied, restrict candidates to filtered set
+    if let Some(filter) = file_filter {
+        files.retain(|f| filter.contains(Path::new(f)) || filter.contains(&root.join(f)));
+        for p in filter {
+            let rel = p.strip_prefix(root).unwrap_or(p);
+            let rel_str = rel.to_string_lossy().to_string();
+            if !files.contains(&rel_str) && root.join(&rel_str).is_file() {
+                files.push(rel_str);
+            }
         }
     }
 
@@ -154,7 +194,10 @@ pub fn search_exact(
                     })
                 })
                 .collect();
-            handles.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or_default())
+                .collect()
         });
 
         for m in partial_matches {
@@ -247,7 +290,11 @@ pub fn search_exact(
         }
     }
 
-    hits.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    hits.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     for (i, hit) in hits.iter_mut().enumerate() {
         hit.rank = i;
     }

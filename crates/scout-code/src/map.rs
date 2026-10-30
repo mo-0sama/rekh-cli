@@ -133,7 +133,9 @@ pub fn get_or_compute_churn_weights_conn(conn: &Connection, root: &Path) -> Hash
     if let Some(ref h) = head {
         let cache_key = format!("churn:{}", h);
         if let Ok(mut stmt) = conn.prepare_cached("SELECT value FROM cache WHERE key = ?1") {
-            if let Ok(val) = stmt.query_row(rusqlite::params![&cache_key], |row| row.get::<_, Vec<u8>>(0)) {
+            if let Ok(val) = stmt.query_row(rusqlite::params![&cache_key], |row| {
+                row.get::<_, Vec<u8>>(0)
+            }) {
                 if let Ok(weights) = serde_json::from_slice::<HashMap<String, f64>>(&val) {
                     return weights;
                 }
@@ -256,7 +258,10 @@ pub fn build_repo_map_scoped(
     let beta = 0.7;
     let mut q = vec![1.0 / (n as f64); n];
     if let Some(foc) = focus {
-        let terms: Vec<String> = foc.split_whitespace().map(|s| s.to_ascii_lowercase()).collect();
+        let terms: Vec<String> = foc
+            .split_whitespace()
+            .map(|s| s.to_ascii_lowercase())
+            .collect();
         let mut raw_q = vec![1.0; n];
         let mut matched = false;
         for (i, path) in graph.files.iter().enumerate() {
@@ -316,7 +321,9 @@ pub fn build_repo_map_scoped(
     let mut ref_counts: HashMap<String, usize> = HashMap::new();
     {
         let mut stmt = conn.prepare("SELECT name, count(*) FROM refs GROUP BY name")?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize)))?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize))
+        })?;
         for r in rows {
             let (name, count) = r?;
             *ref_counts.entry(name).or_default() += count;
@@ -326,7 +333,10 @@ pub fn build_repo_map_scoped(
     // Bridge interface and class reference counts (e.g. IFoo <-> Foo)
     let ref_counts_snapshot = ref_counts.clone();
     for (name, &count) in &ref_counts_snapshot {
-        if name.starts_with('I') && name.len() > 1 && name.chars().nth(1).is_some_and(|c| c.is_uppercase()) {
+        if name.starts_with('I')
+            && name.len() > 1
+            && name.chars().nth(1).is_some_and(|c| c.is_uppercase())
+        {
             let stripped = &name[1..];
             *ref_counts.entry(stripped.to_string()).or_default() += count;
         } else {
@@ -338,7 +348,8 @@ pub fn build_repo_map_scoped(
     // 4. Gather symbols per file
     let mut symbols_by_file: HashMap<String, Vec<(String, String, String, usize)>> = HashMap::new();
     {
-        let mut stmt = conn.prepare("SELECT path, name, kind, signature FROM symbols ORDER BY path, line_start")?;
+        let mut stmt = conn
+            .prepare("SELECT path, name, kind, signature FROM symbols ORDER BY path, line_start")?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -350,7 +361,10 @@ pub fn build_repo_map_scoped(
         for r in rows {
             let (path, name, kind, sig) = r?;
             let in_degree = ref_counts.get(&name).copied().unwrap_or(0);
-            symbols_by_file.entry(path).or_default().push((name, kind, sig, in_degree));
+            symbols_by_file
+                .entry(path)
+                .or_default()
+                .push((name, kind, sig, in_degree));
         }
     }
 

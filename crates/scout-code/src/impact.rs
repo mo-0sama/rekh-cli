@@ -34,6 +34,37 @@ pub struct ImpactReport {
     pub summary: String,
 }
 
+/// Blast-radius grade for a weighted impact count.
+pub(crate) fn blast_grade(total_impact: usize) -> &'static str {
+    if total_impact > 20 {
+        "Critical"
+    } else if total_impact > 8 {
+        "High"
+    } else if total_impact > 2 {
+        "Medium"
+    } else {
+        "Low"
+    }
+}
+
+/// Like [`analyze_impact`], then (with the `lsp` feature and an installed language server)
+/// replaces the name-matched direct callers with exact ones. Without the feature, or when the
+/// server is missing, slow, or fails, this is exactly [`analyze_impact`].
+#[allow(unused_variables)]
+pub fn analyze_impact_precise(
+    conn: &Connection,
+    root: &std::path::Path,
+    target: &str,
+    max_depth: usize,
+    min_confidence: f64,
+) -> Result<ImpactReport> {
+    #[cfg_attr(not(feature = "lsp"), allow(unused_mut))]
+    let mut report = analyze_impact(conn, target, max_depth, min_confidence)?;
+    #[cfg(feature = "lsp")]
+    crate::lsp::refine_direct_callers(conn, root, &mut report);
+    Ok(report)
+}
+
 /// Analyze transitive blast radius of modifying `target` (a symbol name or file path).
 pub fn analyze_impact(
     conn: &Connection,
@@ -53,7 +84,8 @@ pub fn analyze_impact(
         || target.contains('/')
     {
         is_file_target = true;
-        let mut stmt = conn.prepare("SELECT name, path, kind, line_start FROM symbols WHERE path = ?1")?;
+        let mut stmt =
+            conn.prepare("SELECT name, path, kind, line_start FROM symbols WHERE path = ?1")?;
         let rows = stmt.query_map([target], |r| {
             Ok(ImpactTarget {
                 name: r.get(0)?,
@@ -104,9 +136,8 @@ pub fn analyze_impact(
     let mut upstream_dependents = Vec::new();
     let mut affected_tests_set = HashSet::new();
 
-    let mut ref_stmt = conn.prepare(
-        "SELECT path, name, line FROM refs WHERE name = ?1 ORDER BY path, line",
-    )?;
+    let mut ref_stmt =
+        conn.prepare("SELECT path, name, line FROM refs WHERE name = ?1 ORDER BY path, line")?;
 
     while let Some((sym_name, depth, conf)) = queue.pop_front() {
         if depth > max_depth {
@@ -144,7 +175,9 @@ pub fn analyze_impact(
                 continue;
             }
 
-            let is_test = ref_path.contains("/tests/") || ref_path.contains("test") || ref_path.ends_with("_test.go");
+            let is_test = ref_path.contains("/tests/")
+                || ref_path.contains("test")
+                || ref_path.ends_with("_test.go");
             if is_test {
                 affected_tests_set.insert(ref_path.clone());
             }
@@ -163,27 +196,29 @@ pub fn analyze_impact(
                 let mut callers_stmt = conn.prepare(
                     "SELECT name FROM symbols WHERE path = ?1 AND line_start <= ?2 AND line_end >= ?2 LIMIT 1",
                 )?;
-                if let Ok(caller_sym) = callers_stmt.query_row([&ref_path, &ref_line.to_string()], |r| r.get::<_, String>(0)) {
+                if let Ok(caller_sym) = callers_stmt
+                    .query_row([&ref_path, &ref_line.to_string()], |r| {
+                        r.get::<_, String>(0)
+                    })
+                {
                     queue.push_back((caller_sym, depth + 1, new_conf));
                 }
             }
         }
     }
 
-    let direct_callers_count = upstream_dependents.iter().filter(|d| d.depth == 1 && !d.is_test).count();
-    let transitive_callers_count = upstream_dependents.iter().filter(|d| d.depth > 1 && !d.is_test).count();
+    let direct_callers_count = upstream_dependents
+        .iter()
+        .filter(|d| d.depth == 1 && !d.is_test)
+        .count();
+    let transitive_callers_count = upstream_dependents
+        .iter()
+        .filter(|d| d.depth > 1 && !d.is_test)
+        .count();
     let affected_tests_count = affected_tests_set.len();
 
     let total_impact = direct_callers_count + transitive_callers_count * 2 + affected_tests_count;
-    let blast_radius_grade = if total_impact > 20 {
-        "Critical".to_string()
-    } else if total_impact > 8 {
-        "High".to_string()
-    } else if total_impact > 2 {
-        "Medium".to_string()
-    } else {
-        "Low".to_string()
-    };
+    let blast_radius_grade = blast_grade(total_impact).to_string();
 
     let summary = format!(
         "Editing '{}' directly impacts {} callers, {} transitive dependents across {} test fixtures (Blast Radius: {})",
@@ -209,7 +244,10 @@ pub fn analyze_impact(
 /// Format the impact report into a concise markdown brief.
 pub fn format_impact_markdown(report: &ImpactReport) -> String {
     let mut out = format!("# Impact Analysis: `{}`\n\n", report.target);
-    out.push_str(&format!("> **Blast Radius: {}** — {}\n\n", report.blast_radius_grade, report.summary));
+    out.push_str(&format!(
+        "> **Blast Radius: {}** — {}\n\n",
+        report.blast_radius_grade, report.summary
+    ));
 
     out.push_str("### Direct & Transitive Callers\n");
     if report.upstream_dependents.is_empty() {
@@ -217,11 +255,21 @@ pub fn format_impact_markdown(report: &ImpactReport) -> String {
     } else {
         for (count, d) in report.upstream_dependents.iter().enumerate() {
             if count >= 15 {
-                out.push_str(&format!("- … and {} more dependents elided\n", report.upstream_dependents.len() - count));
+                out.push_str(&format!(
+                    "- … and {} more dependents elided\n",
+                    report.upstream_dependents.len() - count
+                ));
                 break;
             }
             let test_tag = if d.is_test { " [TEST]" } else { "" };
-            out.push_str(&format!("- `{}:{}` (depth {}, conf {:.0}%){}\n", d.path, d.line, d.depth, d.confidence * 100.0, test_tag));
+            out.push_str(&format!(
+                "- `{}:{}` (depth {}, conf {:.0}%){}\n",
+                d.path,
+                d.line,
+                d.depth,
+                d.confidence * 100.0,
+                test_tag
+            ));
         }
     }
 
@@ -253,7 +301,10 @@ pub fn build_impact_test_command(base_cmd: &str, affected_tests: &[String]) -> S
                     test_targets.push(name.to_string());
                 }
             } else if t.ends_with(".rs") {
-                let stem = std::path::Path::new(t).file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                let stem = std::path::Path::new(t)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("");
                 if !test_filters.contains(&stem.to_string()) {
                     test_filters.push(stem.to_string());
                 }
@@ -272,24 +323,34 @@ pub fn build_impact_test_command(base_cmd: &str, affected_tests: &[String]) -> S
         let filters: Vec<String> = affected_tests
             .iter()
             .map(|t| {
-                let stem = std::path::Path::new(t).file_stem().and_then(|s| s.to_str()).unwrap_or(t);
+                let stem = std::path::Path::new(t)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(t);
                 format!("FullyQualifiedName~{stem}")
             })
             .collect();
         return format!("{} --filter \"{}\"", trimmed, filters.join("|"));
-    } else if trimmed.starts_with("pytest") || trimmed.starts_with("jest") || trimmed.starts_with("npx jest") {
+    } else if trimmed.starts_with("pytest")
+        || trimmed.starts_with("jest")
+        || trimmed.starts_with("npx jest")
+    {
         return format!("{} {}", trimmed, affected_tests.join(" "));
     } else if trimmed.starts_with("go test") {
         let names: Vec<&str> = affected_tests
             .iter()
-            .map(|t| std::path::Path::new(t).file_stem().and_then(|s| s.to_str()).unwrap_or(t))
+            .map(|t| {
+                std::path::Path::new(t)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(t)
+            })
             .collect();
         return format!("{} -run {}", trimmed, names.join("|"));
     }
 
     format!("{} {}", trimmed, affected_tests.join(" "))
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -353,14 +414,25 @@ mod tests {
         let report = analyze_impact(&conn, "Processor", 1, 0.05).unwrap();
         assert_eq!(report.upstream_dependents.len(), 2);
 
-        let service_dep = report.upstream_dependents.iter().find(|d| d.path == "src/service.rs").unwrap();
+        let service_dep = report
+            .upstream_dependents
+            .iter()
+            .find(|d| d.path == "src/service.rs")
+            .unwrap();
         assert!((service_dep.confidence - 0.8).abs() < 1e-4);
         assert!(!service_dep.is_test);
 
-        let test_dep = report.upstream_dependents.iter().find(|d| d.path == "tests/processor_test.rs").unwrap();
+        let test_dep = report
+            .upstream_dependents
+            .iter()
+            .find(|d| d.path == "tests/processor_test.rs")
+            .unwrap();
         assert!((test_dep.confidence - 0.9).abs() < 1e-4);
         assert!(test_dep.is_test);
-        assert_eq!(report.affected_tests, vec!["tests/processor_test.rs".to_string()]);
+        assert_eq!(
+            report.affected_tests,
+            vec!["tests/processor_test.rs".to_string()]
+        );
     }
 
     #[test]
@@ -388,11 +460,23 @@ mod tests {
         .unwrap();
 
         // Mid calls Base (line 10 is inside Mid: 1..20)
-        conn.execute("INSERT INTO refs (path, name, line) VALUES ('src/mid.rs', 'Base', 10)", []).unwrap();
+        conn.execute(
+            "INSERT INTO refs (path, name, line) VALUES ('src/mid.rs', 'Base', 10)",
+            [],
+        )
+        .unwrap();
         // Top calls Mid (line 10 is inside Top: 1..20)
-        conn.execute("INSERT INTO refs (path, name, line) VALUES ('src/top.rs', 'Mid', 10)", []).unwrap();
+        conn.execute(
+            "INSERT INTO refs (path, name, line) VALUES ('src/top.rs', 'Mid', 10)",
+            [],
+        )
+        .unwrap();
         // Apex calls Top
-        conn.execute("INSERT INTO refs (path, name, line) VALUES ('src/apex.rs', 'Top', 10)", []).unwrap();
+        conn.execute(
+            "INSERT INTO refs (path, name, line) VALUES ('src/apex.rs', 'Top', 10)",
+            [],
+        )
+        .unwrap();
 
         // Depth 1: should only include Mid
         let r1 = analyze_impact(&conn, "Base", 1, 0.01).unwrap();
@@ -402,13 +486,22 @@ mod tests {
         // Depth 2: should include Mid and Top
         let r2 = analyze_impact(&conn, "Base", 2, 0.01).unwrap();
         assert_eq!(r2.upstream_dependents.len(), 2);
-        assert!(r2.upstream_dependents.iter().any(|d| d.path == "src/mid.rs"));
-        assert!(r2.upstream_dependents.iter().any(|d| d.path == "src/top.rs"));
+        assert!(r2
+            .upstream_dependents
+            .iter()
+            .any(|d| d.path == "src/mid.rs"));
+        assert!(r2
+            .upstream_dependents
+            .iter()
+            .any(|d| d.path == "src/top.rs"));
 
         // Depth 3: should include Mid, Top, and Apex
         let r3 = analyze_impact(&conn, "Base", 3, 0.01).unwrap();
         assert_eq!(r3.upstream_dependents.len(), 3);
-        assert!(r3.upstream_dependents.iter().any(|d| d.path == "src/apex.rs"));
+        assert!(r3
+            .upstream_dependents
+            .iter()
+            .any(|d| d.path == "src/apex.rs"));
     }
 
     #[test]
@@ -428,8 +521,16 @@ mod tests {
         )
         .unwrap();
 
-        conn.execute("INSERT INTO refs (path, name, line) VALUES ('src/mid.rs', 'Base', 10)", []).unwrap();
-        conn.execute("INSERT INTO refs (path, name, line) VALUES ('src/top.rs', 'Mid', 10)", []).unwrap();
+        conn.execute(
+            "INSERT INTO refs (path, name, line) VALUES ('src/mid.rs', 'Base', 10)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO refs (path, name, line) VALUES ('src/top.rs', 'Mid', 10)",
+            [],
+        )
+        .unwrap();
 
         // Depth 1 conf = 0.80, Depth 2 conf = 0.64
         // Pruning with min_confidence = 0.70 should prune Depth 2 (0.64) and retain Depth 1 (0.80)
@@ -440,36 +541,38 @@ mod tests {
     }
 }
 
+#[test]
+fn test_build_impact_test_command_cargo() {
+    let cmd = build_impact_test_command("cargo test", &["tests/unit_test.rs".to_string()]);
+    assert_eq!(cmd, "cargo test --test unit_test");
 
-    #[test]
-    fn test_build_impact_test_command_cargo() {
-        let cmd = build_impact_test_command("cargo test", &["tests/unit_test.rs".to_string()]);
-        assert_eq!(cmd, "cargo test --test unit_test");
+    let cmd_multi = build_impact_test_command(
+        "cargo test",
+        &["tests/test_a.rs".to_string(), "tests/test_b.rs".to_string()],
+    );
+    assert_eq!(cmd_multi, "cargo test --test test_a --test test_b");
+}
 
-        let cmd_multi = build_impact_test_command("cargo test", &[
-            "tests/test_a.rs".to_string(),
-            "tests/test_b.rs".to_string(),
-        ]);
-        assert_eq!(cmd_multi, "cargo test --test test_a --test test_b");
-    }
+#[test]
+fn test_build_impact_test_command_dotnet() {
+    let cmd = build_impact_test_command("dotnet test", &["tests/ControllerTests.cs".to_string()]);
+    assert_eq!(
+        cmd,
+        "dotnet test --filter \"FullyQualifiedName~ControllerTests\""
+    );
+}
 
-    #[test]
-    fn test_build_impact_test_command_dotnet() {
-        let cmd = build_impact_test_command("dotnet test", &["tests/ControllerTests.cs".to_string()]);
-        assert_eq!(cmd, "dotnet test --filter \"FullyQualifiedName~ControllerTests\"");
-    }
+#[test]
+fn test_build_impact_test_command_pytest_and_jest() {
+    let py_cmd = build_impact_test_command("pytest", &["tests/test_auth.py".to_string()]);
+    assert_eq!(py_cmd, "pytest tests/test_auth.py");
 
-    #[test]
-    fn test_build_impact_test_command_pytest_and_jest() {
-        let py_cmd = build_impact_test_command("pytest", &["tests/test_auth.py".to_string()]);
-        assert_eq!(py_cmd, "pytest tests/test_auth.py");
+    let jest_cmd = build_impact_test_command("npx jest", &["tests/auth.test.ts".to_string()]);
+    assert_eq!(jest_cmd, "npx jest tests/auth.test.ts");
+}
 
-        let jest_cmd = build_impact_test_command("npx jest", &["tests/auth.test.ts".to_string()]);
-        assert_eq!(jest_cmd, "npx jest tests/auth.test.ts");
-    }
-
-    #[test]
-    fn test_build_impact_test_command_fallback_when_empty() {
-        let cmd = build_impact_test_command("cargo test --all", &[]);
-        assert_eq!(cmd, "cargo test --all");
-    }
+#[test]
+fn test_build_impact_test_command_fallback_when_empty() {
+    let cmd = build_impact_test_command("cargo test --all", &[]);
+    assert_eq!(cmd, "cargo test --all");
+}

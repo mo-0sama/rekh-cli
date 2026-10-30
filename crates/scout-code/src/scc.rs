@@ -35,7 +35,8 @@ pub fn analyze_scc(conn: &Connection) -> Result<SccReport> {
     // Map symbol name -> files that define it
     let mut def_map: HashMap<String, Vec<String>> = HashMap::new();
     let mut def_stmt = conn.prepare("SELECT DISTINCT name, path FROM symbols")?;
-    let def_rows = def_stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let def_rows =
+        def_stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     for r in def_rows {
         let (name, path) = r?;
         def_map.entry(name).or_default().push(path);

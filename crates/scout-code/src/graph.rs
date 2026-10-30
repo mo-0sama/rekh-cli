@@ -45,7 +45,8 @@ impl RefGraph {
         // 2. Map name -> defining file indices
         let mut name_defs: HashMap<String, Vec<usize>> = HashMap::new();
         let mut def_stmt = conn.prepare("SELECT DISTINCT name, path FROM symbols")?;
-        let def_rows = def_stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let def_rows =
+            def_stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for r in def_rows {
             let (name, path) = r?;
             if let Some(&idx) = file_indices.get(&path) {
@@ -54,7 +55,8 @@ impl RefGraph {
         }
 
         // 3. Count references (from_file, name) -> count
-        let mut ref_stmt = conn.prepare("SELECT path, name, count(*) FROM refs GROUP BY path, name")?;
+        let mut ref_stmt =
+            conn.prepare("SELECT path, name, count(*) FROM refs GROUP BY path, name")?;
         let ref_rows = ref_stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -67,7 +69,8 @@ impl RefGraph {
 
         for r in ref_rows {
             let (path, name, count) = r?;
-            if path.contains("/tests/") || path.contains("/fixtures/") || path.starts_with("tests/") {
+            if path.contains("/tests/") || path.contains("/fixtures/") || path.starts_with("tests/")
+            {
                 continue;
             }
             let from_idx = match file_indices.get(&path) {
@@ -80,7 +83,10 @@ impl RefGraph {
             if let Some(defs) = name_defs.get(&name) {
                 target_defs.extend(defs.iter().copied());
             }
-            if name.starts_with('I') && name.len() > 1 && name.chars().nth(1).is_some_and(|c| c.is_uppercase()) {
+            if name.starts_with('I')
+                && name.len() > 1
+                && name.chars().nth(1).is_some_and(|c| c.is_uppercase())
+            {
                 let stripped = &name[1..];
                 if let Some(defs) = name_defs.get(stripped) {
                     target_defs.extend(defs.iter().copied());
@@ -106,13 +112,19 @@ impl RefGraph {
                 for to_idx in target_defs {
                     if from_idx != to_idx {
                         let to_path = &file_set[to_idx];
-                        if to_path.contains("/fixtures/") || to_path.contains("/tests/") || to_path.starts_with("tests/") {
+                        if to_path.contains("/fixtures/")
+                            || to_path.contains("/tests/")
+                            || to_path.starts_with("tests/")
+                        {
                             continue;
                         }
                         *edge_map.entry((from_idx, to_idx)).or_default() += w;
                         // Bidirectional coupling: callers and callees are architecturally related
                         let from_path = &file_set[from_idx];
-                        if !from_path.contains("/tests/") && !from_path.contains("/fixtures/") && !from_path.starts_with("tests/") {
+                        if !from_path.contains("/tests/")
+                            && !from_path.contains("/fixtures/")
+                            && !from_path.starts_with("tests/")
+                        {
                             *edge_map.entry((to_idx, from_idx)).or_default() += w * 0.4;
                         }
                     }
@@ -122,7 +134,10 @@ impl RefGraph {
 
         // 4. Connect interface-implementation pairs (e.g. IFoo and Foo) directly
         for (name, iface_indices) in &name_defs {
-            if name.starts_with('I') && name.len() > 1 && name.chars().nth(1).is_some_and(|c| c.is_uppercase()) {
+            if name.starts_with('I')
+                && name.len() > 1
+                && name.chars().nth(1).is_some_and(|c| c.is_uppercase())
+            {
                 let impl_name = &name[1..];
                 if let Some(impl_indices) = name_defs.get(impl_name) {
                     for &i_idx in iface_indices {

@@ -44,7 +44,10 @@ pub fn run_recipe_or_route_with_index_budget(
         if let Ok(index) = scout_index::Index::open(root) {
             if let Ok(stats) = index.refresh_budgeted(Some(budget_dur)) {
                 let note = if stats.incomplete {
-                    Some(format!("index incomplete ({}/{} files)", stats.indexed_files, stats.total_files))
+                    Some(format!(
+                        "index incomplete ({}/{} files)",
+                        stats.indexed_files, stats.total_files
+                    ))
                 } else {
                     None
                 };
@@ -112,7 +115,8 @@ pub fn run_recipe_or_route_with_index_budget(
     };
 
     let all_recipes = recipes.clone();
-    let (unconstrained_decision, _) = route_intent_with_entities(task, &all_recipes, &symbols, &files);
+    let (unconstrained_decision, _) =
+        route_intent_with_entities(task, &all_recipes, &symbols, &files);
 
     if read_only {
         recipes.retain(|r| !r.steps.iter().any(|s| s.tool == "run"));
@@ -163,16 +167,19 @@ pub fn run_recipe_or_route_with_index_budget(
             incomplete_index,
         };
 
-        let (mut all_sections, mut extra_raw) = collect_recipe_sections(&find_recipe, &fallback_ctx)?;
+        let (mut all_sections, mut extra_raw) =
+            collect_recipe_sections(&find_recipe, &fallback_ctx)?;
 
         // If query has no identifiers, add a small explore map (budget ≈ 25% of the total)
         if !has_id {
             if let Some(ref s) = fallback_ctx.store {
                 if let Ok(graph) = scout_code::RefGraph::build(s.conn()) {
                     let map_budget = (budget / 4).max(150);
-                    if let Ok(map) = scout_code::build_repo_map(s.conn(), &graph, map_budget, None) {
+                    if let Ok(map) = scout_code::build_repo_map(s.conn(), &graph, map_budget, None)
+                    {
                         let sec_item = Item::new(map.text, 1.0);
-                        let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&sec_item));
+                        let sec_toks =
+                            scout_pack::tokens::count(&scout_brief::render_item(&sec_item));
                         extra_raw += map.raw_tokens.saturating_sub(sec_toks);
                         all_sections.push(Section {
                             title: format!("Code Map ({} files)", map.files_included),
@@ -190,8 +197,17 @@ pub fn run_recipe_or_route_with_index_budget(
         let unreduced = scout_brief::unreduced_tokens(task, &all_sections, budget, elapsed);
         let raw_tokens = unreduced + extra_raw;
         let mut brief = assemble(task, all_sections, raw_tokens, budget, elapsed);
-        brief.evidence = brief.stats.raw_tokens > 0 && brief.sections.iter().any(|s| !s.stable && !s.items.is_empty());
-        record_and_apply_markov_inlining(fallback_ctx.store.as_ref(), &find_recipe.name, &mut brief, budget);
+        brief.evidence = brief.stats.raw_tokens > 0
+            && brief
+                .sections
+                .iter()
+                .any(|s| !s.stable && !s.items.is_empty());
+        record_and_apply_markov_inlining(
+            fallback_ctx.store.as_ref(),
+            &find_recipe.name,
+            &mut brief,
+            budget,
+        );
         return Ok(brief);
     }
 
@@ -206,13 +222,42 @@ pub fn run_recipe_or_route_with_index_budget(
     };
 
     match decision {
-        RouteDecision::Selected { recipe, confidence: _ } => {
+        RouteDecision::Selected {
+            recipe,
+            confidence: _,
+        } => {
             let mut brief = execute_recipe(&recipe, &ctx)?;
             record_and_apply_markov_inlining(ctx.store.as_ref(), &recipe.name, &mut brief, budget);
             Ok(brief)
         }
         RouteDecision::Ambiguous { top_candidates } => {
-            // Return concise brief listing candidate recipes so LLM can pick
+            // When top two recipes score within a margin, run a merged brief instead of empty stub
+            if top_candidates.len() >= 2 && top_candidates[0].2 > 0.0 && top_candidates[1].2 > 0.0 {
+                let r1_name = &top_candidates[0].0;
+                let r2_name = &top_candidates[1].0;
+                let r1 = all_recipes.iter().find(|r| &r.name == r1_name);
+                let r2 = all_recipes.iter().find(|r| &r.name == r2_name);
+                if let (Some(rec1), Some(rec2)) = (r1, r2) {
+                    if let (Ok(b1), Ok(b2)) =
+                        (execute_recipe(rec1, &ctx), execute_recipe(rec2, &ctx))
+                    {
+                        let mut merged = Vec::new();
+                        for mut s in b1.sections {
+                            s.title = format!("{} ({})", s.title, rec1.name);
+                            merged.push(s);
+                        }
+                        for mut s in b2.sections {
+                            s.title = format!("{} ({})", s.title, rec2.name);
+                            merged.push(s);
+                        }
+                        let raw = b1.stats.raw_tokens + b2.stats.raw_tokens;
+                        let elapsed = b1.stats.elapsed_ms.max(b2.stats.elapsed_ms);
+                        return Ok(assemble(task, merged, raw, budget, elapsed));
+                    }
+                }
+            }
+
+            // Fallback: concise brief listing candidate recipes
             let mut items = Vec::new();
             if let Some(ref note) = incomplete_index {
                 items.push(Item::new(note.clone(), 1.0));
@@ -247,9 +292,11 @@ fn has_identifiers(query: &str) -> bool {
                 && chars.iter().filter(|c| c.is_uppercase()).count() >= 2
         };
         // snake_case of 2+ parts (e.g. scout_store, raw_tokens)
-        let is_snake = clean.contains('_') && clean.split('_').filter(|p| !p.is_empty()).count() >= 2;
+        let is_snake =
+            clean.contains('_') && clean.split('_').filter(|p| !p.is_empty()).count() >= 2;
         // Dotted symbol (e.g. SystemConstants.Providers)
-        let is_dotted = clean.contains('.') && clean.split('.').filter(|p| !p.is_empty()).count() >= 2;
+        let is_dotted =
+            clean.contains('.') && clean.split('.').filter(|p| !p.is_empty()).count() >= 2;
 
         is_camel || is_snake || is_dotted
     })
@@ -257,10 +304,23 @@ fn has_identifiers(query: &str) -> bool {
 
 fn extract_query_term(task: &str) -> String {
     let stop_prefixes = [
-        "find where ", "find ", "where is ", "locate ", "search for ",
-        "what is the impact of ", "who calls ", "callers of ", "references to ",
-        "research ", "look up ", "fix the ", "fix failing ", "fix ",
-        "diagnose ", "debug ", "explore ",
+        "find where ",
+        "find ",
+        "where is ",
+        "locate ",
+        "search for ",
+        "what is the impact of ",
+        "who calls ",
+        "callers of ",
+        "references to ",
+        "research ",
+        "look up ",
+        "fix the ",
+        "fix failing ",
+        "fix ",
+        "diagnose ",
+        "debug ",
+        "explore ",
     ];
 
     let mut q = task.trim();
@@ -328,13 +388,20 @@ pub fn record_and_apply_markov_inlining(
                         if let Some(end) = after.find(']') {
                             let h = after[..end].trim();
                             let _ = s.record_handle_emit(recipe_name, &error_code, "code_fold", h);
-                            if let Ok(p) = s.get_expand_probability(recipe_name, &error_code, "code_fold") {
+                            if let Ok(p) =
+                                s.get_expand_probability(recipe_name, &error_code, "code_fold")
+                            {
                                 if p >= 0.75 {
                                     if let Ok(Some((_meta, data))) = s.get(h) {
                                         let blob_text = String::from_utf8_lossy(&data).to_string();
                                         let blob_tokens = scout_pack::tokens::count(&blob_text);
                                         if cur_tokens + blob_tokens <= budget {
-                                            inlines_items.push((sec_idx, item_idx, line.to_string(), blob_text));
+                                            inlines_items.push((
+                                                sec_idx,
+                                                item_idx,
+                                                line.to_string(),
+                                                blob_text,
+                                            ));
                                             cur_tokens += blob_tokens;
                                         }
                                     }
@@ -367,17 +434,24 @@ pub fn record_and_apply_markov_inlining(
 
 fn extract_primary_error_code(text: &str) -> Option<String> {
     if let Some(start) = text.find("error[") {
-        let code = text[start..].split(']').next()?.trim_start_matches("error[");
+        let code = text[start..]
+            .split(']')
+            .next()?
+            .trim_start_matches("error[");
         return Some(code.to_string());
     }
     if let Some(start) = text.find("CS") {
-        let code = text[start..].split(|c: char| !c.is_ascii_alphanumeric()).next()?;
+        let code = text[start..]
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .next()?;
         if code.len() >= 4 {
             return Some(code.to_string());
         }
     }
     if let Some(start) = text.find("TS") {
-        let code = text[start..].split(|c: char| !c.is_ascii_alphanumeric()).next()?;
+        let code = text[start..]
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .next()?;
         if code.len() >= 4 {
             return Some(code.to_string());
         }

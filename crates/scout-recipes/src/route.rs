@@ -7,8 +7,13 @@ use std::sync::OnceLock;
 
 #[derive(Debug, Clone)]
 pub enum RouteDecision {
-    Selected { recipe: Recipe, confidence: f64 },
-    Ambiguous { top_candidates: Vec<(String, String, f64)> }, // (name, description, confidence)
+    Selected {
+        recipe: Recipe,
+        confidence: f64,
+    },
+    Ambiguous {
+        top_candidates: Vec<(String, String, f64)>,
+    }, // (name, description, confidence)
 }
 
 struct IntentRule {
@@ -61,7 +66,8 @@ pub fn mask_entities(
     let Ok(ac) = AhoCorasick::builder()
         .match_kind(MatchKind::LeftmostLongest)
         .ascii_case_insensitive(true)
-        .build(&patterns) else {
+        .build(&patterns)
+    else {
         return (task.to_string(), None);
     };
 
@@ -446,9 +452,9 @@ pub fn route_intent_with_entities(
         }
     }
 
-    // Stage 2: BM25 / Jaccard similarity over all recipes' exemplars
-    let task_tokens = tokenize(&task_lower);
-    if task_tokens.is_empty() {
+    // Stage 2: BM25 kNN fallback over all recipe exemplars and descriptions
+    let query_terms: Vec<String> = tokenize_bm25(&task_lower);
+    if query_terms.is_empty() {
         return (
             RouteDecision::Ambiguous {
                 top_candidates: default_top_candidates(recipes),
@@ -457,69 +463,225 @@ pub fn route_intent_with_entities(
         );
     }
 
-    let mut exemplar_scores = Vec::new();
-    for recipe in recipes {
-        let mut best_exemplar_score = 0.0f64;
+    let mut total_docs = 0usize;
+    let mut doc_term_counts: Vec<(usize, HashMap<String, usize>, usize)> = Vec::new();
+    let mut doc_freqs: HashMap<String, usize> = HashMap::new();
+    let mut total_length = 0usize;
+
+    for (r_idx, recipe) in recipes.iter().enumerate() {
+        // Index exemplars
         for exemplar in &recipe.exemplars {
-            let ex_tokens = tokenize(&exemplar.to_lowercase());
-            let overlap = task_tokens.intersection(&ex_tokens).count();
-            if overlap > 0 {
-                let union_size = task_tokens.union(&ex_tokens).count();
-                let score = overlap as f64 / union_size as f64;
-                if score > best_exemplar_score {
-                    best_exemplar_score = score;
-                }
+            let terms = tokenize_bm25(exemplar);
+            if terms.is_empty() {
+                continue;
+            }
+            total_docs += 1;
+            total_length += terms.len();
+            let mut tf = HashMap::new();
+            let mut unique_in_doc = HashSet::new();
+            for t in &terms {
+                *tf.entry(t.clone()).or_insert(0) += 1;
+                unique_in_doc.insert(t.clone());
+            }
+            for u in unique_in_doc {
+                *doc_freqs.entry(u).or_insert(0) += 1;
+            }
+            doc_term_counts.push((r_idx, tf, terms.len()));
+        }
+        // Index description
+        let desc_terms = tokenize_bm25(&recipe.description);
+        if !desc_terms.is_empty() {
+            total_docs += 1;
+            total_length += desc_terms.len();
+            let mut tf = HashMap::new();
+            let mut unique_in_doc = HashSet::new();
+            for t in &desc_terms {
+                *tf.entry(t.clone()).or_insert(0) += 1;
+                unique_in_doc.insert(t.clone());
+            }
+            for u in unique_in_doc {
+                *doc_freqs.entry(u).or_insert(0) += 1;
+            }
+            doc_term_counts.push((r_idx, tf, desc_terms.len()));
+        }
+        // Index recipe name
+        let name_terms = tokenize_bm25(&recipe.name);
+        if !name_terms.is_empty() {
+            total_docs += 1;
+            total_length += name_terms.len();
+            let mut tf = HashMap::new();
+            let mut unique_in_doc = HashSet::new();
+            for t in &name_terms {
+                *tf.entry(t.clone()).or_insert(0) += 1;
+                unique_in_doc.insert(t.clone());
+            }
+            for u in unique_in_doc {
+                *doc_freqs.entry(u).or_insert(0) += 1;
+            }
+            doc_term_counts.push((r_idx, tf, name_terms.len()));
+        }
+    }
+
+    if total_docs == 0 {
+        return (
+            RouteDecision::Ambiguous {
+                top_candidates: default_top_candidates(recipes),
+            },
+            focus,
+        );
+    }
+
+    let avgdl = total_length as f64 / total_docs as f64;
+    let k1 = 1.2f64;
+    let b = 0.75f64;
+
+    let mut recipe_exemplar_scores: HashMap<usize, Vec<f64>> = HashMap::new();
+
+    for &(r_idx, ref tf, doc_len) in &doc_term_counts {
+        let mut doc_score = 0.0f64;
+        let dl_norm = 1.0 - b + b * (doc_len as f64 / avgdl);
+
+        for q in &query_terms {
+            if let Some(&freq) = tf.get(q) {
+                let df = doc_freqs.get(q).copied().unwrap_or(1);
+                let idf = ((total_docs as f64 - df as f64 + 0.5) / (df as f64 + 0.5) + 1.0).ln();
+                let tf_norm = (freq as f64 * (k1 + 1.0)) / (freq as f64 + k1 * dl_norm);
+                doc_score += idf * tf_norm;
             }
         }
-        exemplar_scores.push((recipe, best_exemplar_score));
-    }
 
-    exemplar_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-
-    let top_scores: Vec<f64> = exemplar_scores.iter().take(3).map(|s| s.1).collect();
-    let max_score = top_scores.first().copied().unwrap_or(0.0);
-
-    if max_score > 0.0 {
-        let exp_scores: Vec<f64> = top_scores.iter().map(|&s| (s * 5.0).exp()).collect();
-        let sum_exp: f64 = exp_scores.iter().sum();
-        let conf = if sum_exp > 0.0 { exp_scores[0] / sum_exp } else { 0.0 };
-
-        if conf >= 0.6 {
-            return (
-                RouteDecision::Selected {
-                    recipe: exemplar_scores[0].0.clone(),
-                    confidence: conf,
-                },
-                focus,
-            );
+        if doc_score > 0.0 {
+            recipe_exemplar_scores
+                .entry(r_idx)
+                .or_default()
+                .push(doc_score);
         }
     }
 
-    let candidates = exemplar_scores
-        .into_iter()
-        .take(3)
-        .map(|(r, score)| (r.name.clone(), r.description.clone(), score))
-        .collect();
+    let mut scored_recipes: Vec<(&Recipe, f64)> = Vec::new();
+    for (r_idx, recipe) in recipes.iter().enumerate() {
+        let bm25_score = if let Some(mut r_scores) = recipe_exemplar_scores.remove(&r_idx) {
+            r_scores.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+            let s1 = r_scores.first().copied().unwrap_or(0.0);
+            let s2 = r_scores.get(1).copied().unwrap_or(0.0);
+            let s3 = r_scores.get(2).copied().unwrap_or(0.0);
+            s1 + 0.4 * s2 + 0.2 * s3
+        } else {
+            0.0
+        };
+        // Blend in rule-based candidate score if available
+        let rule_score = scores.get(recipe.name.as_str()).copied().unwrap_or(0.0);
+        let combined_score = rule_score + bm25_score * 2.0;
+        scored_recipes.push((recipe, combined_score));
+    }
 
-    (
-        RouteDecision::Ambiguous {
-            top_candidates: candidates,
-        },
-        focus,
-    )
+    scored_recipes.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+    let top1 = scored_recipes.first().copied();
+    let top2 = scored_recipes.get(1).copied();
+
+    match (top1, top2) {
+        (Some((r1, s1)), Some((r2, s2))) if s1 > 0.0 => {
+            let margin = s1 - s2;
+            let ratio = if s2 > 0.0 { s1 / s2 } else { 2.0 };
+            if ratio >= 1.20 || margin >= 0.5 {
+                let conf = (s1 / (s1 + s2)).min(0.95);
+                (
+                    RouteDecision::Selected {
+                        recipe: r1.clone(),
+                        confidence: conf,
+                    },
+                    focus,
+                )
+            } else {
+                let candidates = vec![
+                    (r1.name.clone(), r1.description.clone(), s1),
+                    (r2.name.clone(), r2.description.clone(), s2),
+                ];
+                (
+                    RouteDecision::Ambiguous {
+                        top_candidates: candidates,
+                    },
+                    focus,
+                )
+            }
+        }
+        (Some((r1, s1)), None) if s1 > 0.0 => (
+            RouteDecision::Selected {
+                recipe: r1.clone(),
+                confidence: 0.90,
+            },
+            focus,
+        ),
+        _ => (
+            RouteDecision::Ambiguous {
+                top_candidates: default_top_candidates(recipes),
+            },
+            focus,
+        ),
+    }
+}
+
+fn stem_bm25(s: &str) -> String {
+    let mut w = s.to_string();
+    if w.ends_with("ing") && w.len() > 5 {
+        w.truncate(w.len() - 3);
+    } else if (w.ends_with("ed") || w.ends_with("es")) && w.len() > 4 {
+        w.truncate(w.len() - 2);
+    } else if w.ends_with('s') && !w.ends_with("ss") && w.len() > 3 {
+        w.truncate(w.len() - 1);
+    }
+    if w.ends_with("tion") && w.len() > 6 {
+        w.truncate(w.len() - 4);
+    } else if w.ends_with("tions") && w.len() > 7 {
+        w.truncate(w.len() - 5);
+    }
+    w
+}
+
+fn tokenize_bm25(text: &str) -> Vec<String> {
+    const STOP_WORDS: &[&str] = &[
+        "the", "a", "an", "in", "on", "at", "is", "are", "was", "were", "to", "of", "for", "with",
+        "by", "and", "or", "but", "that", "this", "it", "as", "be", "from", "has", "have", "had",
+        "which", "their", "will", "can", "they", "my", "me", "i", "we", "our", "you", "your",
+        "what", "how", "why", "who", "all", "any", "some", "into", "over", "under", "about",
+    ];
+    text.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '/')
+        .filter(|w| w.len() >= 2)
+        .map(|w| w.to_lowercase())
+        .filter(|w| !STOP_WORDS.contains(&w.as_str()))
+        .map(|w| stem_bm25(&w))
+        .collect()
 }
 
 fn has_code_identifier(task: &str) -> bool {
+    const COMMON_HYPHENATED: &[&str] = &[
+        "high-level",
+        "low-level",
+        "end-to-end",
+        "step-by-step",
+        "built-in",
+        "real-time",
+        "read-only",
+        "well-known",
+        "out-of-tree",
+    ];
     task.split_whitespace().any(|w| {
         let clean = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-');
+        if COMMON_HYPHENATED.contains(&clean.to_lowercase().as_str()) {
+            return false;
+        }
         let is_camel = clean.len() >= 3 && {
             let chars: Vec<char> = clean.chars().collect();
             chars.iter().any(|c| c.is_lowercase())
                 && chars.iter().filter(|c| c.is_uppercase()).count() >= 2
         };
-        let is_snake = clean.contains('_') && clean.split('_').filter(|p| !p.is_empty()).count() >= 2;
-        let is_dotted = clean.contains('.') && clean.split('.').filter(|p| !p.is_empty()).count() >= 2;
-        let is_kebab = clean.contains('-') && clean.split('-').filter(|p| !p.is_empty()).count() >= 2;
+        let is_snake =
+            clean.contains('_') && clean.split('_').filter(|p| !p.is_empty()).count() >= 2;
+        let is_dotted =
+            clean.contains('.') && clean.split('.').filter(|p| !p.is_empty()).count() >= 2;
+        let is_kebab =
+            clean.contains('-') && clean.split('-').filter(|p| !p.is_empty()).count() >= 2;
         is_camel || is_snake || is_dotted || is_kebab
     })
 }
@@ -530,24 +692,4 @@ fn default_top_candidates(recipes: &[Recipe]) -> Vec<(String, String, f64)> {
         .take(3)
         .map(|r| (r.name.clone(), r.description.clone(), 0.33))
         .collect()
-}
-
-fn tokenize(text: &str) -> HashSet<String> {
-    let stop_words: HashSet<&str> = [
-        "the", "a", "an", "in", "on", "at", "is", "are", "was", "were", "to", "of",
-        "for", "with", "by", "and", "or", "but", "that", "this", "it", "as", "be",
-        "from", "has", "have", "had", "which", "their", "will", "can", "they", "my",
-        "me", "i", "we", "our", "you", "your", "project", "code", "file",
-    ]
-    .into_iter()
-    .collect();
-
-    let mut words = HashSet::new();
-    for token in text.split(|c: char| !c.is_alphanumeric()) {
-        let lower = token.to_lowercase();
-        if lower.len() >= 3 && !stop_words.contains(lower.as_str()) {
-            words.insert(lower);
-        }
-    }
-    words
 }

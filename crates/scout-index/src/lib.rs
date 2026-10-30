@@ -21,7 +21,9 @@ use xxhash_rust::xxh3::xxh3_64;
 
 pub mod temporal;
 
-pub use temporal::{index_temporal_coupling, mine_git_history, query_coupling_warnings, TemporalCoupling};
+pub use temporal::{
+    index_temporal_coupling, mine_git_history, query_coupling_warnings, TemporalCoupling,
+};
 
 pub const DEFAULT_MAX_FILE_SIZE: u64 = 2 * 1024 * 1024; // 2 MB
 pub const BINARY_CHECK_BYTES: usize = 8192; // 8 KB
@@ -115,35 +117,57 @@ impl Index {
             }
         }
 
-        // 2. Walk directory honoring .gitignore, skipping special directories
+        // 2. Walk directory honoring .gitignore, .scoutignore, and config.index.ignore, skipping special directories
+        let config = scout_core::ScoutConfig::load(&self.root);
+        let mut builder_ig = ignore::gitignore::GitignoreBuilder::new(&self.root);
+        for pat in &config.index.ignore {
+            let _ = builder_ig.add_line(None, pat);
+        }
+        let custom_ignore = builder_ig.build().ok();
+
         let mut builder = WalkBuilder::new(&self.root);
         builder
             .hidden(false)
             .git_ignore(true)
             .git_global(true)
             .git_exclude(true)
-            .filter_entry(|entry| {
-                if entry.file_type().is_some_and(|ft| ft.is_dir()) {
-                    let name = entry.file_name().to_str().unwrap_or("");
-                    if name == ".git"
-                        || name == ".scout"
-                        || name == "target"
-                        || name == "node_modules"
-                        || name == "bin"
-                        || name == "obj"
-                        || name == "dist"
-                        || name == "build"
-                        || name == "wwwroot"
-                    {
-                        return false;
+            .add_custom_ignore_filename(".scoutignore")
+            .filter_entry({
+                let gi = custom_ignore.clone();
+                move |entry| {
+                    if let Some(ref g) = gi {
+                        let is_dir = entry.file_type().is_some_and(|ft| ft.is_dir());
+                        if g.matched(entry.path(), is_dir).is_ignore() {
+                            return false;
+                        }
                     }
+                    if entry.file_type().is_some_and(|ft| ft.is_dir()) {
+                        let name = entry.file_name().to_str().unwrap_or("");
+                        if name == ".git"
+                            || name == ".scout"
+                            || name == "target"
+                            || name == "node_modules"
+                            || name == "bin"
+                            || name == "obj"
+                            || name == "dist"
+                            || name == "build"
+                            || name == "wwwroot"
+                        {
+                            return false;
+                        }
+                    }
+                    true
                 }
-                true
             });
 
         let mut entries = Vec::new();
         for e in builder.build().flatten() {
             if e.file_type().is_some_and(|ft| ft.is_file()) {
+                if let Some(ref g) = custom_ignore {
+                    if g.matched(e.path(), false).is_ignore() {
+                        continue;
+                    }
+                }
                 entries.push(e);
             }
         }
@@ -318,7 +342,11 @@ impl Index {
             removed,
             ms: elapsed,
             incomplete,
-            indexed_files: if incomplete { processed_count } else { total_files },
+            indexed_files: if incomplete {
+                processed_count
+            } else {
+                total_files
+            },
             total_files,
         })
     }
@@ -326,7 +354,9 @@ impl Index {
     /// Retrieve all indexed files from the database.
     pub fn files(&self) -> Result<Vec<FileRecord>> {
         let conn = self.store.conn();
-        let mut stmt = conn.prepare("SELECT path, size, mtime_ns, hash, lang, indexed_at FROM files ORDER BY path")?;
+        let mut stmt = conn.prepare(
+            "SELECT path, size, mtime_ns, hash, lang, indexed_at FROM files ORDER BY path",
+        )?;
         let rows = stmt.query_map([], |row| {
             let lang_str: String = row.get(4)?;
             let lang = Lang::from_str(&lang_str).unwrap_or(Lang::Other);
@@ -417,9 +447,15 @@ mod tests {
 
         let files = index.files().unwrap();
         assert_eq!(files.len(), 3);
-        assert!(files.iter().any(|f| f.path == "src/main.rs" && f.lang == Lang::Rust));
-        assert!(files.iter().any(|f| f.path == "src/lib.rs" && f.lang == Lang::Rust));
-        assert!(files.iter().any(|f| f.path == "README.md" && f.lang == Lang::Other));
+        assert!(files
+            .iter()
+            .any(|f| f.path == "src/main.rs" && f.lang == Lang::Rust));
+        assert!(files
+            .iter()
+            .any(|f| f.path == "src/lib.rs" && f.lang == Lang::Rust));
+        assert!(files
+            .iter()
+            .any(|f| f.path == "README.md" && f.lang == Lang::Other));
 
         // Warm refresh without changes
         let warm_stats = index.refresh().unwrap();

@@ -18,12 +18,73 @@ pub struct TypeShape {
 }
 
 const COMMON_BUILTINS: &[&str] = &[
-    "Option", "Result", "Vec", "String", "str", "bool", "char", "u8", "u16", "u32", "u64", "u128", "usize",
-    "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64", "Box", "Arc", "Rc", "Cell", "RefCell",
-    "Mutex", "RwLock", "HashMap", "HashSet", "BTreeMap", "BTreeSet", "None", "Some", "Ok", "Err",
-    "Self", "Task", "List", "Dictionary", "IEnumerable", "IList", "Action", "Func", "Array", "Promise",
-    "Record", "Map", "Set", "Error", "int", "string", "boolean", "number", "void", "any", "unknown", "never",
-    "True", "False", "Exception", "Tuple", "int32", "int64", "float32", "float64", "byte",
+    "Option",
+    "Result",
+    "Vec",
+    "String",
+    "str",
+    "bool",
+    "char",
+    "u8",
+    "u16",
+    "u32",
+    "u64",
+    "u128",
+    "usize",
+    "i8",
+    "i16",
+    "i32",
+    "i64",
+    "i128",
+    "isize",
+    "f32",
+    "f64",
+    "Box",
+    "Arc",
+    "Rc",
+    "Cell",
+    "RefCell",
+    "Mutex",
+    "RwLock",
+    "HashMap",
+    "HashSet",
+    "BTreeMap",
+    "BTreeSet",
+    "None",
+    "Some",
+    "Ok",
+    "Err",
+    "Self",
+    "Task",
+    "List",
+    "Dictionary",
+    "IEnumerable",
+    "IList",
+    "Action",
+    "Func",
+    "Array",
+    "Promise",
+    "Record",
+    "Map",
+    "Set",
+    "Error",
+    "int",
+    "string",
+    "boolean",
+    "number",
+    "void",
+    "any",
+    "unknown",
+    "never",
+    "True",
+    "False",
+    "Exception",
+    "Tuple",
+    "int32",
+    "int64",
+    "float32",
+    "float64",
+    "byte",
 ];
 
 /// Extract potential custom type identifiers referenced in a signature or code block.
@@ -220,7 +281,8 @@ pub fn build_type_shapes_section(
         return None;
     }
 
-    let shapes = resolve_type_shapes_for_symbols(conn, root, &resolved_symbols, effective_depth).ok()?;
+    let shapes =
+        resolve_type_shapes_for_symbols(conn, root, &resolved_symbols, effective_depth).ok()?;
     if shapes.is_empty() {
         return None;
     }
@@ -230,12 +292,15 @@ pub fn build_type_shapes_section(
     if token_count > budget {
         // If the complete text exceeds the whole budget, attempt depth 1 fallback
         if effective_depth > 1 {
-            let depth1_shapes: Vec<TypeShape> = shapes.into_iter().filter(|s| s.depth == 1).collect();
+            let depth1_shapes: Vec<TypeShape> =
+                shapes.into_iter().filter(|s| s.depth == 1).collect();
             if !depth1_shapes.is_empty() {
                 let fallback_text = format_type_shapes_section(&depth1_shapes, 1);
                 if scout_pack::tokens::count(&fallback_text) <= budget {
                     let mut section = scout_core::Section::new("Type Shapes in Scope", false);
-                    section.items.push(scout_core::Item::new(fallback_text, 8.5));
+                    section
+                        .items
+                        .push(scout_core::Item::new(fallback_text, 8.5));
                     return Some(section);
                 }
             }
@@ -244,7 +309,9 @@ pub fn build_type_shapes_section(
     }
 
     let mut section = scout_core::Section::new("Type Shapes in Scope", false);
-    section.items.push(scout_core::Item::new(type_sec_text, 8.5));
+    section
+        .items
+        .push(scout_core::Item::new(type_sec_text, 8.5));
     Some(section)
 }
 
@@ -318,27 +385,43 @@ pub struct OrderItem {
         .unwrap();
 
         // Depth 1: should only resolve Order
-        let shapes_d1 = resolve_type_shapes_for_symbols(&conn, root, &["Order".to_string()], 1).unwrap();
+        let shapes_d1 =
+            resolve_type_shapes_for_symbols(&conn, root, &["Order".to_string()], 1).unwrap();
         assert_eq!(shapes_d1.len(), 1);
         assert_eq!(shapes_d1[0].name, "Order");
         assert_eq!(shapes_d1[0].depth, 1);
 
         // Depth 2: should resolve Order (depth 1) AND OrderItem (depth 2)
-        let shapes_d2 = resolve_type_shapes_for_symbols(&conn, root, &["Order".to_string()], 2).unwrap();
-        assert_eq!(shapes_d2.len(), 2, "Must resolve both levels in 2-level struct chain");
+        let shapes_d2 =
+            resolve_type_shapes_for_symbols(&conn, root, &["Order".to_string()], 2).unwrap();
+        assert_eq!(
+            shapes_d2.len(),
+            2,
+            "Must resolve both levels in 2-level struct chain"
+        );
         assert_eq!(shapes_d2[0].name, "Order");
         assert_eq!(shapes_d2[0].depth, 1);
         assert_eq!(shapes_d2[1].name, "OrderItem");
         assert_eq!(shapes_d2[1].depth, 2);
 
         // Verify section formatting and budget constraint
-        let section = build_type_shapes_section(&conn, root, &[scout_core::Section {
-            title: "Diagnose".to_string(),
-            stable: false,
-            items: vec![scout_core::Item::new("found unmatched Order struct in handler", 1.0)],
-            handle: None,
-            elided: 0,
-        }], 2, 500).expect("Type shapes section should be created");
+        let section = build_type_shapes_section(
+            &conn,
+            root,
+            &[scout_core::Section {
+                title: "Diagnose".to_string(),
+                stable: false,
+                items: vec![scout_core::Item::new(
+                    "found unmatched Order struct in handler",
+                    1.0,
+                )],
+                handle: None,
+                elided: 0,
+            }],
+            2,
+            500,
+        )
+        .expect("Type shapes section should be created");
 
         assert_eq!(section.title, "Type Shapes in Scope");
         let content = &section.items[0].text;

@@ -31,16 +31,14 @@ pub fn execute_recipe(recipe: &Recipe, ctx: &ExecutionContext) -> Result<Brief> 
     let raw_tokens = unreduced + extra_raw;
     let quotas = recipe.get_quotas();
     Ok(scout_brief::assemble_with_quotas(
-        ctx.task,
-        sections,
-        raw_tokens,
-        ctx.budget,
-        elapsed,
-        &quotas,
+        ctx.task, sections, raw_tokens, ctx.budget, elapsed, &quotas,
     ))
 }
 
-pub fn collect_recipe_sections(recipe: &Recipe, ctx: &ExecutionContext) -> Result<(Vec<Section>, usize)> {
+pub fn collect_recipe_sections(
+    recipe: &Recipe,
+    ctx: &ExecutionContext,
+) -> Result<(Vec<Section>, usize)> {
     let mut sections = Vec::new();
     let mut raw_tokens = 0;
 
@@ -62,8 +60,19 @@ pub fn collect_recipe_sections(recipe: &Recipe, ctx: &ExecutionContext) -> Resul
     let step_order = build_execution_order(&recipe.steps)?;
     let mut step_outputs: HashMap<String, Value> = HashMap::new();
 
+    // Step excerpts are single items that the assembler keeps or drops whole. Dividing the full
+    // budget among them leaves no room for the Workspace section and the section headers, so the
+    // last excerpt would be dropped entirely. Reserve that fixed overhead first.
+    let fixed_tokens: usize = sections
+        .iter()
+        .flat_map(|sec| sec.items.iter())
+        .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+        .sum();
+    let overhead = fixed_tokens + 40 * recipe.steps.len() + 60;
+    let usable_budget = ctx.budget.saturating_sub(overhead).max(ctx.budget / 2);
+
     let quotas = recipe.get_quotas();
-    let per_step_budget = (ctx.budget / recipe.steps.len().max(1)).max(400);
+    let per_step_budget = (usable_budget / recipe.steps.len().max(1)).max(400);
 
     for step in step_order {
         let step_weight = quotas
@@ -71,7 +80,7 @@ pub fn collect_recipe_sections(recipe: &Recipe, ctx: &ExecutionContext) -> Resul
             .or_else(|| quotas.get(&step.tool))
             .copied();
         let step_budget = match step_weight {
-            Some(w) => ((ctx.budget as f64 * w) as usize).max(300),
+            Some(w) => ((usable_budget as f64 * w) as usize).max(300),
             None => per_step_budget,
         };
         match execute_step(step, ctx, &step_outputs, step_budget, &recipe.name) {
@@ -168,9 +177,15 @@ fn execute_step(
 
     match step.tool.as_str() {
         "run" => {
-            let cmd_template = step.args.get("command").and_then(|v| v.as_str()).unwrap_or("");
-            if (cmd_template.contains("{{build_command}}") && ctx.project_info.build_command.is_none())
-                || (cmd_template.contains("{{test_command}}") && ctx.project_info.test_command.is_none())
+            let cmd_template = step
+                .args
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if (cmd_template.contains("{{build_command}}")
+                && ctx.project_info.build_command.is_none())
+                || (cmd_template.contains("{{test_command}}")
+                    && ctx.project_info.test_command.is_none())
             {
                 sections.push(Section {
                     title: "Run Skipped".to_string(),
@@ -186,13 +201,22 @@ fn execute_step(
 
             if !resolved_cmd.trim().is_empty() {
                 let warm_report = if cmd_template.contains("{{build_command}}") {
-                    if let Some(client) = scout_daemon::DaemonClient::connect(ctx.root, Duration::from_millis(15)) {
+                    if let Some(client) =
+                        scout_daemon::DaemonClient::connect(ctx.root, Duration::from_millis(15))
+                    {
                         if let Ok(Some(warm_diags)) = client.get_warm_diagnostics(30) {
-                            let exit_code = if warm_diags.is_empty() { Some(0) } else { Some(1) };
+                            let exit_code = if warm_diags.is_empty() {
+                                Some(0)
+                            } else {
+                                Some(1)
+                            };
                             let summary = if warm_diags.is_empty() {
                                 Some("Warm check passed (shadow runner)".to_string())
                             } else {
-                                Some(format!("Warm check found {} diagnostics (shadow runner)", warm_diags.len()))
+                                Some(format!(
+                                    "Warm check found {} diagnostics (shadow runner)",
+                                    warm_diags.len()
+                                ))
                             };
                             Some(scout_shell::RunReport {
                                 command: resolved_cmd.clone(),
@@ -208,6 +232,7 @@ fn execute_step(
                                 excerpt: None,
                                 raw_handle: None,
                                 raw_tokens: 0,
+                                delta: None,
                             })
                         } else {
                             None
@@ -233,19 +258,35 @@ fn execute_step(
                 };
 
                 let sec = run_section(&report);
-                let sec_toks: usize = sec.items.iter().map(|it| scout_pack::tokens::count(&scout_brief::render_item(it))).sum();
+                let sec_toks: usize = sec
+                    .items
+                    .iter()
+                    .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+                    .sum();
                 raw_tokens += report.raw_tokens.saturating_sub(sec_toks);
                 sections.push(sec);
                 output_value = serde_json::to_value(&report)?;
             }
         }
         "search" => {
-            let q_template = step.args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+            let q_template = step
+                .args
+                .get("query")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             let resolved_q = resolve_vars(q_template, ctx, outputs, None);
-            let limit = step.args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+            let limit = step
+                .args
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10) as usize;
 
             let res = scout_search::search(ctx.root, &resolved_q, limit, budget, false)?;
-            let sec_toks: usize = res.items.iter().map(|it| scout_pack::tokens::count(&scout_brief::render_item(it))).sum();
+            let sec_toks: usize = res
+                .items
+                .iter()
+                .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+                .sum();
             raw_tokens += res.raw_tokens.saturating_sub(sec_toks);
             sections.push(Section {
                 title: format!("Search: \"{}\"", resolved_q),
@@ -259,9 +300,20 @@ fn execute_step(
         "map" => {
             if let Some(ref s) = ctx.store {
                 let graph = RefGraph::build(s.conn())?;
-                let contracts = step.args.get("contracts").and_then(|v| v.as_bool())
+                let contracts = step
+                    .args
+                    .get("contracts")
+                    .and_then(|v| v.as_bool())
                     .unwrap_or(recipe_name == "explore" || recipe_name == "onboard");
-                let map = scout_code::build_repo_map_with_contracts(s.conn(), &graph, budget, None, None, contracts, Some(ctx.root))?;
+                let map = scout_code::build_repo_map_with_contracts(
+                    s.conn(),
+                    &graph,
+                    budget,
+                    None,
+                    None,
+                    contracts,
+                    Some(ctx.root),
+                )?;
                 let sec_item = Item::new(map.text.clone(), 1.0);
                 let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&sec_item));
                 raw_tokens += map.raw_tokens.saturating_sub(sec_toks);
@@ -279,10 +331,15 @@ fn execute_step(
             // Handle for_each or single target
             if let Some(ref for_each_expr) = step.for_each {
                 let items = evaluate_for_each(for_each_expr, outputs);
-                let target_template = step.args.get("target").and_then(|v| v.as_str()).unwrap_or("");
+                let target_template = step
+                    .args
+                    .get("target")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
 
                 for item_val in items {
-                    let resolved_target = resolve_vars(target_template, ctx, outputs, Some(&item_val));
+                    let resolved_target =
+                        resolve_vars(target_template, ctx, outputs, Some(&item_val));
                     if resolved_target.contains("{{") && resolved_target.contains("}}") {
                         sections.push(Section {
                             title: "Expand Skipped".to_string(),
@@ -301,12 +358,26 @@ fn execute_step(
                     let mut folded_item: Option<(String, usize, String)> = None;
 
                     // Extract file and line from item_val or resolved_target
-                    let mut file_str = item_val.get("file").and_then(|v| v.as_str())
-                        .or_else(|| item_val.get("source").and_then(|s| s.get("path")).and_then(|v| v.as_str()))
+                    let mut file_str = item_val
+                        .get("file")
+                        .and_then(|v| v.as_str())
+                        .or_else(|| {
+                            item_val
+                                .get("source")
+                                .and_then(|s| s.get("path"))
+                                .and_then(|v| v.as_str())
+                        })
                         .or_else(|| resolved_target.split(':').next());
-                    let mut line_val = item_val.get("line").and_then(|v| v.as_u64())
+                    let mut line_val = item_val
+                        .get("line")
+                        .and_then(|v| v.as_u64())
                         .or_else(|| item_val.get("line_start").and_then(|v| v.as_u64()))
-                        .or_else(|| item_val.get("source").and_then(|s| s.get("line")).and_then(|v| v.as_u64()));
+                        .or_else(|| {
+                            item_val
+                                .get("source")
+                                .and_then(|s| s.get("line"))
+                                .and_then(|v| v.as_u64())
+                        });
 
                     if line_val.is_none() {
                         if let Some(detail) = item_val.get("detail").and_then(|v| v.as_str()) {
@@ -318,7 +389,9 @@ fn execute_step(
                     }
 
                     if line_val.is_none() {
-                        line_val = resolved_target.split(':').nth(1)
+                        line_val = resolved_target
+                            .split(':')
+                            .nth(1)
                             .and_then(|r| r.split('-').next())
                             .and_then(|l| l.parse::<u64>().ok());
                     }
@@ -337,7 +410,9 @@ fn execute_step(
                             if scout_code::get_language(lang).is_some() {
                                 let target_line = l as usize;
                                 let mut used_slice = false;
-                                if let Ok(slice_res) = scout_code::backward_slice_file(&fp, target_line, None) {
+                                if let Ok(slice_res) =
+                                    scout_code::backward_slice_file(&fp, target_line, None)
+                                {
                                     if slice_res.total_function_lines > 60 {
                                         folded_item = Some((
                                             f.to_string(),
@@ -362,7 +437,8 @@ fn execute_step(
                                         target_e,
                                         ctx.store.as_ref(),
                                     ) {
-                                        folded_item = Some((f.to_string(), target_s, res.folded_text));
+                                        folded_item =
+                                            Some((f.to_string(), target_s, res.folded_text));
                                     }
                                 }
                             }
@@ -370,12 +446,14 @@ fn execute_step(
                     }
 
                     if let Some((f_path, f_line, folded_text)) = folded_item {
-                        let item = Item::new(folded_text.clone(), 1.0).with_source(Provenance::File {
-                            path: f_path.clone(),
-                            line: Some(f_line as u32),
-                        });
+                        let item =
+                            Item::new(folded_text.clone(), 1.0).with_source(Provenance::File {
+                                path: f_path.clone(),
+                                line: Some(f_line as u32),
+                            });
                         let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&item));
-                        raw_tokens += scout_pack::tokens::count(&folded_text).saturating_sub(sec_toks);
+                        raw_tokens +=
+                            scout_pack::tokens::count(&folded_text).saturating_sub(sec_toks);
                         sections.push(Section {
                             title: format!("Expand: {}:{}", f_path, line_val.unwrap_or(1)),
                             stable: false,
@@ -393,8 +471,10 @@ fn execute_step(
                             } else {
                                 Item::new(exp.text.clone(), 1.0)
                             };
-                            let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&item));
-                            raw_tokens += scout_pack::tokens::count(&exp.text).saturating_sub(sec_toks);
+                            let sec_toks =
+                                scout_pack::tokens::count(&scout_brief::render_item(&item));
+                            raw_tokens +=
+                                scout_pack::tokens::count(&exp.text).saturating_sub(sec_toks);
                             sections.push(Section {
                                 title: format!("Expand: {}", resolved_target),
                                 stable: false,
@@ -406,7 +486,11 @@ fn execute_step(
                     }
                 }
             } else {
-                let target_template = step.args.get("target").and_then(|v| v.as_str()).unwrap_or("");
+                let target_template = step
+                    .args
+                    .get("target")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
                 let resolved_target = resolve_vars(target_template, ctx, outputs, None);
                 if resolved_target.contains("{{") && resolved_target.contains("}}") {
                     sections.push(Section {
@@ -436,7 +520,9 @@ fn execute_step(
                             if scout_code::get_language(lang).is_some() {
                                 if let Some((start, end)) = parse_line_range_simple(range_str) {
                                     let mut used_slice = false;
-                                    if let Ok(slice_res) = scout_code::backward_slice_file(&fp, start, None) {
+                                    if let Ok(slice_res) =
+                                        scout_code::backward_slice_file(&fp, start, None)
+                                    {
                                         if slice_res.total_function_lines > 60 {
                                             folded_item = Some((
                                                 path_str.to_string(),
@@ -459,7 +545,11 @@ fn execute_step(
                                             end,
                                             ctx.store.as_ref(),
                                         ) {
-                                            folded_item = Some((path_str.to_string(), start, res.folded_text));
+                                            folded_item = Some((
+                                                path_str.to_string(),
+                                                start,
+                                                res.folded_text,
+                                            ));
                                         }
                                     }
                                 }
@@ -468,12 +558,14 @@ fn execute_step(
                     }
 
                     if let Some((f_path, f_line, folded_text)) = folded_item {
-                        let item = Item::new(folded_text.clone(), 1.0).with_source(Provenance::File {
-                            path: f_path.clone(),
-                            line: Some(f_line as u32),
-                        });
+                        let item =
+                            Item::new(folded_text.clone(), 1.0).with_source(Provenance::File {
+                                path: f_path.clone(),
+                                line: Some(f_line as u32),
+                            });
                         let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&item));
-                        raw_tokens += scout_pack::tokens::count(&folded_text).saturating_sub(sec_toks);
+                        raw_tokens +=
+                            scout_pack::tokens::count(&folded_text).saturating_sub(sec_toks);
                         sections.push(Section {
                             title: format!("Expand: {}", resolved_target),
                             stable: false,
@@ -506,7 +598,11 @@ fn execute_step(
             }
         }
         "hotspots" => {
-            let limit = step.args.get("limit").and_then(|v| v.as_u64()).unwrap_or(15) as usize;
+            let limit = step
+                .args
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(15) as usize;
             let output = std::process::Command::new("git")
                 .args(["log", "--name-only", "--pretty=format:", "-n", "200"])
                 .current_dir(ctx.root)
@@ -537,7 +633,10 @@ fn execute_step(
                     })
                     .collect();
 
-                let sec_toks: usize = items.iter().map(|it| scout_pack::tokens::count(&scout_brief::render_item(it))).sum();
+                let sec_toks: usize = items
+                    .iter()
+                    .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+                    .sum();
                 raw_tokens += scout_pack::tokens::count(&text).saturating_sub(sec_toks);
 
                 sections.push(Section {
@@ -550,7 +649,11 @@ fn execute_step(
             }
         }
         "web_search" => {
-            let q_template = step.args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+            let q_template = step
+                .args
+                .get("query")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             let resolved_q = resolve_vars(q_template, ctx, outputs, None);
             let fetch = step.args.get("fetch").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
 
@@ -558,7 +661,8 @@ fn execute_step(
             let mut items = Vec::new();
             let mut raw_web = 0;
             for hit in &res.hits {
-                raw_web += scout_pack::tokens::count(&hit.title) + scout_pack::tokens::count(&hit.snippet);
+                raw_web +=
+                    scout_pack::tokens::count(&hit.title) + scout_pack::tokens::count(&hit.snippet);
                 items.push(
                     Item::new(
                         format!("[{}]({}): {}", hit.title, hit.url, hit.snippet),
@@ -569,7 +673,10 @@ fn execute_step(
                     }),
                 );
             }
-            let sec_toks: usize = items.iter().map(|it| scout_pack::tokens::count(&scout_brief::render_item(it))).sum();
+            let sec_toks: usize = items
+                .iter()
+                .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+                .sum();
             raw_tokens += raw_web.saturating_sub(sec_toks);
             sections.push(Section {
                 title: format!("Web Search: \"{}\"", resolved_q),
@@ -625,11 +732,27 @@ fn resolve_vars(
             }
         }
 
-        let mut file_opt = item_val.get("file").and_then(|v| v.as_str()).map(|s| s.to_string())
-            .or_else(|| item_val.get("source").and_then(|s| s.get("path")).and_then(|v| v.as_str()).map(|s| s.to_string()));
-        let mut line_opt = item_val.get("line_start").and_then(|v| v.as_u64())
+        let mut file_opt = item_val
+            .get("file")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .or_else(|| {
+                item_val
+                    .get("source")
+                    .and_then(|s| s.get("path"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+            });
+        let mut line_opt = item_val
+            .get("line_start")
+            .and_then(|v| v.as_u64())
             .or_else(|| item_val.get("line").and_then(|v| v.as_u64()))
-            .or_else(|| item_val.get("source").and_then(|s| s.get("line")).and_then(|v| v.as_u64()));
+            .or_else(|| {
+                item_val
+                    .get("source")
+                    .and_then(|s| s.get("line"))
+                    .and_then(|v| v.as_u64())
+            });
 
         // If this is a failing_test without file/line, try resolving via symbol lookup then detail fallback
         if (file_opt.is_none() || line_opt.is_none()) && item_val.get("name").is_some() {
@@ -646,8 +769,12 @@ fn resolve_vars(
                     |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64)),
                 );
                 if let Ok((p, l)) = sym_query {
-                    if file_opt.is_none() { file_opt = Some(p); }
-                    if line_opt.is_none() { line_opt = Some(l); }
+                    if file_opt.is_none() {
+                        file_opt = Some(p);
+                    }
+                    if line_opt.is_none() {
+                        line_opt = Some(l);
+                    }
                 }
             }
 
@@ -656,15 +783,16 @@ fn resolve_vars(
                 if let Some(detail) = item_val.get("detail").and_then(|v| v.as_str()) {
                     if let Some((raw_p, parsed_line)) = extract_file_line_from_detail(detail) {
                         if file_opt.is_none() {
-                            let clean_p = if let Ok(p_buf) = std::path::Path::new(raw_p).canonicalize() {
-                                if let Ok(rel) = p_buf.strip_prefix(ctx.root) {
-                                    rel.to_string_lossy().to_string()
+                            let clean_p =
+                                if let Ok(p_buf) = std::path::Path::new(raw_p).canonicalize() {
+                                    if let Ok(rel) = p_buf.strip_prefix(ctx.root) {
+                                        rel.to_string_lossy().to_string()
+                                    } else {
+                                        raw_p.to_string()
+                                    }
                                 } else {
                                     raw_p.to_string()
-                                }
-                            } else {
-                                raw_p.to_string()
-                            };
+                                };
                             file_opt = Some(clean_p);
                         }
                         if line_opt.is_none() {
@@ -687,21 +815,25 @@ fn resolve_vars(
             let re_sub = RE_SUB.get_or_init(|| {
                 Regex::new(r"\{\{item\.(?:line|line_start)\s*-\s*(\d+)\}\}").unwrap()
             });
-            out = re_sub.replace_all(&out, |caps: &regex::Captures| {
-                let offset: u64 = caps[1].parse().unwrap_or(0);
-                let val = line.saturating_sub(offset).max(1);
-                val.to_string()
-            }).to_string();
+            out = re_sub
+                .replace_all(&out, |caps: &regex::Captures| {
+                    let offset: u64 = caps[1].parse().unwrap_or(0);
+                    let val = line.saturating_sub(offset).max(1);
+                    val.to_string()
+                })
+                .to_string();
 
             static RE_ADD: OnceLock<Regex> = OnceLock::new();
             let re_add = RE_ADD.get_or_init(|| {
                 Regex::new(r"\{\{item\.(?:line|line_start)\s*\+\s*(\d+)\}\}").unwrap()
             });
-            out = re_add.replace_all(&out, |caps: &regex::Captures| {
-                let offset: u64 = caps[1].parse().unwrap_or(0);
-                let val = line.saturating_add(offset);
-                val.to_string()
-            }).to_string();
+            out = re_add
+                .replace_all(&out, |caps: &regex::Captures| {
+                    let offset: u64 = caps[1].parse().unwrap_or(0);
+                    let val = line.saturating_add(offset);
+                    val.to_string()
+                })
+                .to_string();
         }
         if let Some(end) = item_val.get("line_end").and_then(|v| v.as_u64()) {
             out = out.replace("{{item.line_end}}", &end.to_string());

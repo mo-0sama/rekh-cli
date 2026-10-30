@@ -9,7 +9,7 @@ use scout_store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -97,11 +97,19 @@ impl McpServer {
                 error: None,
             }),
             "tools/call" => {
-                let name = req.params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let name = req
+                    .params
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
                 let args = req.params.get("arguments").cloned().unwrap_or(json!({}));
                 let (content_text, structured, is_error) = match self.call_tool(name, &args) {
                     Ok((text, data)) => (text, data, false),
-                    Err(e) => (format!("Error: {e}"), json!({ "error": e.to_string() }), true),
+                    Err(e) => (
+                        format!("Error: {e}"),
+                        json!({ "error": e.to_string() }),
+                        true,
+                    ),
                 };
                 Some(JsonRpcResponse {
                     jsonrpc: "2.0".to_string(),
@@ -150,7 +158,9 @@ impl McpServer {
                         "limit": { "type": "integer", "description": "Max hits to return", "default": 20 },
                         "regex": { "type": "boolean", "description": "Treat query as regex", "default": false },
                         "scope": { "type": "string", "description": "Optional sub-project name or path prefix scope" },
-                        "semantic": { "type": "boolean", "description": "Enable conceptual/semantic search expansion", "default": false }
+                        "semantic": { "type": "boolean", "description": "Enable conceptual/semantic search expansion", "default": false },
+                        "changed": { "type": "boolean", "description": "Filter results to uncommitted changed files", "default": false },
+                        "since": { "type": "string", "description": "Filter results to files changed since revision" }
                     },
                     "required": ["query"]
                 }
@@ -334,6 +344,31 @@ impl McpServer {
                     "required": ["file"]
                 }
             }),
+            json!({
+                "name": "scout_outline",
+                "description": "Outline file or directory: signatures only with expand handles [h:...] for folded bodies, ranked by PageRank for directories.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": { "type": "string", "description": "Target file or directory path" },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 1500 }
+                    },
+                    "required": ["path"]
+                }
+            }),
+            json!({
+                "name": "scout_history",
+                "description": "Git history of a symbol or file:line: the commits that touched it, newest first, with short hunks.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target": { "type": "string", "description": "Symbol name or path/to/file.ext:line" },
+                        "max_commits": { "type": "integer", "description": "Maximum commits to show", "default": 10 },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 1000 }
+                    },
+                    "required": ["target"]
+                }
+            }),
         ]
     }
 
@@ -344,6 +379,8 @@ impl McpServer {
             "scout_run" => self.tool_run(args),
             "scout_brief" => self.tool_brief(args),
             "scout_expand" => self.tool_expand(args),
+            "scout_outline" => self.tool_outline(args),
+            "scout_history" => self.tool_history(args),
             "scout_web_search" => self.tool_web_search(args),
             "scout_web_fetch" => self.tool_web_fetch(args),
             "scout_recall" => self.tool_recall(args),
@@ -359,21 +396,54 @@ impl McpServer {
     }
 
     fn tool_search(&self, args: &Value) -> Result<(String, Value)> {
-        let query = args.get("query").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing query"))?;
+        let query = args
+            .get("query")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing query"))?;
         let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
         let regex = args.get("regex").and_then(|v| v.as_bool()).unwrap_or(false);
         let scope = args.get("scope").and_then(|v| v.as_str());
 
-        let res = scout_search::search_scoped(&self.root, query, limit, budget, regex, scope)?;
+        let changed = args
+            .get("changed")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let since = args.get("since").and_then(|v| v.as_str());
+        let file_filter = if changed || since.is_some() {
+            Some(scout_search::git_changed_files(&self.root, changed, since)?)
+        } else {
+            None
+        };
+
+        let res = scout_search::search_filtered(
+            &self.root,
+            query,
+            limit,
+            budget,
+            regex,
+            scope,
+            file_filter.as_ref(),
+        )?;
         let section = Section {
-            title: format!("Search: \"{}\" ({} results, {}ms)", res.query, res.items.len(), res.elapsed_ms),
+            title: format!(
+                "Search: \"{}\" ({} results, {}ms)",
+                res.query,
+                res.items.len(),
+                res.elapsed_ms
+            ),
             stable: false,
             items: res.items.clone(),
             handle: None,
             elided: 0,
         };
-        let brief = assemble(&format!("search \"{query}\""), vec![section], 0, budget, res.elapsed_ms);
+        let brief = assemble(
+            &format!("search \"{query}\""),
+            vec![section],
+            0,
+            budget,
+            res.elapsed_ms,
+        );
         let markdown = render_markdown(&brief);
         let json_val = serde_json::to_value(&res)?;
         Ok((markdown, json_val))
@@ -382,7 +452,10 @@ impl McpServer {
     fn tool_map(&self, args: &Value) -> Result<(String, Value)> {
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
         let focus = args.get("focus").and_then(|v| v.as_str());
-        let contracts = args.get("contracts").and_then(|v| v.as_bool()).unwrap_or(false);
+        let contracts = args
+            .get("contracts")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let scope = args.get("scope").and_then(|v| v.as_str());
 
         let store = Store::open(&self.root)?;
@@ -402,11 +475,20 @@ impl McpServer {
     }
 
     fn tool_run(&self, args: &Value) -> Result<(String, Value)> {
-        let command = args.get("command").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing command"))?;
+        let command = args
+            .get("command")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing command"))?;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1000) as usize;
         let timeout_secs = args.get("timeout").and_then(|v| v.as_u64()).unwrap_or(600);
-        let no_cache = args.get("no_cache").and_then(|v| v.as_bool()).unwrap_or(false);
-        let allow_unsafe = args.get("allow_unsafe").and_then(|v| v.as_bool()).unwrap_or(false);
+        let no_cache = args
+            .get("no_cache")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let allow_unsafe = args
+            .get("allow_unsafe")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
 
         let opts = ExecOptions {
             cwd: self.root.clone(),
@@ -419,14 +501,23 @@ impl McpServer {
         let store = Store::open(&self.root)?;
         let report = scout_shell::execute(Some(&store), command, &opts)?;
         let section = run_section(&report);
-        let brief = assemble(command, vec![section], report.raw_tokens, budget, report.elapsed_ms);
+        let brief = assemble(
+            command,
+            vec![section],
+            report.raw_tokens,
+            budget,
+            report.elapsed_ms,
+        );
         let markdown = render_markdown(&brief);
         let json_val = serde_json::to_value(&report)?;
         Ok((markdown, json_val))
     }
 
     fn tool_brief(&self, args: &Value) -> Result<(String, Value)> {
-        let task = args.get("task").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing task"))?;
+        let task = args
+            .get("task")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing task"))?;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
         let run_cmd = args.get("run").and_then(|v| v.as_str());
         let depth = args.get("depth").and_then(|v| v.as_u64()).unwrap_or(2) as usize;
@@ -452,7 +543,13 @@ impl McpServer {
             sections.push(run_section(&report));
         }
 
-        if let Some(shape_sec) = scout_code::build_type_shapes_section(store.conn(), &self.root, &sections, depth, budget) {
+        if let Some(shape_sec) = scout_code::build_type_shapes_section(
+            store.conn(),
+            &self.root,
+            &sections,
+            depth,
+            budget,
+        ) {
             raw += scout_pack::tokens::count(&shape_sec.items[0].text);
             sections.push(shape_sec);
         }
@@ -465,7 +562,10 @@ impl McpServer {
     }
 
     fn tool_expand(&self, args: &Value) -> Result<(String, Value)> {
-        let target = args.get("target").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing target"))?;
+        let target = args
+            .get("target")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing target"))?;
         let lines = args.get("lines").and_then(|v| v.as_str());
         let grep = args.get("grep").and_then(|v| v.as_str());
 
@@ -477,22 +577,35 @@ impl McpServer {
     }
 
     fn tool_web_search(&self, args: &Value) -> Result<(String, Value)> {
-        let query = args.get("query").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing query"))?;
+        let query = args
+            .get("query")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing query"))?;
         let fetch = args.get("fetch").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
 
         let store = Store::open(&self.root).ok();
         let search_res = scout_web::web_search(query, fetch, budget, store.as_ref())?;
 
-        let mut md = format!("## Web Search: \"{query}\" ({} hits, {} pages fetched)\n\n", search_res.hits.len(), search_res.pages.len());
+        let mut md = format!(
+            "## Web Search: \"{query}\" ({} hits, {} pages fetched)\n\n",
+            search_res.hits.len(),
+            search_res.pages.len()
+        );
         for hit in &search_res.hits {
-            md.push_str(&format!("- [{}]({}): {}\n", hit.title, hit.url, hit.snippet));
+            md.push_str(&format!(
+                "- [{}]({}): {}\n",
+                hit.title, hit.url, hit.snippet
+            ));
         }
 
         if !search_res.pages.is_empty() {
             md.push_str("\n### Fetched Content\n\n");
             for page in &search_res.pages {
-                md.push_str(&format!("#### [{}]({})\n\n{}\n\n", page.title, page.url, page.markdown));
+                md.push_str(&format!(
+                    "#### [{}]({})\n\n{}\n\n",
+                    page.title, page.url, page.markdown
+                ));
             }
         }
 
@@ -501,7 +614,10 @@ impl McpServer {
     }
 
     fn tool_web_fetch(&self, args: &Value) -> Result<(String, Value)> {
-        let url = args.get("url").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing url"))?;
+        let url = args
+            .get("url")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing url"))?;
         let query = args.get("query").and_then(|v| v.as_str());
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1200) as usize;
 
@@ -509,7 +625,10 @@ impl McpServer {
         let res = scout_web::fetch_and_extract(url, query, budget, store.as_ref())?;
 
         let handle_str = res.blob_handle.as_deref().unwrap_or("none");
-        let header = format!("## [{}]({})\n*Tokens: {} (raw: {}), Handle: {}*\n\n", res.title, res.url, res.reduced_token_count, res.raw_token_count, handle_str);
+        let header = format!(
+            "## [{}]({})\n*Tokens: {} (raw: {}), Handle: {}*\n\n",
+            res.title, res.url, res.reduced_token_count, res.raw_token_count, handle_str
+        );
         let md = format!("{}{}", header, res.markdown);
 
         let json_val = serde_json::to_value(&res)?;
@@ -520,7 +639,10 @@ impl McpServer {
         let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
         let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(8) as usize;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(500) as usize;
-        let scope = args.get("scope").and_then(|v| v.as_str()).map(|s| s.to_string());
+        let scope = args
+            .get("scope")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
 
         let mem_store = scout_memory::MemoryStore::open_workspace(&self.root)?;
         let memories = mem_store.recall(scout_memory::RecallOptions {
@@ -533,8 +655,14 @@ impl McpServer {
 
         let mut md = format!("## Memories: \"{query}\" ({} recalled)\n\n", memories.len());
         for mem in &memories {
-            let score_str = mem.score.map(|s| format!(" [score: {:.2}]", s)).unwrap_or_default();
-            md.push_str(&format!("- **{}** (scope: {}, kind: {}){}:\n  {}\n\n", mem.key, mem.scope, mem.kind, score_str, mem.content));
+            let score_str = mem
+                .score
+                .map(|s| format!(" [score: {:.2}]", s))
+                .unwrap_or_default();
+            md.push_str(&format!(
+                "- **{}** (scope: {}, kind: {}){}:\n  {}\n\n",
+                mem.key, mem.scope, mem.kind, score_str, mem.content
+            ));
         }
 
         let json_val = serde_json::to_value(&memories)?;
@@ -542,14 +670,37 @@ impl McpServer {
     }
 
     fn tool_remember(&self, args: &Value) -> Result<(String, Value)> {
-        let content = args.get("content").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing content"))?;
-        let key = args.get("key").and_then(|v| v.as_str()).map(|s| s.to_string());
-        let scope = args.get("scope").and_then(|v| v.as_str()).unwrap_or("workspace").to_string();
-        let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("semantic").to_string();
-        let importance = args.get("importance").and_then(|v| v.as_f64()).unwrap_or(1.0);
-        let tags: Vec<String> = args.get("tags")
+        let content = args
+            .get("content")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing content"))?;
+        let key = args
+            .get("key")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let scope = args
+            .get("scope")
+            .and_then(|v| v.as_str())
+            .unwrap_or("workspace")
+            .to_string();
+        let kind = args
+            .get("kind")
+            .and_then(|v| v.as_str())
+            .unwrap_or("semantic")
+            .to_string();
+        let importance = args
+            .get("importance")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0);
+        let tags: Vec<String> = args
+            .get("tags")
             .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().filter_map(|x| x.as_str()).map(|s| s.to_string()).collect())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(|s| s.to_string())
+                    .collect()
+            })
             .unwrap_or_default();
 
         let mem_store = if scope == "global" {
@@ -567,17 +718,27 @@ impl McpServer {
             importance,
         })?;
 
-        let text = format!("Stored memory **{}** (id: {}, access_count: {})", stored.key, stored.id, stored.access_count);
+        let text = format!(
+            "Stored memory **{}** (id: {}, access_count: {})",
+            stored.key, stored.id, stored.access_count
+        );
         let json_val = serde_json::to_value(&stored)?;
         Ok((text, json_val))
     }
 
     fn tool_slice(&self, args: &Value) -> Result<(String, Value)> {
-        let target = args.get("target").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing target"))?;
+        let target = args
+            .get("target")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing target"))?;
         let var = args.get("var").and_then(|v| v.as_str());
 
-        let (path_str, line_str) = target.split_once(':').ok_or_else(|| anyhow!("target must be path:line"))?;
-        let line_num: usize = line_str.parse().map_err(|_| anyhow!("invalid line number"))?;
+        let (path_str, line_str) = target
+            .split_once(':')
+            .ok_or_else(|| anyhow!("target must be path:line"))?;
+        let line_num: usize = line_str
+            .parse()
+            .map_err(|_| anyhow!("invalid line number"))?;
         let full_path = self.root.join(path_str);
 
         let slice_res = scout_code::backward_slice_file(&full_path, line_num, var)?;
@@ -595,18 +756,25 @@ impl McpServer {
     }
 
     fn tool_impact(&self, args: &Value) -> Result<(String, Value)> {
-        let target = args.get("target").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing target"))?;
+        let target = args
+            .get("target")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing target"))?;
         let depth = args.get("depth").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
 
         let store = Store::open(&self.root)?;
-        let report = scout_code::analyze_impact(store.conn(), target, depth, 0.05)?;
+        let report =
+            scout_code::analyze_impact_precise(store.conn(), &self.root, target, depth, 0.05)?;
         let md = scout_code::format_impact_markdown(&report);
         let json_val = serde_json::to_value(&report)?;
         Ok((md, json_val))
     }
 
     fn tool_graph(&self, args: &Value) -> Result<(String, Value)> {
-        let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("cycles");
+        let action = args
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or("cycles");
         let store = Store::open(&self.root)?;
         let scc_report = scout_code::analyze_scc(store.conn())?;
 
@@ -631,9 +799,18 @@ impl McpServer {
     }
 
     fn tool_patch(&self, args: &Value) -> Result<(String, Value)> {
-        let file = args.get("file").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing file"))?;
-        let diff = args.get("diff").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing diff"))?;
-        let validate_ast = args.get("validate_ast").and_then(|v| v.as_bool()).unwrap_or(true);
+        let file = args
+            .get("file")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing file"))?;
+        let diff = args
+            .get("diff")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing diff"))?;
+        let validate_ast = args
+            .get("validate_ast")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
         let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
 
         let full_path = self.root.join(file);
@@ -641,14 +818,20 @@ impl McpServer {
         let status_text = if report.validation.valid {
             format!("Patch successfully verified and applied to `{file}`")
         } else {
-            format!("Patch validation rejected for `{file}`: {:?}", report.validation.error_message)
+            format!(
+                "Patch validation rejected for `{file}`: {:?}",
+                report.validation.error_message
+            )
         };
         let json_val = serde_json::to_value(&report)?;
         Ok((status_text, json_val))
     }
 
     fn tool_contracts(&self, args: &Value) -> Result<(String, Value)> {
-        let target = args.get("target").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing target"))?;
+        let target = args
+            .get("target")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing target"))?;
         let full_path = self.root.join(target);
 
         let contracts = if full_path.is_file() {
@@ -659,14 +842,20 @@ impl McpServer {
 
         let mut out = format!("### Symbolic Contracts for `{target}`\n\n");
         for c in &contracts {
-            out.push_str(&format!("- `{}` (lines {}-{}):\n  `{}`\n", c.function_name, c.line_start, c.line_end, c.summary_annotation));
+            out.push_str(&format!(
+                "- `{}` (lines {}-{}):\n  `{}`\n",
+                c.function_name, c.line_start, c.line_end, c.summary_annotation
+            ));
         }
         let json_val = serde_json::to_value(&contracts)?;
         Ok((out, json_val))
     }
 
     fn tool_merge(&self, args: &Value) -> Result<(String, Value)> {
-        let file = args.get("file").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing file"))?;
+        let file = args
+            .get("file")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing file"))?;
         let full_file = self.root.join(file);
         let ours = args.get("ours").and_then(|v| v.as_str());
         let theirs = args.get("theirs").and_then(|v| v.as_str());
@@ -676,7 +865,11 @@ impl McpServer {
             let full_o = self.root.join(o);
             let full_t = self.root.join(t);
             if full_o.exists() && full_t.exists() {
-                let full_b = if let Some(b) = base { self.root.join(b) } else { full_o.clone() };
+                let full_b = if let Some(b) = base {
+                    self.root.join(b)
+                } else {
+                    full_o.clone()
+                };
                 scout_code::merge_3way_files(&full_b, &full_o, &full_t, Some(&full_file))?
             } else {
                 scout_code::merge_branches(&full_file, o, t, Some(&full_file), &self.root)?
@@ -687,9 +880,55 @@ impl McpServer {
 
         let summary = format!(
             "Merge `{}`: {} conflicts found, {} resolved cleanly, {} remaining.",
-            report.file_path, report.conflicts_found, report.conflicts_resolved, report.conflicts_remaining
+            report.file_path,
+            report.conflicts_found,
+            report.conflicts_resolved,
+            report.conflicts_remaining
         );
         let json_val = serde_json::to_value(&report)?;
         Ok((summary, json_val))
+    }
+
+    fn tool_outline(&self, args: &Value) -> Result<(String, Value)> {
+        let path_str = args
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing required argument: path"))?;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
+
+        let store = Store::open(&self.root).ok();
+        let target_path = Path::new(path_str);
+        let res = scout_code::outline_target(target_path, &self.root, store.as_ref(), budget)?;
+
+        let (text, data) = match res {
+            scout_code::OutlineResult::File(f) => {
+                let json_val = serde_json::to_value(&f)?;
+                (f.text, json_val)
+            }
+            scout_code::OutlineResult::Directory(d) => {
+                let json_val = serde_json::to_value(&d)?;
+                (d.text, json_val)
+            }
+        };
+
+        Ok((text, data))
+    }
+
+    fn tool_history(&self, args: &Value) -> Result<(String, Value)> {
+        let target = args
+            .get("target")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing required argument: target"))?;
+        let max_commits = args
+            .get("max_commits")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(10) as usize;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1000) as usize;
+
+        let store = Store::open(&self.root).ok();
+        let conn = store.as_ref().map(|s| s.conn());
+        let report = scout_code::symbol_history(&self.root, conn, target, max_commits)?;
+        let brief = scout_code::format_history_brief(&report, budget);
+        Ok((render_markdown(&brief), serde_json::to_value(&report)?))
     }
 }

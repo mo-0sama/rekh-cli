@@ -44,9 +44,12 @@ pub fn backward_slice(
     target_line: usize,
     target_var: Option<&str>,
 ) -> Result<SliceResult> {
-    let language = get_language(lang).ok_or_else(|| anyhow!("Unsupported language for slicing: {:?}", lang))?;
+    let language = get_language(lang)
+        .ok_or_else(|| anyhow!("Unsupported language for slicing: {:?}", lang))?;
     let mut parser = Parser::new();
-    parser.set_language(&language).map_err(|e| anyhow!("Failed to set language: {:?}", e))?;
+    parser
+        .set_language(&language)
+        .map_err(|e| anyhow!("Failed to set language: {:?}", e))?;
 
     let tree = parser
         .parse(content, None)
@@ -61,7 +64,8 @@ pub fn backward_slice(
 
     let func_start_line = func_node.start_position().row + 1;
     let func_end_line = func_node.end_position().row + 1;
-    let func_name = extract_function_name(func_node, bytes).unwrap_or_else(|| "anonymous_fn".to_string());
+    let func_name =
+        extract_function_name(func_node, bytes).unwrap_or_else(|| "anonymous_fn".to_string());
 
     // 2. Extract statements, defs, and uses within the function
     let mut stmts = Vec::new();
@@ -189,9 +193,12 @@ pub fn forward_slice(
     target_line: usize,
     target_var: Option<&str>,
 ) -> Result<SliceResult> {
-    let language = get_language(lang).ok_or_else(|| anyhow!("Unsupported language for slicing: {:?}", lang))?;
+    let language = get_language(lang)
+        .ok_or_else(|| anyhow!("Unsupported language for slicing: {:?}", lang))?;
     let mut parser = Parser::new();
-    parser.set_language(&language).map_err(|e| anyhow!("Failed to set language: {:?}", e))?;
+    parser
+        .set_language(&language)
+        .map_err(|e| anyhow!("Failed to set language: {:?}", e))?;
 
     let tree = parser
         .parse(content, None)
@@ -205,7 +212,8 @@ pub fn forward_slice(
 
     let func_start_line = func_node.start_position().row + 1;
     let func_end_line = func_node.end_position().row + 1;
-    let func_name = extract_function_name(func_node, bytes).unwrap_or_else(|| "anonymous_fn".to_string());
+    let func_name =
+        extract_function_name(func_node, bytes).unwrap_or_else(|| "anonymous_fn".to_string());
 
     let mut stmts = Vec::new();
     collect_statements(func_node, bytes, None, &mut stmts);
@@ -354,9 +362,8 @@ pub fn attach_caller_slices(
         return Ok(res);
     }
 
-    let mut stmt = conn.prepare(
-        "SELECT path, line FROM refs WHERE name = ?1 ORDER BY path, line LIMIT 5",
-    )?;
+    let mut stmt =
+        conn.prepare("SELECT path, line FROM refs WHERE name = ?1 ORDER BY path, line LIMIT 5")?;
 
     let callers: Vec<(String, usize)> = stmt
         .query_map([fn_name], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -382,7 +389,8 @@ pub fn attach_caller_slices(
     }
 
     if !res.caller_slices.is_empty() {
-        res.sliced_text.push_str("\n\n// === 1-Hop Caller Sites ===\n");
+        res.sliced_text
+            .push_str("\n\n// === 1-Hop Caller Sites ===\n");
         for c in &res.caller_slices {
             res.sliced_text.push_str(&format!(
                 "// Call site at {}:{}\n{}\n",
@@ -394,7 +402,11 @@ pub fn attach_caller_slices(
     Ok(res)
 }
 
-fn find_enclosing_function<'a>(node: Node<'a>, target_line: usize, _bytes: &[u8]) -> Option<Node<'a>> {
+fn find_enclosing_function<'a>(
+    node: Node<'a>,
+    target_line: usize,
+    _bytes: &[u8],
+) -> Option<Node<'a>> {
     let start_line = node.start_position().row + 1;
     let end_line = node.end_position().row + 1;
 
@@ -423,10 +435,21 @@ fn find_enclosing_function<'a>(node: Node<'a>, target_line: usize, _bytes: &[u8]
 }
 
 fn extract_function_name(node: Node, bytes: &[u8]) -> Option<String> {
-    if let Some(name_node) = node.child_by_field_name("name") {
-        return name_node.utf8_text(bytes).ok().map(|s| s.to_string());
+    crate::declared_name_node(node)
+        .and_then(|n| n.utf8_text(bytes).ok())
+        .map(|s| s.to_string())
+}
+
+/// Containers whose named children are statements without a `*_statement` node of their own
+/// (Ruby bodies; Kotlin blocks that belong to a function or control-structure body).
+fn is_bare_statement_container(node: &Node) -> bool {
+    match node.kind() {
+        "body_statement" | "statements" | "then" | "else" | "begin" | "do_block" => true,
+        "block" => node
+            .parent()
+            .is_some_and(|p| matches!(p.kind(), "function_body" | "control_structure_body")),
+        _ => false,
     }
-    None
 }
 
 fn collect_statements(
@@ -446,7 +469,10 @@ fn collect_statements(
         || kind == "for_expression"
         || kind == "for_statement"
         || kind == "while_expression"
-        || kind == "while_statement";
+        || kind == "while_statement"
+        || kind == "when_expression"
+        || (node.is_named()
+            && matches!(kind, "if" | "unless" | "while" | "until" | "for" | "case"));
 
     let current_ctrl = if is_control_block {
         Some(start_line)
@@ -460,7 +486,12 @@ fn collect_statements(
         || kind == "assignment_expression"
         || kind == "variable_declaration"
         || kind == "variable_declarator"
-        || kind == "local_declaration_statement";
+        || kind == "local_declaration_statement"
+        || kind == "init_declarator"
+        || kind == "property_declaration"
+        || kind == "assignment"
+        // Ruby and Kotlin have no `*_statement` wrapper: expressions sit directly in the body.
+        || (node.is_named() && node.parent().is_some_and(|p| is_bare_statement_container(&p)));
 
     if is_stmt {
         let (defs, uses) = extract_defs_and_uses(node, bytes);
@@ -490,6 +521,18 @@ fn extract_defs_and_uses(node: Node, bytes: &[u8]) -> (Vec<String>, Vec<String>)
         collect_identifiers(left, bytes, &mut defs);
     } else if let Some(name) = node.child_by_field_name("name") {
         collect_identifiers(name, bytes, &mut defs);
+    } else if let Some(decl) = node.child_by_field_name("declarator") {
+        // C/C++: `int x = ...` is an init_declarator whose declarator is the defined name.
+        collect_identifiers(decl, bytes, &mut defs);
+    } else if let Some(decl) = {
+        // Kotlin: `val x = ...` is a property_declaration with a variable_declaration child.
+        let mut c = node.walk();
+        let found = node
+            .children(&mut c)
+            .find(|ch| ch.kind() == "variable_declaration");
+        found
+    } {
+        collect_identifiers(decl, bytes, &mut defs);
     }
 
     // Check value / right side for uses
@@ -512,7 +555,11 @@ fn extract_defs_and_uses(node: Node, bytes: &[u8]) -> (Vec<String>, Vec<String>)
 
 fn collect_identifiers(node: Node, bytes: &[u8], out: &mut Vec<String>) {
     let kind = node.kind();
-    if kind == "identifier" || kind == "field_identifier" || kind == "property_identifier" {
+    if kind == "identifier"
+        || kind == "field_identifier"
+        || kind == "property_identifier"
+        || kind == "variable_name"
+    {
         if let Ok(text) = node.utf8_text(bytes) {
             if !text.is_empty() && !out.contains(&text.to_string()) {
                 out.push(text.to_string());

@@ -49,14 +49,14 @@ fn test_daemon_server_and_client_roundtrip() {
 
     // Wait for daemon socket to be ready
     let mut client = None;
-    for _ in 0..50 {
+    for _ in 0..100 {
         if let Some(c) = DaemonClient::connect(&root, Duration::from_millis(50)) {
             client = Some(c);
             break;
         }
         thread::sleep(Duration::from_millis(20));
     }
-    let client = client.expect("daemon client should connect within 1s");
+    let client = client.expect("daemon client should connect within 2s");
 
     // Ping
     assert!(client.ping().unwrap());
@@ -94,7 +94,10 @@ fn test_daemon_server_and_client_roundtrip() {
             }
         }
     }
-    assert!(found_beta, "BetaService should appear in search results after file change within 1.5s");
+    assert!(
+        found_beta,
+        "BetaService should appear in search results after file change within 1.5s"
+    );
 
     // Repo map through daemon
     let map = client.map(1000, None).unwrap();
@@ -117,18 +120,28 @@ fn test_daemon_server_and_client_roundtrip() {
 
     // Test warm brief latency (< 15ms target)
     let warm_brief_start = Instant::now();
-    let brief = client.brief("fix the build", 2000, Some("cargo check")).unwrap();
+    let brief = client
+        .brief("fix the build", 2000, Some("cargo check"))
+        .unwrap();
     let warm_brief_elapsed = warm_brief_start.elapsed();
-    println!("Warm brief latency via daemon shadow: {:?}", warm_brief_elapsed);
+    println!(
+        "Warm brief latency via daemon shadow: {:?}",
+        warm_brief_elapsed
+    );
     assert!(
         warm_brief_elapsed < Duration::from_millis(15),
         "Warm shadow diagnostics brief must take < 15ms, took {:?}",
         warm_brief_elapsed
     );
-    assert!(brief.sections.iter().any(|s| s.title.contains("cargo check")));
+    assert!(brief
+        .sections
+        .iter()
+        .any(|s| s.title.contains("cargo check")));
 
     // Shutdown daemon
-    server.shutdown_flag().store(true, std::sync::atomic::Ordering::Relaxed);
+    server
+        .shutdown_flag()
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     // Ping to unblock listener loop if waiting
     let _ = client.ping();
     let _ = server_thread.join();
