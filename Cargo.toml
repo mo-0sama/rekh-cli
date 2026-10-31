@@ -61,10 +61,12 @@ scout-brief = { path = "crates/scout-brief" }
 scout-code = { path = "crates/scout-code" }
 scout-core = { path = "crates/scout-core" }
 scout-daemon = { path = "crates/scout-daemon" }
+scout-data = { path = "crates/scout-data" }
 scout-index = { path = "crates/scout-index" }
 scout-mcp = { path = "crates/scout-mcp" }
 scout-memory = { path = "crates/scout-memory" }
 scout-pack = { path = "crates/scout-pack" }
+scout-read = { path = "crates/scout-read" }
 scout-recipes = { path = "crates/scout-recipes" }
 scout-search = { path = "crates/scout-search" }
 scout-shell = { path = "crates/scout-shell" }

@@ -36,7 +36,7 @@ fn test_mcp_in_memory_flow() {
         .expect("must respond to tools/list");
     let result = resp.result.expect("result must be present");
     let tools = result["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 17);
+    assert_eq!(tools.len(), 21);
 
     let tool_names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert!(tool_names.contains(&"scout_search"));
@@ -136,7 +136,7 @@ fn test_mcp_spawn_stdio_flow() {
     let resp: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(resp["id"], 2);
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 17);
+    assert_eq!(tools.len(), 21);
 
     // 3. Send tools/call scout_search
     let call_msg = json!({
@@ -164,4 +164,92 @@ fn test_mcp_spawn_stdio_flow() {
     // Close stdin to let child terminate
     drop(stdin);
     let _ = child.wait();
+}
+
+fn call(server: &McpServer, name: &str, args: serde_json::Value) -> serde_json::Value {
+    let req = JsonRpcRequest {
+        jsonrpc: "2.0".to_string(),
+        id: Some(json!(9)),
+        method: "tools/call".to_string(),
+        params: json!({ "name": name, "arguments": args }),
+    };
+    server
+        .handle_request(req)
+        .expect("response")
+        .result
+        .expect("result")
+}
+
+#[test]
+fn test_mcp_data_and_read_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let rows: Vec<serde_json::Value> = (0..300)
+        .map(|i| json!({"id": i, "status": if i == 42 { "FAILED" } else { "ok" }}))
+        .collect();
+    std::fs::write(
+        dir.path().join("d.json"),
+        serde_json::to_string(&rows).unwrap(),
+    )
+    .unwrap();
+    let server = McpServer::new(dir.path().to_path_buf());
+
+    let r = call(
+        &server,
+        "scout_data",
+        json!({"path": "d.json", "shape": true}),
+    );
+    assert_eq!(r["isError"], false);
+    assert!(r["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("status: string"));
+
+    let r = call(
+        &server,
+        "scout_data",
+        json!({"text": serde_json::to_string(&rows).unwrap(), "query": ".[] | select(.status == \"FAILED\") | .id", "encoding": "json"}),
+    );
+    assert_eq!(r["content"][0]["text"].as_str().unwrap().trim(), "42");
+
+    let r = call(
+        &server,
+        "scout_read",
+        json!({"path": "d.json", "budget": 200}),
+    );
+    assert_eq!(r["isError"], false);
+    assert!(r["content"][0]["text"].as_str().unwrap().contains("FAILED"));
+
+    // Containment: neither tool may leave the workspace.
+    for tool in ["scout_read", "scout_data", "scout_outline"] {
+        let r = call(&server, tool, json!({"path": "/etc/hosts"}));
+        assert_eq!(r["isError"], true, "{tool} read outside the root");
+    }
+}
+
+#[test]
+fn test_mcp_structured_content_is_opt_in_and_halves_the_payload() {
+    let dir = tempfile::tempdir().unwrap();
+    let rows: Vec<serde_json::Value> = (0..400)
+        .map(|i| json!({"id": i, "status": "ok", "ms": 10 + i % 9}))
+        .collect();
+    let text = serde_json::to_string(&rows).unwrap();
+    let server = McpServer::new(dir.path().to_path_buf());
+
+    let lean = call(&server, "scout_data", json!({"text": text, "budget": 400}));
+    assert!(lean.get("structuredContent").is_none());
+
+    let full = call(
+        &server,
+        "scout_data",
+        json!({"text": text, "budget": 400, "structured": true}),
+    );
+    assert!(full["structuredContent"]["text"].is_string());
+
+    let lean_tokens = scout_pack::tokens::count(&lean.to_string());
+    let full_tokens = scout_pack::tokens::count(&full.to_string());
+    println!("MCP payload: lean {lean_tokens} tokens vs with structuredContent {full_tokens}");
+    assert!(
+        lean_tokens * 10 < full_tokens * 7,
+        "expected >30% smaller, got {lean_tokens} vs {full_tokens}"
+    );
 }

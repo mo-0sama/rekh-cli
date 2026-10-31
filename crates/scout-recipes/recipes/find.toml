@@ -7,7 +7,14 @@ exemplars = [
     "where is implementation of",
     "find code for",
     "locate where this method is declared",
-    "search codebase for"
+    "search codebase for",
+    # Arabic
+    "أين تم تعريف الدالة",
+    "ابحث عن تنفيذ الكلاس",
+    "اعثر على الملف الذي يحتوي",
+    "حدد مكان الدالة في الكود",
+    "أين يوجد التعريف",
+    "دلني على مكان الدالة",
 ]
 
 [[step]]

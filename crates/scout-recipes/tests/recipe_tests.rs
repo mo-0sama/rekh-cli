@@ -734,6 +734,70 @@ fn test_eval_routing_blind3_toml() {
 }
 
 #[test]
+fn test_eval_routing_arabic_toml() {
+    let toml_str = include_str!("../../../eval/routing_arabic.toml");
+    let file: RoutingEvalFile = toml::from_str(toml_str).expect("parse routing_arabic.toml");
+    let all_recipes = load_builtin_recipes();
+
+    let mut passed = 0;
+    let total = file.task.len();
+    let mut failures = Vec::new();
+    let mut per_recipe: std::collections::HashMap<String, (usize, usize)> =
+        std::collections::HashMap::new();
+
+    for t in &file.task {
+        let entry = per_recipe
+            .entry(t.expected_recipe.clone())
+            .or_insert((0, 0));
+        entry.1 += 1;
+
+        let decision = route_intent(&t.query, &all_recipes);
+        let resolved = match &decision {
+            RouteDecision::Selected { recipe, confidence } => {
+                format!("{} (conf: {:.2})", recipe.name, confidence)
+            }
+            RouteDecision::Ambiguous { top_candidates } => {
+                format!("ambiguous ({:?})", top_candidates)
+            }
+        };
+        let res_name = match &decision {
+            RouteDecision::Selected { recipe, .. } => recipe.name.clone(),
+            RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
+        };
+
+        let ok = res_name == t.expected_recipe;
+        if ok {
+            passed += 1;
+            entry.0 += 1;
+        } else {
+            failures.push((
+                t.id.clone(),
+                t.query.clone(),
+                resolved,
+                t.expected_recipe.clone(),
+            ));
+        }
+    }
+
+    let acc = (passed as f64 / total as f64) * 100.0;
+    println!(
+        "Arabic blind Routing Accuracy: {}/{} ({:.1}%)",
+        passed, total, acc
+    );
+    for (id, q, got, exp) in &failures {
+        println!(
+            "  FAIL [{}]: \"{}\" -> got '{}', expected '{}'",
+            id, q, got, exp
+        );
+    }
+    assert!(
+        acc >= 75.0,
+        "Arabic blind routing accuracy target is >= 75%, got {:.1}%",
+        acc
+    );
+}
+
+#[test]
 fn test_v3_routing_general_phrasings() {
     let recipes = load_builtin_recipes();
 

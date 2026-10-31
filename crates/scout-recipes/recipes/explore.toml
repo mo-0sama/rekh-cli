@@ -7,7 +7,14 @@ exemplars = [
     "what does this repo do",
     "explore project structure and modules",
     "give me a tour of the code",
-    "codebase structure overview"
+    "codebase structure overview",
+    # Arabic
+    "اشرح بنية المشروع",
+    "استكشف المستودع",
+    "نظرة عامة على المشروع",
+    "ما هي أجزاء النظام الرئيسية",
+    "كيف يتكون هذا المشروع",
+    "خريطة الكود",
 ]
 
 [[step]]

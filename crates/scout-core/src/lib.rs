@@ -9,6 +9,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub mod config;
+pub mod text;
 pub use config::{resolve_budget, IndexConfig, RecipesConfig, ScoutConfig};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

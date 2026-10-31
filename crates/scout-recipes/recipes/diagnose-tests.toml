@@ -7,7 +7,14 @@ exemplars = [
     "debug test failure",
     "run and fix tests",
     "unit test failure investigation",
-    "diagnose test errors"
+    "diagnose test errors",
+    # Arabic
+    "أصلح الاختبارات الفاشلة",
+    "لماذا تفشل الاختبارات",
+    "الاختبارات معطلة",
+    "تشغيل الاختبارات وتحليل الفشل",
+    "فشل اختبار الوحدة",
+    "اختبارات الـ CI حمراء",
 ]
 
 [[step]]

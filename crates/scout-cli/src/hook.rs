@@ -133,6 +133,51 @@ pub fn rewrite_command(command: &str, budget: usize) -> Option<String> {
     }
 }
 
+/// `cat <one large data/log/lock file>` becomes `scout read`. Everything else is left alone:
+/// small files, several arguments, flags, globs, and anything outside the working directory
+/// (where `scout read` would refuse and `cat` would not).
+fn rewrite_cat(command: &str, cwd: Option<&std::path::Path>, budget: usize) -> Option<String> {
+    const MIN_BYTES: u64 = 16 * 1024;
+    let cmd = command.trim();
+    if cmd.contains([
+        '|', '&', ';', '>', '<', '`', '\n', '*', '?', '$', '"', '\'', '\\',
+    ]) {
+        return None;
+    }
+    let tokens: Vec<&str> = cmd.split_whitespace().collect();
+    let [first, path] = tokens.as_slice() else {
+        return None;
+    };
+    if *first != "cat" || path.starts_with('-') {
+        return None;
+    }
+    let p = std::path::Path::new(path);
+    let name = p.file_name()?.to_str()?;
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    let wanted = matches!(
+        ext.as_deref(),
+        Some("json" | "jsonl" | "ndjson" | "csv" | "tsv" | "log")
+    ) || scout_read::lock::is_lockfile(name);
+    if !wanted {
+        return None;
+    }
+    let cwd = cwd?.canonicalize().ok()?;
+    let resolved = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        cwd.join(p)
+    }
+    .canonicalize()
+    .ok()?;
+    if !resolved.starts_with(&cwd) || std::fs::metadata(&resolved).ok()?.len() < MIN_BYTES {
+        return None;
+    }
+    Some(format!("scout read --budget {budget} {path}"))
+}
+
 /// Handle a Claude Code PreToolUse JSON payload on stdin.
 ///
 /// Returns `None` when the hook has no opinion (not a Bash call, unparseable input, or a command
@@ -157,7 +202,14 @@ pub fn handle_rewrite(input: &str, budget: usize, auto_allow: bool) -> Result<Op
     let Some(command) = tool_input.get("command").and_then(|c| c.as_str()) else {
         return Ok(None);
     };
-    let Some(rewritten) = rewrite_command(command, budget) else {
+    let cwd = val
+        .get("cwd")
+        .and_then(|c| c.as_str())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_dir().ok());
+    let Some(rewritten) =
+        rewrite_command(command, budget).or_else(|| rewrite_cat(command, cwd.as_deref(), budget))
+    else {
         return Ok(None);
     };
 

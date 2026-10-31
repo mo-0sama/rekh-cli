@@ -105,8 +105,33 @@ pub fn execute(store: Option<&Store>, command: &str, opts: &ExecOptions) -> Resu
     let needs_excerpt =
         out.timed_out || (unexplained && (out.exit_code != Some(0) || parsed.summary.is_none()));
     let compressed = scout_pack::compress::compress(&combined, opts.excerpt_budget);
-    let excerpt =
-        (needs_excerpt && !compressed.text.trim().is_empty()).then(|| compressed.text.clone());
+    // JSON/NDJSON/CSV on stdout is encoded as data (TOON/CSV, sampled rows), not squeezed as log
+    // lines, which would drop a minified blob entirely.
+    let structured_excerpt = (needs_excerpt && unexplained)
+        .then(|| {
+            scout_data::process(
+                &out.stdout,
+                &scout_data::Options {
+                    budget: opts.excerpt_budget,
+                    redact: false,
+                    ..Default::default()
+                },
+            )
+            .ok()
+        })
+        .flatten()
+        .map(|d| {
+            let err = out.stderr.trim();
+            if err.is_empty() {
+                d.text
+            } else {
+                let e = scout_pack::compress::compress(err, (opts.excerpt_budget / 4).max(50));
+                format!("{}\n--- stderr ---\n{}", d.text, e.text)
+            }
+        });
+    let excerpt = structured_excerpt.or_else(|| {
+        (needs_excerpt && !compressed.text.trim().is_empty()).then(|| compressed.text.clone())
+    });
 
     let raw_handle = match store {
         Some(store) => {

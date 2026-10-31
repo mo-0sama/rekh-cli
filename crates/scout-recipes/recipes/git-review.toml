@@ -7,7 +7,14 @@ exemplars = [
     "what changed in git",
     "review working tree diff",
     "inspect my uncommitted changes",
-    "summarize pull request diff"
+    "summarize pull request diff",
+    # Arabic
+    "راجع التغييرات في git",
+    "لخص الفروقات",
+    "مراجعة التعديلات الحالية",
+    "ماذا تغير في المستودع",
+    "افحص التعديلات غير المرسلة",
+    "تحليل diff الحالي",
 ]
 
 [[step]]

@@ -7,7 +7,14 @@ exemplars = [
     "project walkthrough and conventions",
     "how to work on this repo",
     "orient me in this project",
-    "first time setup and codebase intro"
+    "first time setup and codebase intro",
+    # Arabic
+    "أريد البدء في العمل على المشروع",
+    "مطور جديد يحتاج إلى توجيه",
+    "كيف أبدأ العمل هنا",
+    "شرح الأوامر والاصطلاحات للمبتدئين",
+    "دليل البدء السريع للمشروع",
+    "كيف أشغل المشروع",
 ]
 
 [[step]]

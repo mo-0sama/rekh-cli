@@ -166,15 +166,16 @@ fn split_sentences(text: &str) -> Vec<String> {
         let c = chars[idx];
         current.push(c);
 
-        if (c == '.' || c == '!' || c == '?') && idx + 1 < len {
-            // Check next char is whitespace and next non-whitespace is uppercase
+        if matches!(c, '.' | '!' | '?' | '؟' | '۔' | '。') && idx + 1 < len {
+            // Check next char is whitespace and the next word starts a new sentence: uppercase
+            // in cased scripts, any letter in caseless ones (Arabic, CJK)
             if chars[idx + 1].is_whitespace() {
                 let next_char = chars[(idx + 1)..len]
                     .iter()
                     .find(|&&ch| !ch.is_whitespace())
                     .copied();
                 if let Some(nc) = next_char {
-                    if nc.is_uppercase() {
+                    if nc.is_uppercase() || (nc.is_alphabetic() && !nc.is_lowercase()) {
                         sentences.push(current.trim().to_string());
                         current.clear();
                     }
@@ -200,8 +201,21 @@ fn tokenize_words(text: &str) -> HashSet<String> {
     .into_iter()
     .collect();
 
+    let normalized;
+    let text = if scout_core::text::has_arabic(text) {
+        normalized = scout_core::text::normalize_arabic(text);
+        normalized.as_str()
+    } else {
+        text
+    };
     let mut words = HashSet::new();
     for token in text.split(|c: char| !c.is_alphanumeric()) {
+        if scout_core::text::has_arabic(token) {
+            if token.chars().count() >= 3 && !scout_core::text::is_arabic_stopword(token) {
+                words.insert(scout_core::text::light_stem(token));
+            }
+            continue;
+        }
         let lower = token.to_lowercase();
         if lower.len() >= 3 && !stop_words.contains(lower.as_str()) {
             words.insert(lower);

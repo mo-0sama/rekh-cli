@@ -107,13 +107,17 @@ impl EngineService for LocalEngineService {
         let stats = index.refresh()?;
         let store = Store::open(&self.root)?;
 
-        let needs_code = stats.added > 0 || stats.changed > 0 || stats.removed > 0 || {
-            let count: i64 = store
-                .conn()
-                .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
-                .unwrap_or(0);
-            count == 0 && stats.total_files > 0
-        };
+        let needs_code = stats.added > 0
+            || stats.changed > 0
+            || stats.removed > 0
+            || {
+                let count: i64 = store
+                    .conn()
+                    .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
+                    .unwrap_or(0);
+                count == 0 && stats.total_files > 0
+            }
+            || (stats.total_files > 0 && LexicalIndex::tokenizer_stale(&self.root));
 
         if needs_code {
             index_code(&store, &self.root)?;

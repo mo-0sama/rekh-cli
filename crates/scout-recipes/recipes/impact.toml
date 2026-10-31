@@ -7,7 +7,14 @@ exemplars = [
     "callers of this function",
     "breaking change impact analysis",
     "where is this interface used",
-    "find references to"
+    "find references to",
+    # Arabic
+    "ما تأثير تغيير هذه الدالة",
+    "من يستخدم هذه الدالة",
+    "أين تستدعى هذه الدالة",
+    "ما الذي سيتأثر عند التعديل",
+    "أوجد جميع الاستخدامات",
+    "ما الاختبارات التي تتأثر بالتغيير",
 ]
 
 [[step]]

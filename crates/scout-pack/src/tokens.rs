@@ -24,9 +24,32 @@ pub fn count(text: &str) -> usize {
         return 0;
     }
     if text.len() > EXACT_LIMIT_BYTES {
-        return text.len() / 4;
+        return estimate(text);
     }
     bpe().encode_ordinary(text).len()
+}
+
+/// Large inputs: encode three 64 KiB samples (head, middle, tail) and scale by the measured
+/// tokens-per-byte, so Arabic, CJK and code are not all priced at bytes/4.
+fn estimate(text: &str) -> usize {
+    const CHUNK: usize = 64 * 1024;
+    let len = text.len();
+    let floor = |mut i: usize| {
+        while !text.is_char_boundary(i) {
+            i -= 1;
+        }
+        i
+    };
+    let mid = floor(len / 2 - CHUNK / 2);
+    let tail = floor(len - CHUNK);
+    let chunks = [
+        &text[..floor(CHUNK)],
+        &text[mid..floor(mid + CHUNK)],
+        &text[tail..],
+    ];
+    let bytes: usize = chunks.iter().map(|c| c.len()).sum();
+    let tokens: usize = chunks.iter().map(|c| bpe().encode_ordinary(c).len()).sum();
+    ((tokens as f64 / bytes as f64) * len as f64) as usize
 }
 
 fn bpe() -> &'static CoreBPE {
@@ -195,5 +218,23 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod estimate_tests {
+    use super::*;
+
+    #[test]
+    fn large_arabic_text_is_not_priced_at_bytes_over_four() {
+        let unit = "مرحبا بالعالم هذا نص عربي طويل للاختبار. ";
+        let text = unit.repeat((EXACT_LIMIT_BYTES / unit.len()) + 50);
+        assert!(text.len() > EXACT_LIMIT_BYTES);
+        let est = count(&text);
+        // Ground truth on the same text, encoded exactly.
+        let exact = bpe().encode_ordinary(&text).len();
+        let err = (est as f64 - exact as f64).abs() / exact as f64;
+        assert!(err < 0.05, "estimate {est} vs exact {exact}");
+        assert!(est != text.len() / 4);
     }
 }

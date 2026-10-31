@@ -235,3 +235,48 @@ fn test_hook_install_refuses_to_overwrite_unparseable_settings() {
     assert!(!out.status.success());
     assert_eq!(fs::read_to_string(&settings_path).unwrap(), original);
 }
+
+fn cat_payload(command: &str, cwd: &Path) -> String {
+    serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "cwd": cwd,
+        "tool_input": { "command": command }
+    })
+    .to_string()
+}
+
+#[test]
+fn test_hook_offers_scout_read_for_large_data_files_but_only_asks() {
+    let d = tempdir().unwrap();
+    let rows: Vec<String> = (0..2000).map(|i| format!("{{\"id\":{i}}}")).collect();
+    fs::write(d.path().join("big.json"), format!("[{}]", rows.join(","))).unwrap();
+    fs::write(d.path().join("small.json"), "{\"a\":1}").unwrap();
+    fs::write(d.path().join("notes.txt"), "x".repeat(40_000)).unwrap();
+
+    // Even with --auto-allow the cat rewrite is a suggestion backed by "allow" only when asked
+    // for; by default it asks.
+    let (ok, out) = rewrite(&["--budget", "900"], &cat_payload("cat big.json", d.path()));
+    assert!(ok);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "ask");
+    assert_eq!(
+        v["hookSpecificOutput"]["updatedInput"]["command"],
+        "scout read --budget 900 big.json"
+    );
+
+    for cmd in [
+        "cat small.json",
+        "cat notes.txt",
+        "cat -n big.json",
+        "cat big.json small.json",
+        "cat big.json | head",
+        "cat /etc/hosts",
+        "cat ../big.json",
+        "cat *.json",
+    ] {
+        let (ok, out) = rewrite(&["--auto-allow"], &cat_payload(cmd, d.path()));
+        assert!(ok, "{cmd}");
+        assert!(out.trim().is_empty(), "{cmd} was rewritten: {out}");
+    }
+}

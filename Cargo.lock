@@ -2446,10 +2446,12 @@ dependencies = [
  "scout-code",
  "scout-core",
  "scout-daemon",
+ "scout-data",
  "scout-index",
  "scout-mcp",
  "scout-memory",
  "scout-pack",
+ "scout-read",
  "scout-recipes",
  "scout-search",
  "scout-shell",
@@ -2526,6 +2528,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "scout-data"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "regex",
+ "scout-pack",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "scout-index"
 version = "0.1.0"
 dependencies = [
@@ -2548,8 +2562,10 @@ dependencies = [
  "scout-brief",
  "scout-code",
  "scout-core",
+ "scout-data",
  "scout-memory",
  "scout-pack",
+ "scout-read",
  "scout-search",
  "scout-shell",
  "scout-store",
@@ -2583,6 +2599,26 @@ dependencies = [
  "rustc-hash 1.1.0",
  "tiktoken-rs",
  "xxhash-rust",
+]
+
+[[package]]
+name = "scout-read"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "regex",
+ "rusqlite",
+ "scout-brief",
+ "scout-code",
+ "scout-core",
+ "scout-data",
+ "scout-pack",
+ "scout-search",
+ "scout-store",
+ "scout-web",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2640,6 +2676,7 @@ dependencies = [
  "regex",
  "rusqlite",
  "scout-core",
+ "scout-data",
  "scout-pack",
  "scout-store",
  "serde",

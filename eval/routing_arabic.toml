@@ -1,0 +1,154 @@
+# Arabic Blind Routing Evaluation Suite (30 phrasings)
+# Written BEFORE any Arabic exemplars, tokenizer or stemmer were added to the router.
+# Frozen: never edit these queries or tune routing against them.
+# Timestamp: 2026-10-31T02:30:00+03:00
+
+[[task]]
+id = "ar-find-1"
+query = "أين يتم تعريف دالة التحقق من الصلاحيات"
+expected_recipe = "find"
+
+[[task]]
+id = "ar-find-2"
+query = "ابحث عن مكان تنفيذ تخزين الجلسات المؤقت"
+expected_recipe = "find"
+
+[[task]]
+id = "ar-find-3"
+query = "دلني على الملف الذي يحتوي معالج الطلبات"
+expected_recipe = "find"
+
+[[task]]
+id = "ar-find-4"
+query = "اعثر على الكلاس المسؤول عن الاتصال بقاعدة البيانات"
+expected_recipe = "find"
+
+[[task]]
+id = "ar-find-5"
+query = "من أين تبدأ دالة التحميل الرئيسية"
+expected_recipe = "find"
+
+[[task]]
+id = "ar-impact-1"
+query = "ما الذي سينكسر إذا غيّرت توقيع هذه الدالة"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar-impact-2"
+query = "من يستدعي هذه الدالة في المشروع"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar-impact-3"
+query = "أين تُستخدم هذه الواجهة وما الاختبارات المرتبطة بها"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar-impact-4"
+query = "ما تأثير حذف هذا الحقل على باقي الكود"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar-explore-1"
+query = "اشرح لي هيكل المشروع بشكل عام"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar-explore-2"
+query = "أعطني نظرة شاملة على بنية المستودع"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar-explore-3"
+query = "ما هي الوحدات الرئيسية وكيف ترتبط ببعضها"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar-explore-4"
+query = "ماذا يفعل هذا المستودع وكيف هو منظم"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar-onboard-1"
+query = "أنا مطور جديد في الفريق من أين أبدأ"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar-onboard-2"
+query = "جهّزني للعمل على هذا المشروع وأخبرني بالأوامر المهمة"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar-onboard-3"
+query = "كيف أشغّل المشروع محلياً وما هي اصطلاحات الكود"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar-diagnose-build-1"
+query = "فشل البناء على الجهاز ولا أعرف السبب"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar-diagnose-build-2"
+query = "الـ build يتوقف مع خطأ في المترجم"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar-diagnose-build-3"
+query = "ظهرت أخطاء تجميع بعد آخر تحديث"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar-diagnose-build-4"
+query = "cargo build يعطي أخطاء غريبة"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar-diagnose-tests-1"
+query = "الاختبارات تفشل عندي منذ الصباح"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar-diagnose-tests-2"
+query = "لماذا يفشل اختبار التسجيل"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar-diagnose-tests-3"
+query = "شغّل الاختبارات وأصلح الفاشل منها"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar-diagnose-tests-4"
+query = "الـ tests الخاصة بالدفع حمراء"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar-git-review-1"
+query = "راجع التغييرات غير المحفوظة في الشجرة"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar-git-review-2"
+query = "لخّص ما تغيّر منذ آخر إصدار"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar-git-review-3"
+query = "ما هي الدوال التي عدّلتها في هذا الفرع"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar-git-review-4"
+query = "افحص فروقات git قبل الدمج"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar-research-1"
+query = "ابحث في الإنترنت عن حل لهذه رسالة الخطأ"
+expected_recipe = "research"
+
+[[task]]
+id = "ar-research-2"
+query = "اطلع على توثيق المكتبة على الويب وكيف تُستخدم"
+expected_recipe = "research"

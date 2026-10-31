@@ -111,19 +111,30 @@ impl McpServer {
                         true,
                     ),
                 };
+                // The text already carries the answer. Clients that forward `structuredContent`
+                // to the model would pay for it twice, so it is opt-in: `"structured": true` in
+                // the tool arguments, or SCOUT_MCP_STRUCTURED=1 for the whole server.
+                let want_structured = args
+                    .get("structured")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                    || std::env::var("SCOUT_MCP_STRUCTURED").is_ok_and(|v| v == "1");
+                let mut result = json!({
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": content_text
+                        }
+                    ],
+                    "isError": is_error
+                });
+                if want_structured {
+                    result["structuredContent"] = structured;
+                }
                 Some(JsonRpcResponse {
                     jsonrpc: "2.0".to_string(),
                     id,
-                    result: Some(json!({
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": content_text
-                            }
-                        ],
-                        "structuredContent": structured,
-                        "isError": is_error
-                    })),
+                    result: Some(result),
                     error: None,
                 })
             }
@@ -345,6 +356,59 @@ impl McpServer {
                 }
             }),
             json!({
+                "name": "scout_read",
+                "description": "Read a file the cheapest faithful way: code gets an outline with expand handles, JSON/NDJSON/CSV get a schema plus the most informative rows, lockfiles a package summary, logs collapsed stack traces and templates, markdown a heading tree. Prefer this over reading whole files.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": { "type": "string", "description": "File or directory under the workspace root" },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 1500 },
+                        "query": { "type": "string", "description": "Focus prose on this query" },
+                        "force": { "type": "boolean", "description": "Read minified or oversized files anyway", "default": false }
+                    },
+                    "required": ["path"]
+                }
+            }),
+            json!({
+                "name": "scout_changes",
+                "description": "Summarize git changes with noise removed: lockfile churn as version lists, generated/vendored files counted, reformatted files named, moved symbols detected, the rest ranked by risk (signature changes, caller counts), plus a commit-subject draft. Prefer this over raw git diff.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "since": { "type": "string", "description": "Revision to compare against (default: working tree vs HEAD, including untracked files)" },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 1500 }
+                    }
+                }
+            }),
+            json!({
+                "name": "scout_ask",
+                "description": "Answer a factual question from the code index or a data file without any LLM: where a symbol is defined, who calls it, which tests reach it, its git history, row counts in JSON/CSV. English or Arabic. Says so when it cannot answer exactly.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "question": { "type": "string", "description": "e.g. who calls parse_config" },
+                        "budget": { "type": "integer", "default": 1200 }
+                    },
+                    "required": ["question"]
+                }
+            }),
+            json!({
+                "name": "scout_data",
+                "description": "Compact view of JSON, NDJSON, CSV or TSV (from `path` or inline `text`): inferred schema, jq-style query (select/map/{..}/count_by/sort_by), and the encoding with the fewest tokens (TOON, CSV or JSON) with the most informative rows when over budget.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": { "type": "string", "description": "Data file under the workspace root" },
+                        "text": { "type": "string", "description": "Inline data (alternative to path)" },
+                        "query": { "type": "string", "description": "jq-style query, e.g. .items[] | select(.status == \"failed\") | {id, error}" },
+                        "shape": { "type": "boolean", "description": "Return the inferred schema instead of rows", "default": false },
+                        "encoding": { "type": "string", "enum": ["auto", "toon", "json", "csv"], "default": "auto" },
+                        "sample": { "type": "integer", "description": "Keep exactly this many rows" },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 1500 }
+                    }
+                }
+            }),
+            json!({
                 "name": "scout_outline",
                 "description": "Outline file or directory: signatures only with expand handles [h:...] for folded bodies, ranked by PageRank for directories.",
                 "inputSchema": {
@@ -380,6 +444,10 @@ impl McpServer {
             "scout_brief" => self.tool_brief(args),
             "scout_expand" => self.tool_expand(args),
             "scout_outline" => self.tool_outline(args),
+            "scout_read" => self.tool_read(args),
+            "scout_data" => self.tool_data(args),
+            "scout_changes" => self.tool_changes(args),
+            "scout_ask" => self.tool_ask(args),
             "scout_history" => self.tool_history(args),
             "scout_web_search" => self.tool_web_search(args),
             "scout_web_fetch" => self.tool_web_fetch(args),
@@ -912,6 +980,88 @@ impl McpServer {
         };
 
         Ok((text, data))
+    }
+
+    fn tool_read(&self, args: &Value) -> Result<(String, Value)> {
+        let path_str = args
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing required argument: path"))?;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
+        let store = Store::open(&self.root).ok();
+        let res = scout_read::read_path(
+            Path::new(path_str),
+            &self.root,
+            store.as_ref(),
+            &scout_read::ReadOptions {
+                budget,
+                query: args.get("query").and_then(|v| v.as_str()),
+                force: args.get("force").and_then(|v| v.as_bool()).unwrap_or(false),
+            },
+        )?;
+        let data = serde_json::to_value(&res)?;
+        Ok((res.text, data))
+    }
+
+    fn tool_ask(&self, args: &Value) -> Result<(String, Value)> {
+        let q = args
+            .get("question")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing required argument: question"))?;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1200) as usize;
+        let store = Store::open(&self.root).ok();
+        let res = scout_read::ask::ask(&self.root, store.as_ref(), q, budget)?;
+        let data = serde_json::to_value(&res)?;
+        Ok((res.text, data))
+    }
+
+    fn tool_changes(&self, args: &Value) -> Result<(String, Value)> {
+        let store = Store::open(&self.root).ok();
+        let res = scout_read::changes::changes(
+            &self.root,
+            store.as_ref(),
+            &scout_read::changes::ChangesOptions {
+                rev: args.get("since").and_then(|v| v.as_str()),
+                budget: args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize,
+            },
+        )?;
+        let data = serde_json::to_value(&res)?;
+        Ok((res.text, data))
+    }
+
+    fn tool_data(&self, args: &Value) -> Result<(String, Value)> {
+        let raw = match (
+            args.get("text").and_then(|v| v.as_str()),
+            args.get("path").and_then(|v| v.as_str()),
+        ) {
+            (Some(t), _) => t.to_string(),
+            (None, Some(p)) => {
+                let resolved = scout_read::resolve_in_root(Path::new(p), &self.root)?;
+                std::fs::read_to_string(&resolved).map_err(|e| anyhow!("cannot read {p}: {e}"))?
+            }
+            _ => return Err(anyhow!("provide either `path` or `text`")),
+        };
+        let opts = scout_data::Options {
+            budget: args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize,
+            encoding: args
+                .get("encoding")
+                .and_then(|v| v.as_str())
+                .unwrap_or("auto")
+                .parse()?,
+            query: args
+                .get("query")
+                .and_then(|v| v.as_str())
+                .map(str::to_string),
+            shape: args.get("shape").and_then(|v| v.as_bool()).unwrap_or(false),
+            sample: args
+                .get("sample")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize),
+            redact: true,
+        };
+        let out = scout_data::process(&raw, &opts)?;
+        let data = serde_json::to_value(&out)?;
+        Ok((out.text, data))
     }
 
     fn tool_history(&self, args: &Value) -> Result<(String, Value)> {

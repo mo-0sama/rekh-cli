@@ -1,0 +1,24 @@
+[package]
+name = "scout-read"
+description = "One smart reader: picks the cheapest faithful view of a file (outline, data shape, lockfile summary, log templates, doc tree)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+regex.workspace = true
+scout-brief.workspace = true
+scout-code.workspace = true
+scout-core.workspace = true
+scout-data.workspace = true
+scout-pack.workspace = true
+scout-search.workspace = true
+scout-store.workspace = true
+scout-web.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -45,7 +45,23 @@ pub struct LexicalIndex {
     f_chunk: Field,
 }
 
+/// Bump when the tokenizer changes what it emits, so existing indexes are rebuilt.
+const TOKENIZER_VERSION: &str = "2-unicode-arabic";
+
 impl LexicalIndex {
+    fn marker_path(root: &Path) -> std::path::PathBuf {
+        scout_store::resolve_store_dir(root)
+            .join("tantivy")
+            .join("tokenizer.version")
+    }
+
+    /// True when the on-disk index was built by an older tokenizer (or never recorded one).
+    pub fn tokenizer_stale(root: &Path) -> bool {
+        fs::read_to_string(Self::marker_path(root))
+            .map(|v| v.trim() != TOKENIZER_VERSION)
+            .unwrap_or(true)
+    }
+
     pub fn open_or_create(root: &Path) -> Result<Self> {
         let tantivy_dir = scout_store::resolve_store_dir(root).join("tantivy");
         fs::create_dir_all(&tantivy_dir)?;
@@ -205,6 +221,7 @@ impl LexicalIndex {
         }
 
         writer.commit()?;
+        let _ = fs::write(Self::marker_path(root), TOKENIZER_VERSION);
         self.reader.reload()?;
         Ok(doc_count)
     }

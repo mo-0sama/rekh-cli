@@ -70,6 +70,7 @@ These work on every command:
 | `--store <STORE>` | Custom `.scout` store directory. Also settable with `SCOUT_STORE`. |
 | `--json` | Machine-readable JSON output. |
 | `--json-fields <a,b,...>` | Only emit the listed JSON fields. Default: `all`. |
+| `--pretty` | Indent `--json` output. Default is compact, which costs fewer tokens. |
 | `--format <markdown|compact>` | Text output format for briefs and diagnostic reports. Default: `markdown`. |
 | `-h, --help` / `-V, --version` | Help and version. |
 
@@ -193,6 +194,89 @@ budget. Options: `--query <Q>` to focus the extraction, `--budget` (default `120
 Brave; see environment variables) and fetches the top results.
 Options: `--fetch <N>` (default `3`), `--budget` (default `2000`).
 
+### Data, files, changes, and questions
+
+These four commands exist to send an LLM less: they read large inputs, pick the cheapest faithful
+view, and say how much was left out. All of them have MCP tools (`scout_data`, `scout_read`,
+`scout_changes`, `scout_ask`).
+
+**`scout data [FILE]`** reads JSON, NDJSON, CSV or TSV from a file or stdin. The format is detected
+from the content, not the extension.
+
+| Option | Description |
+| --- | --- |
+| `--shape` | Print the inferred schema instead of rows: types, enums with counts, number ranges, optional fields with presence %, array lengths. A multi-MB file becomes a few hundred tokens. |
+| `-q, --query <EXPR>` | jq-style query (a subset, see below). |
+| `--encoding <auto\|toon\|json\|csv>` | Output encoding. `auto` (default) encodes every candidate and keeps the one with the fewest o200k tokens. |
+| `--sample <N>` | Keep exactly N rows instead of fitting the budget. |
+| `--budget <N>` | Token budget (default `1500`). |
+| `--no-redact` | Skip secret redaction (on by default). |
+
+TOON (Token-Oriented Object Notation) writes a uniform array of objects as a header plus one row
+per element, so field names are paid for once: `users[2]{id,name}:` then `1,Ada` and `2,Bob`. Which
+encoding wins depends on the data, so `auto` measures instead of assuming; flat uniform data usually
+ends up as CSV or TOON, deeply nested data as compact JSON.
+When the result still exceeds the budget Scout keeps the head and tail rows, **anomalous** rows (rare
+values, missing keys, numeric outliers), and one representative per near-duplicate cluster, then
+says `… N of M rows omitted`. Repeated long strings become `$1` references with a legend. Where rows were
+left out, an expand handle for the full input is printed. Input that is not structured falls back to
+text compression.
+
+Query subset: paths `.a.b`, `.a[0]`, `.a[-1]`, `.a[]`, `.a[2:5]`, `.["odd key"]`; stages
+`select(.x == 1)` (`== != > < >= <=`), `select(.name | test("re"))`, `select(.tags | contains("x"))`,
+`map(...)`, `{id, n: .a.b}`, `length`, `keys`, `first`, `last`, `reverse`, `sort_by(.f)`, `count_by(.f)`,
+`limit(N)`, chained with `|`. It is not full jq.
+
+**`scout read <PATH>`** reads a file the cheapest faithful way, chosen by content:
+
+| Input | View |
+| --- | --- |
+| Code | Outline with expand handles (like `scout outline`). |
+| JSON, NDJSON, CSV, TSV | Fits whole if small; otherwise `# shape` plus `# data` with sampled rows. |
+| Lockfiles (`Cargo.lock`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`) | Package counts, local members and their dependencies, a truncated package list. |
+| Markdown | Heading tree, each section keeping its first sentence (Arabic `؟` and `.` aware). `--query` keeps the sentences most relevant to it. |
+| Logs and text | Java, Python, Node and Rust stack traces lose framework frames (`… 4 library frames`) and repeated traces become `same stack trace as above`; the rest goes through Drain templating. |
+| Binary, minified | Refused with the reason; `--force` reads anyway. |
+
+Options: `--budget` (default `1500`), `--query`, `--force`, `--session` (read deduplication). Paths must be
+inside the workspace root. When the output is smaller than the file, a `[full file: h:...]` handle is
+attached. A warning leads the output if the file contains bidirectional control characters
+(the "Trojan Source" trick that makes code display differently from how it runs).
+
+**`scout changes [--since REV]`** summarizes git changes with the noise taken out:
+lockfile churn becomes `serde 1.0.190 → 1.0.193`, `+ tokio 1.40.0`, `- oldpkg 0.1.0`; generated and vendored
+files collapse to one count line; files whose token stream is unchanged are listed as *formatting only*;
+a symbol deleted in one file and re-added in another is a *move*, not a delete plus an add; modified
+symbols are ranked by signature change and caller count; untracked files are included. It ends with a
+`draft:` conventional-commit subject built from the change shape (type from the paths and symbols, scope
+from the crate or top directory). The draft is a heuristic starting point, not a summary.
+Options: `--since <REV>` (default: working tree vs `HEAD`), `--budget` (default `1500`).
+
+**`scout ask <QUESTION>`** answers factual questions without calling an LLM:
+
+| Question | Source |
+| --- | --- |
+| `where is X defined` | symbol index |
+| `who calls X` / `where is X used` | name-based references across all files (including the defining file) |
+| `what tests cover X` | references from test files |
+| `history of X` | git history of the symbol |
+| `how many rows in data.json [where status=failed]` | the data engine |
+
+The same questions work in Arabic (`أين تم تعريف X`, `من يستدعي X`, `كم عدد الصفوف في data.json`).
+The subject must be an identifier that exists in the index. When the question does not match, or the
+subject is unknown, it says so (`deterministic: false`) and falls back to the closest search results
+instead of guessing. Reference counts are name-based, not type-resolved, so the confidence is below 1.
+
+#### Arabic and other non-Latin text
+
+Search, routing and reading handle Arabic. Text is normalized (diacritics and tatweel removed, alef
+forms, `ى`/`ي`, `ة`/`ه` folded, Arabic-Indic digits mapped to ASCII, presentation forms mapped to base
+letters), stemmed with a light stemmer, and Arabic stopwords are dropped, so `المكتبات`, `مكتبة` and
+`مُكْتَبَة` find each other in `scout search`. Other non-ASCII words (Cyrillic, accented Latin, CJK) are now
+indexed too; they were skipped before. Indexes built by older versions are rebuilt automatically the next
+time `scout index` runs. Limits: the stemmer is a light affix stripper (no root extraction, no
+dictionary); a comment outside any function is not indexed for code files (true for every language).
+
 ### Code index and search
 
 **`scout index`** updates or inspects the repository file index.
@@ -300,7 +384,10 @@ automatically.
 background by default). **`scout daemon stop`** stops it. **`scout daemon status`**
 reports whether it is running.
 
-**`scout mcp`** runs Scout as a Model Context Protocol server over stdio.
+**`scout mcp`** runs Scout as a Model Context Protocol server over stdio (21 tools). Tool results carry
+the answer as text only. Clients that also want the JSON payload pass `"structured": true` in the tool
+arguments, or start the server with `SCOUT_MCP_STRUCTURED=1`; keeping it opt-in halves the payload
+(measured: 413 vs 845 tokens for a `scout_data` call).
 
 **`scout eval`** measures token savings and fact retention across tasks in a TOML
 file. Options: `--tasks <FILE>` (default `eval/tasks.toml`), `--budget` (default `2000`).
@@ -313,6 +400,27 @@ tokens; `repomix` and `aider` are included when installed). Last run on this rep
   `eval/routing_blind3.toml`
 
 The repomix and aider baselines have not been measured. See `eval/RESULTS.md` for the evidence.
+
+Data and file reading (`cargo test -p scout-cli --test eval_data -- --nocapture`, deterministic fixtures,
+one planted fact per case, budgets of 300 to 1200 tokens). The last column runs the previous line-based
+compressor at the same budget with the same fact check:
+
+| Case | Raw tokens | Scout tokens | Reduction | Planted fact kept | Old compressor keeps it |
+| --- | ---: | ---: | ---: | --- | --- |
+| API JSON, 2500 records, pretty | 172024 | 1176 | 99.3% | yes | yes |
+| Same data, minified to one line | 94511 | 1176 | 98.8% | yes | no |
+| NDJSON events, 4000 lines | 90996 | 795 | 99.1% | yes | yes |
+| CSV, 6000 rows | 65009 | 789 | 98.8% | yes | no |
+| `Cargo.lock`, 401 packages | 27468 | 299 | 98.9% | yes | no |
+| Arabic README, 81 sections | 4103 | 363 | 91.2% | yes | no |
+| Java stack-trace log, 120 traces | 12120 | 233 | 98.1% | yes | yes |
+| API JSON, `--shape` | 172024 | 126 | 99.9% | yes | no |
+
+These reductions are budget-capped: Scout is fitting a budget and keeping the most informative rows, not
+reproducing the file. They show that the key fact survives, not that nothing was dropped. The last row
+asks a different question (the schema), so the old compressor is not a fair comparison there.
+Routing accuracy on the frozen Arabic blind set `eval/routing_arabic.toml` is 23/30 (76.7%), up from
+4/30 (13.3%) before Arabic support.
 
 **`scout completions <bash|zsh|fish|powershell|elvish>`** generates shell completion scripts for the specified shell.
 
@@ -329,7 +437,10 @@ routes noisy build and test commands through `scout run --budget <N> -- <cmd>`.
   installing are kept; if nothing else differs, the original file is restored byte for byte.
 - `scout hook rewrite [--budget <N>] [--auto-allow]`: the hook itself. It reads the `PreToolUse` JSON on
   stdin and rewrites simple `cargo`, `dotnet`, `npm|pnpm|yarn`, `pytest`, `go`, `tsc`, `eslint`,
-  `gradle`, `mvn` and `git status` commands (leading `VAR=value` assignments are kept).
+  `gradle`, `mvn` and `git status` commands (leading `VAR=value` assignments are kept). It also turns a
+  plain `cat <file>` of a data, log or lock file (`.json .jsonl .ndjson .csv .tsv .log`, lockfiles) of at
+  least 16 KB inside the working directory into `scout read`; small files, flags, several arguments, globs
+  and paths outside the working directory are left alone.
 
 The hook only ever **asks**: a rewritten command is returned with `permissionDecision: "ask"`, so Claude
 Code still confirms it. Everything else (other tools, interactive programs, pipes, `&&`/`;`, redirects,

@@ -1,0 +1,16 @@
+[package]
+name = "scout-data"
+description = "Structured-data token reduction: JSON/NDJSON/CSV detection, shape inference, TOON encoding, jq-style queries, budgeted row sampling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+regex.workspace = true
+scout-pack.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

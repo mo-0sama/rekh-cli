@@ -14,6 +14,19 @@ pub struct SymbolDiffItem {
     pub line: u32,
     pub signature: String,
     pub callers: usize,
+    /// Modified symbols only: the declaration line changed, not just the body.
+    #[serde(default)]
+    pub sig_changed: bool,
+}
+
+/// A symbol deleted in one place and re-added elsewhere with an identical body.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MovedSymbol {
+    pub name: String,
+    pub from_path: String,
+    pub to_path: String,
+    /// Set when the symbol was renamed as well as moved.
+    pub renamed_from: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,12 +36,28 @@ pub struct DiffSummary {
     pub added: Vec<SymbolDiffItem>,
     pub removed: Vec<SymbolDiffItem>,
     pub modified: Vec<SymbolDiffItem>,
+    #[serde(default)]
+    pub moved: Vec<MovedSymbol>,
+    /// Code files whose token stream is unchanged: whitespace and layout edits only.
+    #[serde(default)]
+    pub format_only_files: Vec<String>,
 }
 
 pub fn compute_symbol_diff(
     root: &Path,
     rev: Option<&str>,
     conn: Option<&Connection>,
+) -> Result<DiffSummary> {
+    compute_symbol_diff_with(root, rev, conn, &|_| false)
+}
+
+/// Like [`compute_symbol_diff`], leaving out files for which `skip(path)` is true
+/// (generated, vendored, lockfiles).
+pub fn compute_symbol_diff_with(
+    root: &Path,
+    rev: Option<&str>,
+    conn: Option<&Connection>,
+    skip: &dyn Fn(&str) -> bool,
 ) -> Result<DiffSummary> {
     let rev_str = rev.unwrap_or("HEAD");
     if rev_str.starts_with('-') {
@@ -59,10 +88,14 @@ pub fn compute_symbol_diff(
     let mut added = Vec::new();
     let mut removed = Vec::new();
     let mut modified = Vec::new();
+    let mut format_only_files = Vec::new();
+    // Normalized body hash per added/removed item, to pair up moves afterwards.
+    let mut added_hashes: Vec<u64> = Vec::new();
+    let mut removed_hashes: Vec<u64> = Vec::new();
 
     for change in &file_changes {
         let lang = Lang::from_path(Path::new(&change.file));
-        if lang == Lang::Other {
+        if lang == Lang::Other || skip(&change.file) {
             continue;
         }
 
@@ -85,6 +118,18 @@ pub fn compute_symbol_diff(
         } else {
             String::new()
         };
+
+        if !old_content.is_empty() && !new_content.is_empty() {
+            if let (Some(a), Some(b)) = (
+                crate::tokens::leaf_tokens(&old_content, lang),
+                crate::tokens::leaf_tokens(&new_content, lang),
+            ) {
+                if a == b {
+                    format_only_files.push(change.file.clone());
+                    continue;
+                }
+            }
+        }
 
         let syms_old = if !old_content.is_empty() {
             crate::symbols::extract_symbols(&change.file, &old_content, lang)
@@ -128,11 +173,17 @@ pub fn compute_symbol_diff(
                         line: new_sym.line_start,
                         signature: new_sym.signature.clone(),
                         callers,
+                        sig_changed: old_sym.signature != new_sym.signature,
                     });
                 }
             } else {
                 // New symbol not in old map -> Added
                 let callers = get_caller_count(conn, &new_sym.name);
+                added_hashes.push(body_hash(&get_symbol_text(
+                    &new_lines,
+                    new_sym.line_start,
+                    new_sym.line_end,
+                )));
                 added.push(SymbolDiffItem {
                     name: new_sym.name.clone(),
                     kind: new_sym.kind.clone(),
@@ -140,6 +191,7 @@ pub fn compute_symbol_diff(
                     line: new_sym.line_start,
                     signature: new_sym.signature.clone(),
                     callers,
+                    sig_changed: false,
                 });
             }
         }
@@ -148,6 +200,11 @@ pub fn compute_symbol_diff(
         for (key, old_sym) in &old_keyed {
             if !new_map.contains_key(key) {
                 let callers = get_caller_count(conn, &old_sym.name);
+                removed_hashes.push(body_hash(&get_symbol_text(
+                    &old_lines,
+                    old_sym.line_start,
+                    old_sym.line_end,
+                )));
                 removed.push(SymbolDiffItem {
                     name: old_sym.name.clone(),
                     kind: old_sym.kind.clone(),
@@ -155,10 +212,42 @@ pub fn compute_symbol_diff(
                     line: old_sym.line_start,
                     signature: old_sym.signature.clone(),
                     callers,
+                    sig_changed: false,
                 });
             }
         }
     }
+
+    // Pair removed and added symbols with identical (non-trivial) bodies: those were moved.
+    let mut moved = Vec::new();
+    let mut taken = vec![false; added.len()];
+    let mut moved_removed = vec![false; removed.len()];
+    for (ri, rh) in removed_hashes.iter().enumerate() {
+        if *rh == 0 {
+            continue;
+        }
+        if let Some(ai) = (0..added.len()).find(|&ai| !taken[ai] && added_hashes[ai] == *rh) {
+            taken[ai] = true;
+            moved_removed[ri] = true;
+            moved.push(MovedSymbol {
+                name: added[ai].name.clone(),
+                from_path: removed[ri].path.clone(),
+                to_path: added[ai].path.clone(),
+                renamed_from: (removed[ri].name != added[ai].name)
+                    .then(|| removed[ri].name.clone()),
+            });
+        }
+    }
+    let mut i = 0;
+    added.retain(|_| {
+        i += 1;
+        !taken[i - 1]
+    });
+    let mut i = 0;
+    removed.retain(|_| {
+        i += 1;
+        !moved_removed[i - 1]
+    });
 
     Ok(DiffSummary {
         rev: rev_str.to_string(),
@@ -166,7 +255,21 @@ pub fn compute_symbol_diff(
         added,
         removed,
         modified,
+        moved,
+        format_only_files,
     })
+}
+
+/// Hash of a symbol body with all whitespace removed; 0 for bodies too small to be a real move.
+fn body_hash(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.len() < 40 || text.lines().count() < 3 {
+        return 0;
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    compact.hash(&mut h);
+    h.finish()
 }
 
 fn keyed_symbols(
@@ -268,6 +371,34 @@ pub fn format_diff_brief(summary: &DiffSummary, budget: usize) -> Brief {
                     line: Some(item.line),
                 }));
         }
+        sections.push(sec);
+    }
+
+    if !summary.moved.is_empty() {
+        let mut sec = Section::new("Moved symbols", false);
+        for m in &summary.moved {
+            let name = match &m.renamed_from {
+                Some(old) => format!("{old} -> {}", m.name),
+                None => m.name.clone(),
+            };
+            sec.items.push(Item::new(
+                format!("{name}: {} -> {}", m.from_path, m.to_path),
+                7.5,
+            ));
+        }
+        sections.push(sec);
+    }
+
+    if !summary.format_only_files.is_empty() {
+        let mut sec = Section::new("Formatting only", false);
+        sec.items.push(Item::new(
+            format!(
+                "{} file(s): {}",
+                summary.format_only_files.len(),
+                summary.format_only_files.join(", ")
+            ),
+            4.0,
+        ));
         sections.push(sec);
     }
 

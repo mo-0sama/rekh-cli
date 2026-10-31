@@ -68,13 +68,17 @@ impl DaemonServer {
             idx.refresh()?
         };
         let s = self.store.lock().unwrap();
-        let needs_code = stats.added > 0 || stats.changed > 0 || stats.removed > 0 || {
-            let count: i64 = s
-                .conn()
-                .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
-                .unwrap_or(0);
-            count == 0 && stats.total_files > 0
-        };
+        let needs_code = stats.added > 0
+            || stats.changed > 0
+            || stats.removed > 0
+            || {
+                let count: i64 = s
+                    .conn()
+                    .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
+                    .unwrap_or(0);
+                count == 0 && stats.total_files > 0
+            }
+            || (stats.total_files > 0 && scout_search::LexicalIndex::tokenizer_stale(&self.root));
         if needs_code {
             index_code(&s, &self.root)?;
             {

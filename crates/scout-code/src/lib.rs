@@ -18,10 +18,14 @@ pub mod skeleton;
 pub mod slice;
 pub mod subproject;
 pub mod symbols;
+pub mod tokens;
 pub mod typeshape;
 
 pub use contracts::{extract_contracts, extract_contracts_file, FunctionContract};
-pub use diff::{compute_symbol_diff, format_diff_brief, DiffSummary, SymbolDiffItem};
+pub use diff::{
+    compute_symbol_diff, compute_symbol_diff_with, format_diff_brief, DiffSummary, MovedSymbol,
+    SymbolDiffItem,
+};
 pub use expand::{expand_target, select_lines, ExpandedContent};
 pub use folding::{
     elastic_fold, elastic_fold_file, elastic_fold_file_with_store, elastic_fold_with_store,
@@ -57,6 +61,7 @@ pub use slice::{
 };
 pub use subproject::{detect_subprojects, matches_scope, resolve_scope, SubProject};
 pub use symbols::{extract_symbols, FileAnalysis, Reference, Symbol};
+pub use tokens::leaf_tokens;
 pub use typeshape::{
     build_type_shapes_section, extract_candidate_types, extract_resolved_symbols_from_sections,
     format_type_shapes_section, resolve_type_shapes, resolve_type_shapes_for_symbols, TypeShape,

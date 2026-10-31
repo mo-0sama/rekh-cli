@@ -35,6 +35,18 @@ pub enum OutputFormat {
     Compact,
 }
 
+static PRETTY_JSON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `--json` output. Compact by default (indentation is pure token cost for an LLM reader);
+/// `--pretty` restores indented output for humans.
+fn json_out<T: serde::Serialize>(v: &T) -> serde_json::Result<String> {
+    if PRETTY_JSON.load(std::sync::atomic::Ordering::Relaxed) {
+        serde_json::to_string_pretty(v)
+    } else {
+        serde_json::to_string(v)
+    }
+}
+
 pub fn render_brief(b: &scout_core::Brief, format: OutputFormat) -> String {
     match format {
         OutputFormat::Markdown => render_markdown(b),
@@ -64,6 +76,9 @@ struct Cli {
     /// Output format for brief text (markdown or compact).
     #[arg(long, global = true, value_enum, default_value = "markdown")]
     format: OutputFormat,
+    /// Indent `--json` output (default: compact, which costs fewer tokens).
+    #[arg(long, global = true)]
+    pretty: bool,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -341,6 +356,60 @@ enum Cmd {
         #[arg(long)]
         session: Option<String>,
     },
+    /// Compact view of JSON / NDJSON / CSV / TSV: schema, jq-style query, TOON/CSV encoding, sampled rows.
+    Data {
+        /// File to read (default: stdin)
+        file: Option<PathBuf>,
+        /// Print the inferred schema (types, enums, ranges, optional fields) instead of rows.
+        #[arg(long)]
+        shape: bool,
+        /// jq-style query, e.g. `.items[] | select(.status == "failed") | {id, error}`.
+        #[arg(long, short = 'q')]
+        query: Option<String>,
+        /// Output encoding: auto (fewest tokens), toon, json, csv.
+        #[arg(long, default_value = "auto")]
+        encoding: String,
+        /// Keep exactly this many rows (head, tail, anomalies, representatives).
+        #[arg(long)]
+        sample: Option<usize>,
+        #[arg(long)]
+        budget: Option<usize>,
+        /// Do not redact secrets before encoding.
+        #[arg(long)]
+        no_redact: bool,
+    },
+    /// Read a file the cheapest faithful way: outline, data shape, lockfile summary, log templates, doc tree.
+    Read {
+        path: PathBuf,
+        #[arg(long)]
+        budget: Option<usize>,
+        /// Focus prose on this query.
+        #[arg(long, short = 'q')]
+        query: Option<String>,
+        /// Read minified or oversized files anyway.
+        #[arg(long)]
+        force: bool,
+        /// Session identifier for read deduplication (or SCOUT_SESSION env var).
+        #[arg(long)]
+        session: Option<String>,
+    },
+    /// Answer a factual question from the index or a data file, with no LLM: where a symbol is
+    /// defined, who calls it, which tests reach it, its history, row counts. English and Arabic.
+    Ask {
+        /// The question, e.g. "who calls parse_config" or "how many rows where status=failed in out.json"
+        question: Vec<String>,
+        #[arg(long)]
+        budget: Option<usize>,
+    },
+    /// Git changes with the noise removed: lockfile churn as version lists, generated files counted,
+    /// reformatting named, moves detected, the rest ranked by risk, plus a commit-subject draft.
+    Changes {
+        /// Compare against this revision (default: working tree vs HEAD, including untracked files).
+        #[arg(long)]
+        since: Option<String>,
+        #[arg(long)]
+        budget: Option<usize>,
+    },
     /// Git history of a symbol or `file:line`: the commits that touched it, with short hunks.
     History {
         /// Symbol name or `path/to/file.ext:line`
@@ -468,6 +537,7 @@ fn main() -> ExitCode {
 
 fn real_main() -> Result<ExitCode> {
     let cli = Cli::parse();
+    PRETTY_JSON.store(cli.pretty, std::sync::atomic::Ordering::Relaxed);
     if let Some(ref s) = cli.store {
         std::env::set_var("SCOUT_STORE", s);
     }
@@ -554,7 +624,7 @@ fn real_main() -> Result<ExitCode> {
             }
 
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&report)?);
+                println!("{}", json_out(&report)?);
             } else {
                 let brief = assemble(
                     &report.command,
@@ -651,7 +721,7 @@ fn real_main() -> Result<ExitCode> {
             }
 
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&report)?);
+                println!("{}", json_out(&report)?);
             } else {
                 let brief = assemble(
                     &report.command,
@@ -926,7 +996,21 @@ fn real_main() -> Result<ExitCode> {
             if redact_secrets {
                 text = scout_pack::redact_secrets(&text);
             }
-            let c = scout_pack::compress::compress(&text, budget);
+            let c = match scout_data::process(
+                &text,
+                &scout_data::Options {
+                    budget,
+                    redact: false,
+                    ..Default::default()
+                },
+            ) {
+                Ok(d) => scout_pack::compress::Compressed {
+                    text: d.text,
+                    raw_tokens: d.raw_tokens,
+                    tokens: d.tokens,
+                },
+                Err(_) => scout_pack::compress::compress(&text, budget),
+            };
             if cli.json {
                 println!(
                     "{}",
@@ -994,7 +1078,7 @@ fn real_main() -> Result<ExitCode> {
             }
 
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&expanded)?);
+                println!("{}", json_out(&expanded)?);
             } else {
                 io::stdout().write_all(expanded.text.as_bytes())?;
             }
@@ -1004,7 +1088,7 @@ fn real_main() -> Result<ExitCode> {
             let service = scout_daemon::get_service(&root);
             let stats = service.refresh()?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&stats)?);
+                println!("{}", json_out(&stats)?);
             } else {
                 println!(
                     "Indexed files in {}ms (+{}, ~{}, -{})",
@@ -1043,7 +1127,7 @@ fn real_main() -> Result<ExitCode> {
                 file_filter.as_ref(),
             )?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&res)?);
+                println!("{}", json_out(&res)?);
             } else {
                 let has_evidence = !res.items.is_empty();
                 let section = scout_core::Section {
@@ -1084,7 +1168,7 @@ fn real_main() -> Result<ExitCode> {
             let service = scout_daemon::get_service(&root);
             let map = service.map_scoped(budget, focus.as_deref(), contracts, scope.as_deref())?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&map)?);
+                println!("{}", json_out(&map)?);
             } else {
                 print!("{}", map.text);
             }
@@ -1093,7 +1177,7 @@ fn real_main() -> Result<ExitCode> {
         Cmd::Projects => {
             let subprojects = scout_code::detect_subprojects(&root);
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&subprojects)?);
+                println!("{}", json_out(&subprojects)?);
             } else {
                 println!("Detected {} sub-projects:", subprojects.len());
                 for sp in subprojects {
@@ -1194,7 +1278,7 @@ fn real_main() -> Result<ExitCode> {
             })?;
 
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&mem)?);
+                println!("{}", json_out(&mem)?);
             } else {
                 println!(
                     "Stored memory '{}' (id: {}, access_count: {})",
@@ -1226,7 +1310,7 @@ fn real_main() -> Result<ExitCode> {
             })?;
 
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&memories)?);
+                println!("{}", json_out(&memories)?);
             } else {
                 println!("Recalled {} memories:", memories.len());
                 for mem in &memories {
@@ -1247,7 +1331,7 @@ fn real_main() -> Result<ExitCode> {
                 let mem_store = scout_memory::MemoryStore::open_workspace(&root)?;
                 let rep = mem_store.consolidate()?;
                 if cli.json {
-                    println!("{}", serde_json::to_string_pretty(&rep)?);
+                    println!("{}", json_out(&rep)?);
                 } else {
                     println!(
                         "Consolidation complete: {} episodic entries merged, {} pruned.",
@@ -1263,7 +1347,7 @@ fn real_main() -> Result<ExitCode> {
                 let res =
                     scout_web::fetch_and_extract(&url, query.as_deref(), budget, store.as_ref())?;
                 if cli.json {
-                    println!("{}", serde_json::to_string_pretty(&res)?);
+                    println!("{}", json_out(&res)?);
                 } else {
                     println!("{}", res.markdown);
                 }
@@ -1277,7 +1361,7 @@ fn real_main() -> Result<ExitCode> {
                 let store = Store::open(&root).ok();
                 let res = scout_web::web_search(&query, fetch, budget, store.as_ref())?;
                 if cli.json {
-                    println!("{}", serde_json::to_string_pretty(&res)?);
+                    println!("{}", json_out(&res)?);
                 } else {
                     println!(
                         "Search: \"{}\" ({} hits, {} pages fetched)\n",
@@ -1302,7 +1386,7 @@ fn real_main() -> Result<ExitCode> {
             RecipeAction::List => {
                 let recipes = scout_recipes::load_all_recipes(&root);
                 if cli.json {
-                    println!("{}", serde_json::to_string_pretty(&recipes)?);
+                    println!("{}", json_out(&recipes)?);
                 } else {
                     println!("Available Scout recipes ({}):", recipes.len());
                     for r in recipes {
@@ -1410,7 +1494,7 @@ fn real_main() -> Result<ExitCode> {
                 }
             }
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&res)?);
+                println!("{}", json_out(&res)?);
             } else {
                 let mode_label = if forward {
                     "Forward Slice"
@@ -1439,7 +1523,7 @@ fn real_main() -> Result<ExitCode> {
             let report =
                 scout_code::analyze_impact_precise(store.conn(), &root, &target, depth, 0.05)?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&report)?);
+                println!("{}", json_out(&report)?);
             } else {
                 let md = scout_code::format_impact_markdown(&report);
                 let section = scout_core::Section::new(format!("Impact: {}", report.target), false);
@@ -1460,7 +1544,7 @@ fn real_main() -> Result<ExitCode> {
             match action {
                 GraphAction::Scc => {
                     if cli.json {
-                        println!("{}", serde_json::to_string_pretty(&scc_report)?);
+                        println!("{}", json_out(&scc_report)?);
                     } else {
                         println!(
                             "### Strongly Connected Components ({} components across {} files)",
@@ -1474,7 +1558,7 @@ fn real_main() -> Result<ExitCode> {
                 }
                 GraphAction::Cycles => {
                     if cli.json {
-                        println!("{}", serde_json::to_string_pretty(&scc_report.cycles)?);
+                        println!("{}", json_out(&scc_report.cycles)?);
                     } else {
                         println!(
                             "### Circular Dependency Cycles ({} detected)",
@@ -1518,7 +1602,7 @@ fn real_main() -> Result<ExitCode> {
                         force,
                     )?;
                     if cli.json {
-                        println!("{}", serde_json::to_string_pretty(&report)?);
+                        println!("{}", json_out(&report)?);
                     } else if report.validation.valid {
                         println!(
                             "Patch successfully verified and applied to `{}`",
@@ -1544,7 +1628,7 @@ fn real_main() -> Result<ExitCode> {
                 Vec::new()
             };
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&contracts)?);
+                println!("{}", json_out(&contracts)?);
             } else {
                 println!("### Symbolic Contracts for `{target}`\n");
                 for c in &contracts {
@@ -1572,7 +1656,7 @@ fn real_main() -> Result<ExitCode> {
             let report =
                 scout_shell::correlate_regression(&root, Some(store.conn()), &failure_locations)?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&report)?);
+                println!("{}", json_out(&report)?);
             } else {
                 print!("{}", scout_shell::format_regression_markdown(&report));
             }
@@ -1669,7 +1753,7 @@ fn real_main() -> Result<ExitCode> {
             };
 
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&report)?);
+                println!("{}", json_out(&report)?);
             } else {
                 println!("Merge report for `{}`:", report.file_path);
                 println!("  Conflicts found: {}", report.conflicts_found);
@@ -1696,7 +1780,7 @@ fn real_main() -> Result<ExitCode> {
                 let text = String::from_utf8_lossy(&buf);
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&serde_json::json!({
+                    json_out(&serde_json::json!({
                         "shell": format!("{:?}", shell).to_lowercase(),
                         "completions": text,
                     }))?
@@ -1714,7 +1798,7 @@ fn real_main() -> Result<ExitCode> {
                 let text = String::from_utf8_lossy(&buf);
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&serde_json::json!({
+                    json_out(&serde_json::json!({
                         "man": text,
                     }))?
                 );
@@ -1763,7 +1847,7 @@ fn real_main() -> Result<ExitCode> {
             let conn = store.as_ref().map(|s| s.conn());
             let report = scout_code::symbol_history(&root, conn, &target, max_commits)?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&report)?);
+                println!("{}", json_out(&report)?);
             } else {
                 let brief = scout_code::format_history_brief(&report, budget);
                 print!("{}", render_brief(&brief, cli.format));
@@ -1815,14 +1899,139 @@ fn real_main() -> Result<ExitCode> {
             if cli.json {
                 match res {
                     scout_code::OutlineResult::File(f) => {
-                        println!("{}", serde_json::to_string_pretty(&f)?);
+                        println!("{}", json_out(&f)?);
                     }
                     scout_code::OutlineResult::Directory(d) => {
-                        println!("{}", serde_json::to_string_pretty(&d)?);
+                        println!("{}", json_out(&d)?);
                     }
                 }
             } else {
                 println!("{}", res.text());
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Data {
+            file,
+            shape,
+            query,
+            encoding,
+            sample,
+            budget,
+            no_redact,
+        } => {
+            let budget = scout_core::resolve_budget(budget, "data", &config, 1500);
+            let raw = read_input(file)?;
+            let opts = scout_data::Options {
+                budget,
+                encoding: encoding.parse()?,
+                query,
+                shape,
+                sample,
+                redact: !no_redact,
+            };
+            match scout_data::process(&raw, &opts) {
+                Ok(out) => {
+                    let lossy = out.omitted_rows > 0 || shape || opts.query.is_some();
+                    let handle = if lossy {
+                        Store::open(&root)
+                            .ok()
+                            .and_then(|s| s.put("data", "stdin", raw.as_bytes()).ok())
+                    } else {
+                        None
+                    };
+                    if cli.json {
+                        let mut v = serde_json::to_value(&out)?;
+                        v["handle"] = serde_json::json!(handle);
+                        println!("{v}");
+                    } else {
+                        println!("{}", out.text);
+                        if let Some(h) = handle {
+                            println!("[full input: {h}]");
+                        }
+                    }
+                }
+                Err(e) if opts.query.is_none() && !shape => {
+                    eprintln!("scout: {e}; falling back to text compression");
+                    let c = scout_pack::compress::compress(&raw, budget);
+                    println!("{}", c.text);
+                }
+                Err(e) => return Err(e),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Read {
+            path,
+            budget,
+            query,
+            force,
+            session,
+        } => {
+            let session_id = session.or_else(|| std::env::var("SCOUT_SESSION").ok());
+            let budget = scout_core::resolve_budget(budget, "read", &config, 1500);
+            let store = Store::open(&root).ok();
+            let res = scout_read::read_path(
+                &path,
+                &root,
+                store.as_ref(),
+                &scout_read::ReadOptions {
+                    budget,
+                    query: query.as_deref(),
+                    force,
+                },
+            )?;
+            if let (Some(sid), Some(s)) = (session_id, store.as_ref()) {
+                let turn = s.advance_session_turn(&sid)?;
+                let target = path.to_string_lossy().to_string();
+                let hash = format!("{:016x}", xxhash_rust::xxh3::xxh3_64(res.text.as_bytes()));
+                let blob = s.put("read", &target, res.text.as_bytes())?;
+                if let Some(prev) =
+                    s.check_or_record_session_read(&sid, &target, &hash, &blob, turn)?
+                {
+                    let msg = format!("unchanged since turn {} [{}]", prev.turn, prev.handle);
+                    if cli.json {
+                        println!(
+                            "{}",
+                            serde_json::json!({ "target": target, "status": "unchanged", "since_turn": prev.turn, "handle": prev.handle, "message": msg })
+                        );
+                    } else {
+                        println!("{msg}");
+                    }
+                    return Ok(ExitCode::SUCCESS);
+                }
+            }
+            if cli.json {
+                println!("{}", json_out(&res)?);
+            } else {
+                println!("{}", res.text);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Ask { question, budget } => {
+            let budget = scout_core::resolve_budget(budget, "ask", &config, 1200);
+            let store = Store::open(&root).ok();
+            let res = scout_read::ask::ask(&root, store.as_ref(), &question.join(" "), budget)?;
+            if cli.json {
+                println!("{}", json_out(&res)?);
+            } else {
+                println!("{}", res.text);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Changes { since, budget } => {
+            let budget = scout_core::resolve_budget(budget, "changes", &config, 1500);
+            let store = Store::open(&root).ok();
+            let res = scout_read::changes::changes(
+                &root,
+                store.as_ref(),
+                &scout_read::changes::ChangesOptions {
+                    rev: since.as_deref(),
+                    budget,
+                },
+            )?;
+            if cli.json {
+                println!("{}", json_out(&res)?);
+            } else {
+                println!("{}", res.text);
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -1832,7 +2041,7 @@ fn real_main() -> Result<ExitCode> {
             let conn = store.as_ref().map(|s| s.conn());
             let summary = scout_code::compute_symbol_diff(&root, rev.as_deref(), conn)?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&summary)?);
+                println!("{}", json_out(&summary)?);
             } else {
                 let brief = scout_code::format_diff_brief(&summary, budget);
                 print!("{}", render_brief(&brief, cli.format));
@@ -1993,10 +2202,7 @@ fn run_repl(
                         }
 
                         if json_mode {
-                            println!(
-                                "{}",
-                                serde_json::to_string_pretty(&brief).unwrap_or_default()
-                            );
+                            println!("{}", json_out(&brief).unwrap_or_default());
                         } else {
                             print!("{}", render_brief(&brief, format));
                         }
@@ -2289,7 +2495,7 @@ fn run_eval(
 fn print_brief_json(brief: &scout_core::Brief, fields: &str) -> anyhow::Result<()> {
     let requested: std::collections::HashSet<&str> = fields.split(',').map(|s| s.trim()).collect();
     if requested.contains("all") || requested.is_empty() {
-        println!("{}", serde_json::to_string_pretty(brief)?);
+        println!("{}", json_out(brief)?);
     } else {
         let mut map = serde_json::Map::new();
         if requested.contains("task") {
@@ -2316,7 +2522,7 @@ fn print_brief_json(brief: &scout_core::Brief, fields: &str) -> anyhow::Result<(
                 serde_json::to_value(&brief.markdown)?,
             );
         }
-        println!("{}", serde_json::to_string_pretty(&map)?);
+        println!("{}", json_out(&map)?);
     }
     Ok(())
 }
@@ -2534,7 +2740,7 @@ fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
     let report = DoctorReport { ok: all_ok, checks };
 
     if json {
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        println!("{}", json_out(&report)?);
     } else {
         println!("Scout Doctor:");
         for c in &report.checks {

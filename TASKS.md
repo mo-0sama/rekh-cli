@@ -230,3 +230,26 @@ Evidence for every item is in `eval/RESULTS.md` under the same ID.
   language server (rust-analyzer, gopls, clangd). Real servers often need more than the 2 s default to index.
 - [ ] **W7 `scout history` robustness.** Resolve ambiguous symbol names interactively or by `--path`, and
   re-resolve line ranges against the working tree when the index is stale.
+
+## 5. Scout Pro round (2026-10-31)
+
+- [x] Review fixes F1-F10 (9 fixed, F9 stemmer reverted; see RESULTS.md "Review fixes")
+- [x] P1 `scout data` (detect, shape, TOON/CSV/JSON auto, jq subset, sampling, dedup), `scout_data`
+- [x] P2 `scout read` (code, data, lockfiles, markdown, logs, stack traces, refusals, bidi warning), `scout_read`, hook `cat` offer
+- [x] P3 `scout changes` (lockfile diffs, generated/vendored, format-only, moves, risk ranking, commit draft), `scout_changes`
+- [x] P4 Arabic (normalizer, stemmer, tokenizer, routing, web sentences, frozen blind set, index rebuild marker)
+- [x] P5 compact `--json`, opt-in MCP `structuredContent`, script-aware token estimate
+- [x] P6 `scout ask` (definition, references, tests, history, row counts; English and Arabic), `scout_ask`
+
+Open:
+
+- [ ] **W8** Routing stemmer fix (finding 9) needs a fresh frozen blind set before it can be judged; blind-3 is
+  now spent for tuning. Candidate fix saved in the session scratchpad (`route.fixed.rs`).
+- [ ] **W9** `test_shadow_runner_warm_hit_in_recipe_executor` fails intermittently under load (30 ms wall-clock
+  bound). Make it measure work, not time, or widen the bound deliberately.
+- [ ] **W10** Commit `eval/routing_blind3.toml` and `eval/routing_arabic.toml` (both untracked; blind-3 was
+  already lost once).
+- [ ] **W11** Arabic routing is 23/30; seven failures listed in RESULTS.md. Collect a second Arabic set before
+  tuning, and test with real Arabic-speaking users' phrasing, not translations.
+- [ ] **W12** Benchmark the data features on real files (a production API dump, a real CI log), not fixtures.
+- [ ] **W13** Handle-telemetry inlining, YAML input, full jq, more `scout ask` intents.

@@ -7,7 +7,13 @@ exemplars = [
     "search web for solution",
     "research how to use this library",
     "find documentation on the web",
-    "look up online examples"
+    "look up online examples",
+    # Arabic
+    "ابحث في الويب",
+    "ابحث عن توثيق المكتبة",
+    "بحث عن حل للخطأ على الإنترنت",
+    "اطلع على الدليل الرسمي",
+    "ابحث عن مثال للاستخدام",
 ]
 
 [[step]]

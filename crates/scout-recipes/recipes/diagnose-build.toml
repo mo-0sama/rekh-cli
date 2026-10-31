@@ -7,7 +7,14 @@ exemplars = [
     "compile failure in project",
     "build is broken",
     "diagnose compiler error",
-    "investigate build failure"
+    "investigate build failure",
+    # Arabic
+    "لماذا لا يتم البناء",
+    "إصلاح أخطاء البناء",
+    "فشل التجميع والترجمة",
+    "خطأ من المترجم",
+    "البناء معطل",
+    "أخطاء الـ build",
 ]
 
 [[step]]

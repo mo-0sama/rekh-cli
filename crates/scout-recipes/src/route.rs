@@ -646,11 +646,29 @@ fn tokenize_bm25(text: &str) -> Vec<String> {
         "which", "their", "will", "can", "they", "my", "me", "i", "we", "our", "you", "your",
         "what", "how", "why", "who", "all", "any", "some", "into", "over", "under", "about",
     ];
+    // Arabic text is normalized first (diacritics, alef/yeh/teh-marbuta forms, digits); Arabic
+    // words then use the light stemmer and Arabic stopwords. English words are unchanged.
+    let normalized;
+    let text = if scout_core::text::has_arabic(text) {
+        normalized = scout_core::text::normalize_arabic(text);
+        normalized.as_str()
+    } else {
+        text
+    };
     text.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '/')
-        .filter(|w| w.len() >= 2)
-        .map(|w| w.to_lowercase())
-        .filter(|w| !STOP_WORDS.contains(&w.as_str()))
-        .map(|w| stem_bm25(&w))
+        .filter_map(|w| {
+            if scout_core::text::has_arabic(w) {
+                if w.chars().count() < 2 || scout_core::text::is_arabic_stopword(w) {
+                    return None;
+                }
+                return Some(scout_core::text::light_stem(w));
+            }
+            if w.len() < 2 {
+                return None;
+            }
+            let w = w.to_lowercase();
+            (!STOP_WORDS.contains(&w.as_str())).then(|| stem_bm25(&w))
+        })
         .collect()
 }
 
