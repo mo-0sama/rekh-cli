@@ -11,6 +11,8 @@ regex.workspace = true
 scout-pack.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
+yaml-rust2.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

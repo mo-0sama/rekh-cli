@@ -198,6 +198,7 @@ fn rows_answer(question: &str, file: &Path, root: &Path) -> Result<Answer> {
         .map(|(a, r)| (Some(a), r.clone()))
         .unwrap_or((None, Vec::new()));
     let total = rows.len();
+    let ar = scout_core::text::has_arabic(question);
     let prefix = match &at {
         Some(scout_data::sample::RowsAt::Field(k)) => format!(".{k} | "),
         _ => String::new(),
@@ -219,7 +220,12 @@ fn rows_answer(question: &str, file: &Path, root: &Path) -> Result<Answer> {
         .map(|c| (c[1].to_string(), c[2].trim_end_matches('.').to_string()));
 
     let Some((key, value)) = filter else {
-        return Ok(answer("rows", format!("{total} rows in {rel}"), 1.0, true));
+        let text = if ar {
+            format!("{total} صف في {rel}")
+        } else {
+            format!("{total} rows in {rel}")
+        };
+        return Ok(answer("rows", text, 1.0, true));
     };
     // Numbers, booleans and null compare typed; everything else as a string.
     let typed: serde_json::Value =
@@ -235,16 +241,25 @@ fn rows_answer(question: &str, file: &Path, root: &Path) -> Result<Answer> {
     if n == 0 && !typed.is_string() {
         n = count_with(&serde_json::Value::String(value.clone()));
     }
-    Ok(answer(
-        "rows",
-        format!("{n} of {total} rows in {rel} where {key} == {value}"),
-        1.0,
-        true,
-    ))
+    let text = if ar {
+        format!("{n} من {total} صف في {rel} حيث {key} == {value}")
+    } else {
+        format!("{n} of {total} rows in {rel} where {key} == {value}")
+    };
+    Ok(answer("rows", text, 1.0, true))
+}
+
+/// Arabic frames for the history answer. Commit lines, diffs and names are data and stay as they are.
+fn localize_history(md: &str) -> String {
+    md.replace("# Brief: history ", "# سجل ")
+        .replace("## History of ", "## تاريخ ")
+        .replace(" other match(es)", " تطابق آخر")
 }
 
 pub fn ask(root: &Path, store: Option<&Store>, question: &str, budget: usize) -> Result<Answer> {
     let q = normalize_arabic(&question.to_lowercase());
+    // Fixed answer frames follow the question's language; code, paths and names stay as they are.
+    let ar = scout_core::text::has_arabic(question);
     let data_file = data_file_in(question, root);
     let intent = detect_intent(&q, data_file.is_some());
 
@@ -302,40 +317,61 @@ pub fn ask(root: &Path, store: Option<&Store>, question: &str, budget: usize) ->
                         files.extend(report.affected_tests.iter().cloned());
                         files.sort();
                         files.dedup();
-                        let text = if files.is_empty() {
-                            format!("no test file references {name} (name-based)")
-                        } else {
-                            format!(
+                        let text = match (files.is_empty(), ar) {
+                            (true, true) => {
+                                format!("لا يوجد ملف اختبار يشير إلى {name} (بحسب الاسم)")
+                            }
+                            (true, false) => {
+                                format!("no test file references {name} (name-based)")
+                            }
+                            (false, true) => format!(
+                                "{} ملف اختبار يشير إلى {name}:\n{}",
+                                files.len(),
+                                files.join("\n")
+                            ),
+                            (false, false) => format!(
                                 "{} test file(s) reference {name}:\n{}",
                                 files.len(),
                                 files.join("\n")
-                            )
+                            ),
                         };
                         return Ok(answer("tests", text, 0.85, true));
                     }
                     let files: std::collections::BTreeSet<&str> =
                         refs.iter().map(|r| r.0.as_str()).collect();
-                    let mut lines = vec![format!(
-                        "{name}: {} references in {} file(s) (name-based); {} blast radius",
-                        refs.len(),
-                        files.len(),
-                        report.blast_radius_grade
-                    )];
+                    let head = if ar {
+                        format!(
+                            "{name}: {} مرجع في {} ملف (بحسب الاسم)؛ نطاق التأثير: {}",
+                            refs.len(),
+                            files.len(),
+                            report.blast_radius_grade
+                        )
+                    } else {
+                        format!(
+                            "{name}: {} references in {} file(s) (name-based); {} blast radius",
+                            refs.len(),
+                            files.len(),
+                            report.blast_radius_grade
+                        )
+                    };
+                    let mut lines = vec![head];
                     lines.extend(refs.iter().take(20).map(|(p, l)| format!("  {p}:{l}")));
                     if refs.len() > 20 {
-                        lines.push(format!("  … +{} more", refs.len() - 20));
+                        let more = refs.len() - 20;
+                        lines.push(if ar {
+                            format!("  … و{more} أخرى")
+                        } else {
+                            format!("  … +{more} more")
+                        });
                     }
                     return Ok(answer("callers", lines.join("\n"), 0.85, true));
                 }
                 Intent::History => {
                     let report = scout_code::symbol_history(root, Some(conn), &name, 8)?;
                     let brief = scout_code::format_history_brief(&report, budget);
-                    return Ok(answer(
-                        "history",
-                        scout_brief::render_markdown(&brief),
-                        1.0,
-                        true,
-                    ));
+                    let md = scout_brief::render_markdown(&brief);
+                    let md = if ar { localize_history(&md) } else { md };
+                    return Ok(answer("history", md, 1.0, true));
                 }
                 Intent::Rows => {}
             }
@@ -344,10 +380,37 @@ pub fn ask(root: &Path, store: Option<&Store>, question: &str, budget: usize) ->
 
     // No deterministic answer: say so and give the closest code instead of guessing.
     let res = scout_search::search_scoped(root, question, 6, budget, false, None)?;
-    let mut text = String::from("not answerable from the index alone; closest matches:\n");
+    let mut text = String::from(if ar {
+        "لا يمكن الإجابة من الفهرس وحده؛ أقرب النتائج:\n"
+    } else {
+        "not answerable from the index alone; closest matches:\n"
+    });
     for item in res.items.iter().take(6) {
         text.push_str(&item.text);
         text.push('\n');
     }
     Ok(answer("fallback", text.trim_end().to_string(), 0.0, false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::localize_history;
+
+    #[test]
+    fn history_frames_are_arabic_but_commits_are_untouched() {
+        let md = "# Brief: history foo
+> scout · 5 tokens
+
+## History of foo (a.rs:1-2) · +2 other match(es)
+abc123 2026-01-01 T: History of the world
+";
+        let out = localize_history(md);
+        assert!(
+            out.contains("# سجل foo") && out.contains("## تاريخ foo"),
+            "{out}"
+        );
+        assert!(out.contains("+2 تطابق آخر"), "{out}");
+        // A commit subject that happens to contain the English frame is not at a heading start.
+        assert!(out.contains("T: History of the world"), "{out}");
+    }
 }

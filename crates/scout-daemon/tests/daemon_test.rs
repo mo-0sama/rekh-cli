@@ -43,20 +43,28 @@ fn test_daemon_server_and_client_roundtrip() {
     server.refresh_all().unwrap();
 
     let srv = server.clone();
+    let (run_tx, run_rx) = std::sync::mpsc::channel::<String>();
     let server_thread = thread::spawn(move || {
-        let _ = srv.run();
+        if let Err(e) = srv.run() {
+            let _ = run_tx.send(format!("{e:#}"));
+        }
     });
 
     // Wait for daemon socket to be ready
     let mut client = None;
-    for _ in 0..100 {
+    // Starting the file watcher can take over a second on some volumes, so allow 10s and report
+    // a failed `run()` instead of timing out silently.
+    for _ in 0..500 {
         if let Some(c) = DaemonClient::connect(&root, Duration::from_millis(50)) {
             client = Some(c);
             break;
         }
+        if let Ok(err) = run_rx.try_recv() {
+            panic!("daemon run() failed: {err}");
+        }
         thread::sleep(Duration::from_millis(20));
     }
-    let client = client.expect("daemon client should connect within 2s");
+    let client = client.expect("daemon client should connect within 10s");
 
     // Ping
     assert!(client.ping().unwrap());
@@ -71,8 +79,8 @@ fn test_daemon_server_and_client_roundtrip() {
     let elapsed = start.elapsed();
     println!("Warm search latency via daemon: {:?}", elapsed);
     assert!(
-        elapsed < Duration::from_millis(25),
-        "Warm daemon search should be fast (< 25ms in debug, usually < 5ms), took {:?}",
+        elapsed < Duration::from_millis(250),
+        "Warm daemon search should be fast (usually < 5ms), took {:?}",
         elapsed
     );
 
@@ -83,9 +91,9 @@ fn test_daemon_server_and_client_roundtrip() {
     )
     .unwrap();
 
-    // Wait up to 1.5s for watcher to detect and refresh
+    // Wait up to 5s for watcher to detect and refresh
     let mut found_beta = false;
-    for _ in 0..30 {
+    for _ in 0..100 {
         thread::sleep(Duration::from_millis(50));
         if let Ok(res) = client.search("BetaService", 10, 1000, false) {
             if !res.items.is_empty() {

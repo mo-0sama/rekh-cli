@@ -417,3 +417,115 @@ pub fn format_diff_brief(summary: &DiffSummary, budget: usize) -> Brief {
     let task_title = format!("diff {}", summary.rev);
     scout_brief::assemble(&task_title, sections, 1000, budget, 0)
 }
+
+/// Produce a symbol-level delta between `old_content` and `new_content` for a code file.
+///
+/// Only returns a delta string when the changed portion is **≤ 25 %** of the full new content's
+/// token count (i.e. the delta is meaningfully smaller than re-reading the whole file).
+/// Returns `None` if the file language is unsupported, parsing fails, or the delta exceeds the
+/// threshold.
+pub fn diff_content_by_symbols(
+    old_content: &str,
+    new_content: &str,
+    lang: scout_core::Lang,
+    file: &str,
+    prev_turn: usize,
+) -> Option<String> {
+    use crate::symbols::extract_symbols;
+    use scout_pack::tokens::count;
+
+    let old_syms = extract_symbols(file, old_content, lang).ok()?;
+    let new_syms = extract_symbols(file, new_content, lang).ok()?;
+
+    if old_syms.symbols.is_empty() && new_syms.symbols.is_empty() {
+        return None;
+    }
+
+    let old_lines: Vec<&str> = old_content.lines().collect();
+    let new_lines: Vec<&str> = new_content.lines().collect();
+
+    // Build a map from symbol name → body text for old and new.
+    let body_of = |lines: &[&str], start: u32, end: u32| -> String {
+        let s = (start as usize).saturating_sub(1);
+        let e = (end as usize).min(lines.len());
+        lines[s..e].join("\n")
+    };
+
+    let old_map: std::collections::HashMap<String, String> = old_syms
+        .symbols
+        .iter()
+        .map(|s| {
+            (
+                s.name.clone(),
+                body_of(&old_lines, s.line_start, s.line_end),
+            )
+        })
+        .collect();
+
+    let new_map: std::collections::HashMap<String, String> = new_syms
+        .symbols
+        .iter()
+        .map(|s| {
+            (
+                s.name.clone(),
+                body_of(&new_lines, s.line_start, s.line_end),
+            )
+        })
+        .collect();
+
+    let mut parts: Vec<String> = Vec::new();
+    let mut unchanged_count = 0usize;
+
+    // Added or modified symbols.
+    for sym in &new_syms.symbols {
+        let new_body = new_map.get(&sym.name).map(|s| s.as_str()).unwrap_or("");
+        match old_map.get(&sym.name) {
+            None => {
+                parts.push(format!(
+                    "+ {} {} ({}:{})\n{}",
+                    sym.kind, sym.name, file, sym.line_start, new_body
+                ));
+            }
+            Some(old_body) if old_body != new_body => {
+                parts.push(format!(
+                    "~ {} {} ({}:{})\n{}",
+                    sym.kind, sym.name, file, sym.line_start, new_body
+                ));
+            }
+            Some(_) => {
+                unchanged_count += 1;
+            }
+        }
+    }
+
+    // Removed symbols.
+    for name in old_map.keys() {
+        if !new_map.contains_key(name) {
+            parts.push(format!("- {name} (removed)"));
+        }
+    }
+
+    if parts.is_empty() {
+        return None;
+    }
+
+    let header = format!("changed since turn {prev_turn}:");
+    let unchanged_summary = if unchanged_count > 0 {
+        format!(
+            "\n({unchanged_count} unchanged symbol{} omitted)",
+            if unchanged_count == 1 { "" } else { "s" }
+        )
+    } else {
+        String::new()
+    };
+    let delta = format!("{header}\n{}{unchanged_summary}", parts.join("\n\n"));
+    let full_tokens = count(new_content);
+    let delta_tokens = count(&delta);
+
+    // Only return delta if it costs <25% of re-reading the whole file.
+    if full_tokens == 0 || delta_tokens * 4 >= full_tokens {
+        return None;
+    }
+
+    Some(delta)
+}

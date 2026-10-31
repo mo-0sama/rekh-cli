@@ -10,6 +10,8 @@ pub enum Format {
     Ndjson,
     Csv,
     Tsv,
+    Toml,
+    Yaml,
 }
 
 impl Format {
@@ -19,6 +21,8 @@ impl Format {
             Format::Ndjson => "ndjson",
             Format::Csv => "csv",
             Format::Tsv => "tsv",
+            Format::Toml => "toml",
+            Format::Yaml => "yaml",
         }
     }
 }
@@ -48,7 +52,130 @@ pub fn parse(raw: &str) -> Option<Parsed> {
         }
         return None;
     }
-    parse_delimited_table(text)
+    if let Some(p) = parse_delimited_table(text) {
+        return Some(p);
+    }
+    if let Some(p) = parse_toml(text) {
+        return Some(p);
+    }
+    if let Some(p) = parse_yaml(text) {
+        return Some(p);
+    }
+    None
+}
+
+pub fn parse_with_hint(raw: &str, ext: Option<&str>) -> Option<Parsed> {
+    let text = raw.trim_start_matches('\u{feff}').trim();
+    if text.is_empty() {
+        return None;
+    }
+    if let Some(ext) = ext {
+        let e = ext.to_ascii_lowercase();
+        if e == "toml" {
+            if let Some(p) = parse_toml(text) {
+                return Some(p);
+            }
+        } else if e == "yaml" || e == "yml" {
+            if let Some(p) = parse_yaml(text) {
+                return Some(p);
+            }
+        } else if e == "json" {
+            if let Ok(value) = serde_json::from_str::<Value>(text) {
+                return Some(Parsed {
+                    format: Format::Json,
+                    value,
+                    skipped_lines: 0,
+                });
+            }
+        }
+    }
+    parse(raw)
+}
+
+pub fn parse_toml(text: &str) -> Option<Parsed> {
+    let val: toml::Value = toml::from_str(text).ok()?;
+    if let toml::Value::Table(ref tbl) = val {
+        if tbl.is_empty() {
+            return None;
+        }
+        Some(Parsed {
+            format: Format::Toml,
+            value: toml_to_json(val),
+            skipped_lines: 0,
+        })
+    } else {
+        None
+    }
+}
+
+pub fn parse_yaml(text: &str) -> Option<Parsed> {
+    let docs = yaml_rust2::YamlLoader::load_from_str(text).ok()?;
+    let doc = docs.into_iter().next()?;
+    match doc {
+        yaml_rust2::Yaml::Hash(ref h) if !h.is_empty() => Some(Parsed {
+            format: Format::Yaml,
+            value: yaml_to_json(doc),
+            skipped_lines: 0,
+        }),
+        yaml_rust2::Yaml::Array(ref a) if !a.is_empty() => Some(Parsed {
+            format: Format::Yaml,
+            value: yaml_to_json(doc),
+            skipped_lines: 0,
+        }),
+        _ => None,
+    }
+}
+
+fn toml_to_json(v: toml::Value) -> Value {
+    match v {
+        toml::Value::String(s) => Value::String(s),
+        toml::Value::Integer(i) => Value::Number(i.into()),
+        toml::Value::Float(f) => serde_json::Number::from_f64(f)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
+        toml::Value::Boolean(b) => Value::Bool(b),
+        toml::Value::Datetime(d) => Value::String(d.to_string()),
+        toml::Value::Array(arr) => Value::Array(arr.into_iter().map(toml_to_json).collect()),
+        toml::Value::Table(tbl) => {
+            let mut map = Map::new();
+            for (k, val) in tbl {
+                map.insert(k, toml_to_json(val));
+            }
+            Value::Object(map)
+        }
+    }
+}
+
+fn yaml_to_json(v: yaml_rust2::Yaml) -> Value {
+    match v {
+        yaml_rust2::Yaml::Real(s) => {
+            if let Ok(n) = s.parse::<f64>() {
+                serde_json::Number::from_f64(n)
+                    .map(Value::Number)
+                    .unwrap_or(Value::Null)
+            } else {
+                Value::String(s)
+            }
+        }
+        yaml_rust2::Yaml::Integer(i) => Value::Number(i.into()),
+        yaml_rust2::Yaml::String(s) => Value::String(s),
+        yaml_rust2::Yaml::Boolean(b) => Value::Bool(b),
+        yaml_rust2::Yaml::Array(arr) => Value::Array(arr.into_iter().map(yaml_to_json).collect()),
+        yaml_rust2::Yaml::Hash(h) => {
+            let mut map = Map::new();
+            for (k, val) in h {
+                let key_str = match k {
+                    yaml_rust2::Yaml::String(s) => s,
+                    other => format!("{other:?}"),
+                };
+                map.insert(key_str, yaml_to_json(val));
+            }
+            Value::Object(map)
+        }
+        yaml_rust2::Yaml::Alias(_) | yaml_rust2::Yaml::Null | yaml_rust2::Yaml::BadValue => {
+            Value::Null
+        }
+    }
 }
 
 fn parse_ndjson(text: &str) -> Option<Parsed> {

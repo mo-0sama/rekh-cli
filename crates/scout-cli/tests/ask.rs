@@ -61,18 +61,17 @@ fn definition_questions_in_english_and_arabic() {
 #[test]
 fn caller_questions_in_english_and_arabic() {
     let d = setup();
-    for q in [
-        "who calls parse_config",
-        "من يستدعي parse_config",
-        "where is parse_config used",
+    for (q, head) in [
+        ("who calls parse_config", "4 references in 2 file(s)"),
+        ("where is parse_config used", "4 references in 2 file(s)"),
+        ("من يستدعي parse_config", "4 مرجع في 2 ملف"),
     ] {
         let t = scout(d.path(), &["ask", q]);
-        assert!(t.contains("4 references in 2 file(s)"), "{q}:\n{t}");
+        assert!(t.contains(head), "{q}:\n{t}");
         assert!(
             t.contains("src/lib.rs:6") && t.contains("src/lib.rs:10"),
             "{q}:\n{t}"
         );
-        assert!(t.contains("src/lib.rs"), "{q}:\n{t}");
     }
 }
 
@@ -81,6 +80,12 @@ fn test_coverage_question() {
     let d = setup();
     let t = scout(d.path(), &["ask", "what tests cover parse_config"]);
     assert!(t.contains("tests/cfg.rs"), "{t}");
+    assert!(t.contains("test file(s) reference parse_config"), "{t}");
+
+    // An Arabic question gets the Arabic frame; paths and names are untouched.
+    let ar = scout(d.path(), &["ask", "ما الاختبارات التي تغطي parse_config"]);
+    assert!(ar.contains("ملف اختبار يشير إلى parse_config"), "{ar}");
+    assert!(ar.contains("tests/cfg.rs"), "{ar}");
 }
 
 #[test]
@@ -99,7 +104,9 @@ fn row_count_questions_with_and_without_filter() {
         d.path(),
         &["ask", "كم عدد الصفوف في out.json حيث status=ok"],
     );
-    assert_eq!(ar.trim(), "40 of 50 rows in out.json where status == ok");
+    assert_eq!(ar.trim(), "40 من 50 صف في out.json حيث status == ok");
+    let ar_total = scout(d.path(), &["ask", "كم عدد الصفوف في out.json"]);
+    assert_eq!(ar_total.trim(), "50 صف في out.json");
     let num = scout(d.path(), &["ask", "how many rows in out.json where id=7"]);
     assert!(num.contains("1 of 50"), "{num}");
 }
@@ -111,6 +118,15 @@ fn unanswerable_questions_say_so_and_fall_back() {
         serde_json::from_str(&scout(d.path(), &["--json", "ask", "why is the sky blue"])).unwrap();
     assert_eq!(v["deterministic"], false);
     assert_eq!(v["kind"], "fallback");
+    assert!(v["text"].as_str().unwrap().starts_with("not answerable"));
+
+    let v: serde_json::Value =
+        serde_json::from_str(&scout(d.path(), &["--json", "ask", "لماذا السماء زرقاء"])).unwrap();
+    assert_eq!(v["kind"], "fallback");
+    assert!(
+        v["text"].as_str().unwrap().starts_with("لا يمكن الإجابة"),
+        "{v}"
+    );
 
     // A recognised intent whose subject is not in the index must not be answered.
     let v: serde_json::Value = serde_json::from_str(&scout(

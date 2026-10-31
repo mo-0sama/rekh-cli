@@ -56,6 +56,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 scraper = "0.20"
 toml = "0.8"
 url = "2.5"
+yaml-rust2 = "0.13"
 
 scout-brief = { path = "crates/scout-brief" }
 scout-code = { path = "crates/scout-code" }

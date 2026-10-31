@@ -124,6 +124,20 @@ fn is_manifest(path: &str) -> bool {
     )
 }
 
+fn is_data_path(p: &str) -> Option<&'static str> {
+    let path = Path::new(p);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())?
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "json" => Some("json"),
+        "toml" => Some("toml"),
+        "yaml" | "yml" => Some("yaml"),
+        _ => None,
+    }
+}
+
 fn show(root: &Path, rev: &str, path: &str) -> String {
     git(root, &["show", &format!("{rev}:{path}")]).unwrap_or_default()
 }
@@ -314,6 +328,43 @@ pub fn changes(root: &Path, store: Option<&Store>, opts: &ChangesOptions) -> Res
         })
         .collect();
 
+    let (data_files, non_data_other): (Vec<&Entry>, Vec<&Entry>) = other_files
+        .into_iter()
+        .partition(|e| is_data_path(&e.path).is_some() && !lock::is_lockfile(file_name(&e.path)));
+
+    let mut data_lines = Vec::new();
+    for e in data_files {
+        let old = show(root, rev, &e.path);
+        let new = if e.status == 'D' {
+            String::new()
+        } else {
+            std::fs::read_to_string(root.join(&e.path)).unwrap_or_default()
+        };
+        let ext = is_data_path(&e.path);
+        let parsed_old = scout_data::parse_with_hint(&old, ext);
+        let parsed_new = scout_data::parse_with_hint(&new, ext);
+        if let (Some(a), Some(b)) = (parsed_old, parsed_new) {
+            let diff = scout_data::diff_values(&a.value, &b.value, 80);
+            if !diff.changes.is_empty() {
+                let preview = diff
+                    .changes
+                    .iter()
+                    .take(3)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let more = if diff.changes.len() > 3 {
+                    format!(" (+{} more)", diff.changes.len() - 3)
+                } else {
+                    String::new()
+                };
+                data_lines.push(format!("{} {} [{preview}{more}]", e.status, e.path));
+                continue;
+            }
+        }
+        data_lines.push(format!("{} {} +{} −{}", e.status, e.path, e.add, e.del));
+    }
+
     // Rendering with one running token budget.
     let mut out: Vec<String> = Vec::new();
     let mut used = 0usize;
@@ -429,9 +480,18 @@ pub fn changes(root: &Path, store: Option<&Store>, opts: &ChangesOptions) -> Res
         }
         section(&title, body, &mut out, &mut used, &mut omitted);
     }
+    if !data_lines.is_empty() {
+        section(
+            "data files (structural diff)",
+            data_lines,
+            &mut out,
+            &mut used,
+            &mut omitted,
+        );
+    }
     section(
         "other files",
-        other_files
+        non_data_other
             .iter()
             .map(|e| format!("{} {} +{} −{}", e.status, e.path, e.add, e.del))
             .collect(),

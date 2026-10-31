@@ -251,6 +251,10 @@ impl Store {
             "ALTER TABLE session_states ADD COLUMN diag_count INTEGER NOT NULL DEFAULT 0",
             [],
         );
+        let _ = conn.execute(
+            "ALTER TABLE session_reads ADD COLUMN read_count INTEGER NOT NULL DEFAULT 1",
+            [],
+        );
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS session_reads (
                  session_id   TEXT NOT NULL,
@@ -258,6 +262,7 @@ impl Store {
                  content_hash TEXT NOT NULL,
                  turn         INTEGER NOT NULL,
                  handle       TEXT NOT NULL,
+                 read_count   INTEGER NOT NULL DEFAULT 1,
                  updated_at   INTEGER NOT NULL,
                  PRIMARY KEY (session_id, target)
              );
@@ -279,8 +284,32 @@ impl Store {
                  message         TEXT NOT NULL,
                  created_at      INTEGER NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS idx_session_run_diags ON session_run_diagnostics(session_id, command, turn);",
+             CREATE INDEX IF NOT EXISTS idx_session_run_diags ON session_run_diagnostics(session_id, command, turn);
+             CREATE TABLE IF NOT EXISTS session_run_drain (
+                 session_id  TEXT NOT NULL,
+                 command     TEXT NOT NULL,
+                 turn        INTEGER NOT NULL,
+                 template    TEXT NOT NULL,
+                 count       INTEGER NOT NULL,
+                 PRIMARY KEY (session_id, command, turn, template)
+             );
+             CREATE INDEX IF NOT EXISTS idx_session_run_drain 
+                 ON session_run_drain(session_id, command, turn);
+             CREATE TABLE IF NOT EXISTS command_telemetry (
+                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                 session_id  TEXT,
+                 cmd         TEXT NOT NULL,
+                 ts          INTEGER NOT NULL,
+                 raw_tokens  INTEGER NOT NULL,
+                 out_tokens  INTEGER NOT NULL
+             );",
         )?;
+        // Databases created before `session_id` existed already have the table, so add the
+        // column after the create (it is a no-op error on new databases).
+        let _ = conn.execute(
+            "ALTER TABLE command_telemetry ADD COLUMN session_id TEXT",
+            [],
+        );
         Ok(Self { conn, dir })
     }
 
@@ -465,6 +494,40 @@ impl Store {
         Ok(next_turn)
     }
 
+    pub fn get_session_turn(&self, session_id: &str) -> Result<usize> {
+        let turn: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT current_turn FROM session_turns WHERE session_id = ?1",
+                params![session_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(turn.unwrap_or(0) as usize)
+    }
+
+    /// Peek at the existing session read record for `target` **without** updating it.
+    /// Returns `None` if the target has not been seen in this session yet.
+    pub fn get_session_read(
+        &self,
+        session_id: &str,
+        target: &str,
+    ) -> Result<Option<SessionReadRecord>> {
+        let row: Option<(String, i64, String)> = self
+            .conn
+            .query_row(
+                "SELECT content_hash, turn, handle FROM session_reads WHERE session_id = ?1 AND target = ?2",
+                params![session_id, target],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        Ok(row.map(|(content_hash, turn, handle)| SessionReadRecord {
+            content_hash,
+            turn: turn as usize,
+            handle,
+        }))
+    }
+
     /// Check if target was previously read in this session and if content_hash matches.
     /// If content_hash matches, returns Some(record).
     /// If content_hash differs or not seen, records the new read under current_turn and returns None.
@@ -487,6 +550,11 @@ impl Store {
 
         if let Some((prev_hash, prev_turn, prev_handle)) = existing {
             if prev_hash == content_hash {
+                // A changed read is counted by the upsert below; counting here too would be +2.
+                let _ = self.conn.execute(
+                    "UPDATE session_reads SET read_count = read_count + 1 WHERE session_id = ?1 AND target = ?2",
+                    params![session_id, target],
+                );
                 return Ok(Some(SessionReadRecord {
                     content_hash: prev_hash,
                     turn: prev_turn as usize,
@@ -497,12 +565,13 @@ impl Store {
 
         let now = now();
         self.conn.execute(
-            "INSERT INTO session_reads (session_id, target, content_hash, turn, handle, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO session_reads (session_id, target, content_hash, turn, handle, read_count, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
              ON CONFLICT(session_id, target) DO UPDATE SET
                  content_hash = excluded.content_hash,
                  turn = excluded.turn,
                  handle = excluded.handle,
+                 read_count = session_reads.read_count + 1,
                  updated_at = excluded.updated_at",
             params![
                 session_id,
@@ -516,6 +585,184 @@ impl Store {
 
         Ok(None)
     }
+
+    pub fn save_drain_templates(
+        &self,
+        session_id: &str,
+        command: &str,
+        turn: usize,
+        templates: &[(String, usize)],
+    ) -> Result<()> {
+        let mut stmt = self.conn.prepare(
+            "INSERT INTO session_run_drain (session_id, command, turn, template, count)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(session_id, command, turn, template) DO UPDATE SET count = excluded.count",
+        )?;
+        for (template, count) in templates {
+            stmt.execute(params![
+                session_id,
+                command,
+                turn as i64,
+                template,
+                *count as i64
+            ])?;
+        }
+        Ok(())
+    }
+
+    pub fn load_drain_templates(
+        &self,
+        session_id: &str,
+        command: &str,
+        prev_turn: usize,
+    ) -> Result<Vec<(String, usize)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT template, count FROM session_run_drain
+             WHERE session_id = ?1 AND command = ?2 AND turn = ?3
+             ORDER BY template",
+        )?;
+        let rows = stmt.query_map(params![session_id, command, prev_turn as i64], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize))
+        })?;
+        let mut result = Vec::new();
+        for r in rows {
+            result.push(r?);
+        }
+        Ok(result)
+    }
+
+    /// Record one invocation of a scout sub-command with its token counts.
+    /// `cmd` is the sub-command name (e.g. "run", "read", "brief").
+    /// `raw_tokens` = tokens consumed from the workspace / tool output.
+    /// `out_tokens` = tokens in the structured report returned to the LLM.
+    pub fn record_telemetry(
+        &self,
+        session_id: Option<&str>,
+        cmd: &str,
+        raw_tokens: usize,
+        out_tokens: usize,
+    ) -> Result<()> {
+        let ts = now();
+        self.conn.execute(
+            "INSERT INTO command_telemetry (session_id, cmd, ts, raw_tokens, out_tokens) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![session_id, cmd, ts, raw_tokens as i64, out_tokens as i64],
+        )?;
+        Ok(())
+    }
+
+    /// Aggregate telemetry rows since `since_days` days ago.
+    /// Returns `(cmd, invocations, total_raw, total_out)` sorted by invocations desc.
+    pub fn query_telemetry(
+        &self,
+        session_id: Option<&str>,
+        since_days: u64,
+    ) -> Result<Vec<TelemetryRow>> {
+        let cutoff = now()
+            - (since_days as i64)
+                .checked_mul(86400)
+                .unwrap_or(i64::MAX / 2);
+        let mut result = Vec::new();
+        if let Some(sid) = session_id {
+            let mut stmt = self.conn.prepare(
+                "SELECT cmd, COUNT(*) as n, SUM(raw_tokens), SUM(out_tokens)
+                 FROM command_telemetry
+                 WHERE ts >= ?1 AND session_id = ?2
+                 GROUP BY cmd
+                 ORDER BY n DESC",
+            )?;
+            let rows = stmt.query_map(params![cutoff, sid], |r| {
+                Ok(TelemetryRow {
+                    cmd: r.get(0)?,
+                    invocations: r.get::<_, i64>(1)? as usize,
+                    total_raw_tokens: r.get::<_, i64>(2)? as usize,
+                    total_out_tokens: r.get::<_, i64>(3)? as usize,
+                })
+            })?;
+            for r in rows {
+                result.push(r?);
+            }
+        } else {
+            let mut stmt = self.conn.prepare(
+                "SELECT cmd, COUNT(*) as n, SUM(raw_tokens), SUM(out_tokens)
+                 FROM command_telemetry
+                 WHERE ts >= ?1
+                 GROUP BY cmd
+                 ORDER BY n DESC",
+            )?;
+            let rows = stmt.query_map(params![cutoff], |r| {
+                Ok(TelemetryRow {
+                    cmd: r.get(0)?,
+                    invocations: r.get::<_, i64>(1)? as usize,
+                    total_raw_tokens: r.get::<_, i64>(2)? as usize,
+                    total_out_tokens: r.get::<_, i64>(3)? as usize,
+                })
+            })?;
+            for r in rows {
+                result.push(r?);
+            }
+        }
+        Ok(result)
+    }
+
+    pub fn top_re_read_files(
+        &self,
+        session_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<(String, usize)>> {
+        let mut result = Vec::new();
+        if let Some(sid) = session_id {
+            let mut stmt = self.conn.prepare(
+                "SELECT target, read_count FROM session_reads
+                 WHERE session_id = ?1 AND read_count > 1
+                 ORDER BY read_count DESC LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![sid, limit as i64], |r| {
+                Ok((r.get(0)?, r.get::<_, i64>(1)? as usize))
+            })?;
+            for r in rows {
+                result.push(r?);
+            }
+        } else {
+            let mut stmt = self.conn.prepare(
+                "SELECT target, SUM(read_count) as total_reads FROM session_reads
+                 GROUP BY target
+                 HAVING total_reads > 1
+                 ORDER BY total_reads DESC LIMIT ?1",
+            )?;
+            let rows = stmt.query_map(params![limit as i64], |r| {
+                Ok((r.get(0)?, r.get::<_, i64>(1)? as usize))
+            })?;
+            for r in rows {
+                result.push(r?);
+            }
+        }
+        Ok(result)
+    }
+
+    pub fn get_overall_expand_rate(&self) -> Result<f64> {
+        let row: Option<(i64, i64)> = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(SUM(expands), 0), COALESCE(SUM(emits), 0) FROM handle_telemetry",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let (expands, emits) = row.unwrap_or((0, 0));
+        if emits == 0 {
+            Ok(0.0)
+        } else {
+            Ok((expands as f64) / (emits as f64) * 100.0)
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TelemetryRow {
+    pub cmd: String,
+    pub invocations: usize,
+    pub total_raw_tokens: usize,
+    pub total_out_tokens: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -639,5 +886,20 @@ mod tests {
             .get_expand_probability("diagnose-build", "E0425", "section_raw")
             .unwrap();
         assert!((p4 - 0.80).abs() < 1e-6);
+    }
+
+    #[test]
+    fn drain_templates_roundtrip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(tmp.path()).unwrap();
+        let tmpls = vec![
+            ("GET /api/users <*>".to_string(), 5),
+            ("POST /login <*>".to_string(), 2),
+        ];
+        store
+            .save_drain_templates("sess1", "my_cmd", 1, &tmpls)
+            .unwrap();
+        let loaded = store.load_drain_templates("sess1", "my_cmd", 1).unwrap();
+        assert_eq!(loaded, tmpls);
     }
 }

@@ -108,7 +108,40 @@ pub fn extract_symbols(path: &str, content: &str, lang: Lang) -> Result<FileAnal
         }
     }
 
+    if lang == Lang::Rust {
+        macro_call_refs(tree.root_node(), bytes, path, &mut refs);
+    }
+
     Ok(FileAnalysis { symbols, refs })
+}
+
+/// Rust macro arguments are opaque `token_tree`s, so the tags query never sees calls inside
+/// `println!(..)` or `assert_eq!(..)`. An identifier directly followed by a parenthesised group
+/// is a call (`util::helper(2)` yields `helper`).
+fn macro_call_refs(node: Node, bytes: &[u8], path: &str, refs: &mut Vec<Reference>) {
+    let mut cursor = node.walk();
+    let children: Vec<Node> = node.children(&mut cursor).collect();
+    if node.kind() == "token_tree" {
+        for pair in children.windows(2) {
+            let (ident, group) = (pair[0], pair[1]);
+            if ident.kind() == "identifier"
+                && group.kind() == "token_tree"
+                && bytes.get(group.start_byte()) == Some(&b'(')
+            {
+                let name = ident.utf8_text(bytes).unwrap_or("");
+                if name.len() > 1 {
+                    refs.push(Reference {
+                        path: path.to_string(),
+                        name: name.to_string(),
+                        line: ident.start_position().row as u32 + 1,
+                    });
+                }
+            }
+        }
+    }
+    for child in children {
+        macro_call_refs(child, bytes, path, refs);
+    }
 }
 
 fn extract_signature(node: Node, bytes: &[u8]) -> String {

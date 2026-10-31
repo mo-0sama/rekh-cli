@@ -2,6 +2,7 @@
 
 pub mod contracts;
 pub mod diff;
+pub mod dupes;
 pub mod expand;
 pub mod folding;
 pub mod graph;
@@ -20,12 +21,14 @@ pub mod subproject;
 pub mod symbols;
 pub mod tokens;
 pub mod typeshape;
+pub mod unused;
 
 pub use contracts::{extract_contracts, extract_contracts_file, FunctionContract};
 pub use diff::{
-    compute_symbol_diff, compute_symbol_diff_with, format_diff_brief, DiffSummary, MovedSymbol,
-    SymbolDiffItem,
+    compute_symbol_diff, compute_symbol_diff_with, diff_content_by_symbols, format_diff_brief,
+    DiffSummary, MovedSymbol, SymbolDiffItem,
 };
+pub use dupes::{find_duplicates, DupeGroup, DupeLocation, DupesReport};
 pub use expand::{expand_target, select_lines, ExpandedContent};
 pub use folding::{
     elastic_fold, elastic_fold_file, elastic_fold_file_with_store, elastic_fold_with_store,
@@ -66,6 +69,7 @@ pub use typeshape::{
     build_type_shapes_section, extract_candidate_types, extract_resolved_symbols_from_sections,
     format_type_shapes_section, resolve_type_shapes, resolve_type_shapes_for_symbols, TypeShape,
 };
+pub use unused::{find_unused_symbols, UnusedReport, UnusedSymbol};
 
 use anyhow::Result;
 use rayon::prelude::*;

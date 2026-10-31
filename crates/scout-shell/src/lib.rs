@@ -44,6 +44,23 @@ pub struct RunReport {
     pub raw_tokens: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delta: Option<RunDelta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drain_delta: Option<DrainDelta>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DrainDelta {
+    pub new_templates: Vec<(String, usize)>,
+    pub gone_templates: Vec<String>,
+    pub unchanged_count: usize,
+}
+
+impl DrainDelta {
+    pub fn has_content(&self) -> bool {
+        !self.new_templates.is_empty()
+            || !self.gone_templates.is_empty()
+            || self.unchanged_count > 0
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -159,6 +176,7 @@ pub fn execute(store: Option<&Store>, command: &str, opts: &ExecOptions) -> Resu
         raw_handle,
         raw_tokens: compressed.raw_tokens,
         delta: None,
+        drain_delta: None,
     };
 
     if let (Some(store), Some(key)) = (store, &cache_key) {
@@ -319,6 +337,100 @@ pub fn compute_and_record_run_delta(
     Ok(())
 }
 
+pub fn extract_raw_output(raw: &str) -> String {
+    let mut out = String::new();
+    if let Some(pos) = raw.find("--- stdout ---\n") {
+        let after = &raw[pos + "--- stdout ---\n".len()..];
+        if let Some(err_pos) = after.find("\n--- stderr ---\n") {
+            let stdout = &after[..err_pos];
+            let stderr = &after[err_pos + "\n--- stderr ---\n".len()..];
+            out.push_str(stdout);
+            if !stderr.is_empty() {
+                if !out.is_empty() && !out.ends_with('\n') {
+                    out.push('\n');
+                }
+                out.push_str(stderr);
+            }
+        } else {
+            out.push_str(after);
+        }
+    } else {
+        out.push_str(raw);
+    }
+    out
+}
+
+pub fn compute_and_record_drain_delta(
+    store: &Store,
+    session_id: &str,
+    command: &str,
+    combined_output: &str,
+    turn: usize,
+) -> Result<Option<DrainDelta>> {
+    let mut drain = scout_pack::drain::Drain::new(0.5);
+    for (i, line) in combined_output.lines().enumerate() {
+        let trimmed = line.trim();
+        if !trimmed.is_empty() {
+            drain.add(i, trimmed);
+        }
+    }
+
+    let mut current_map: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    for c in drain.clusters() {
+        *current_map.entry(c.template_text()).or_default() += c.count;
+    }
+
+    let current_templates: Vec<(String, usize)> =
+        current_map.iter().map(|(k, v)| (k.clone(), *v)).collect();
+
+    let prev_turn: Option<i64> = store
+        .conn()
+        .query_row(
+            "SELECT MAX(turn) FROM session_run_drain WHERE session_id = ?1 AND command = ?2 AND turn < ?3",
+            rusqlite::params![session_id, command, turn as i64],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+
+    let delta = if let Some(prev_t) = prev_turn {
+        let prev_templates = store.load_drain_templates(session_id, command, prev_t as usize)?;
+        let prev_map: std::collections::BTreeMap<String, usize> =
+            prev_templates.into_iter().collect();
+
+        let mut new_templates = Vec::new();
+        let mut unchanged_count = 0;
+
+        for (tmpl, cnt) in &current_map {
+            if prev_map.contains_key(tmpl) {
+                unchanged_count += 1;
+            } else {
+                new_templates.push((tmpl.clone(), *cnt));
+            }
+        }
+
+        let mut gone_templates = Vec::new();
+        for tmpl in prev_map.keys() {
+            if !current_map.contains_key(tmpl) {
+                gone_templates.push(tmpl.clone());
+            }
+        }
+
+        Some(DrainDelta {
+            new_templates,
+            gone_templates,
+            unchanged_count,
+        })
+    } else {
+        None
+    };
+
+    store.save_drain_templates(session_id, command, turn, &current_templates)?;
+
+    Ok(delta)
+}
+
 /// Marker row recorded for runs with no diagnostics (never a real key: it contains NUL).
 const CLEAN_RUN_KEY: &str = "\u{0}clean";
 
@@ -370,5 +482,32 @@ mod key_tests {
             make_diag_key(&mk("mismatched types")),
             make_diag_key(&mk("unresolved import"))
         );
+    }
+
+    #[test]
+    fn drain_delta_computation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(tmp.path()).unwrap();
+        let session = "sess-drain";
+        let cmd = "run_app";
+
+        let out1 = "INFO starting worker 1\nINFO starting worker 2\nINFO starting worker 3";
+        let delta1 = compute_and_record_drain_delta(&store, session, cmd, out1, 1).unwrap();
+        assert!(delta1.is_none());
+
+        let out2 = "INFO starting worker 1\nINFO starting worker 2\nERROR worker 2 died";
+        let delta2 = compute_and_record_drain_delta(&store, session, cmd, out2, 2).unwrap();
+        assert!(delta2.is_some());
+        let d = delta2.unwrap();
+        assert_eq!(d.unchanged_count, 1);
+        assert_eq!(d.new_templates.len(), 1);
+        assert_eq!(d.gone_templates.len(), 0);
+
+        let out3 = "ERROR worker 2 died";
+        let delta3 = compute_and_record_drain_delta(&store, session, cmd, out3, 3).unwrap();
+        let d3 = delta3.unwrap();
+        assert_eq!(d3.gone_templates.len(), 1);
+        assert_eq!(d3.unchanged_count, 1);
+        assert_eq!(d3.new_templates.len(), 0);
     }
 }

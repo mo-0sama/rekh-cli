@@ -404,6 +404,7 @@ impl McpServer {
                         "shape": { "type": "boolean", "description": "Return the inferred schema instead of rows", "default": false },
                         "encoding": { "type": "string", "enum": ["auto", "toon", "json", "csv"], "default": "auto" },
                         "sample": { "type": "integer", "description": "Keep exactly this many rows" },
+                        "diff_with": { "type": "string", "description": "Optional second data file to diff against path" },
                         "budget": { "type": "integer", "description": "Token budget cap", "default": 1500 }
                     }
                 }
@@ -433,6 +434,19 @@ impl McpServer {
                     "required": ["target"]
                 }
             }),
+            json!({
+                "name": "scout_api",
+                "description": "Offline API lookup: inspect signatures, doc comments and source definitions from locked dependencies without web access.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string", "description": "Symbol or package name (e.g. `serde_json::from_str`, `axios.get`)" },
+                        "lang": { "type": "string", "description": "Optional ecosystem/language (rust, ts, py)" },
+                        "budget": { "type": "integer", "description": "Token budget cap", "default": 1500 }
+                    },
+                    "required": ["name"]
+                }
+            }),
         ]
     }
 
@@ -449,6 +463,7 @@ impl McpServer {
             "scout_changes" => self.tool_changes(args),
             "scout_ask" => self.tool_ask(args),
             "scout_history" => self.tool_history(args),
+            "scout_api" => self.tool_api(args),
             "scout_web_search" => self.tool_web_search(args),
             "scout_web_fetch" => self.tool_web_fetch(args),
             "scout_recall" => self.tool_recall(args),
@@ -1030,6 +1045,37 @@ impl McpServer {
     }
 
     fn tool_data(&self, args: &Value) -> Result<(String, Value)> {
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
+
+        if let (Some(path_a), Some(path_b)) = (
+            args.get("path").and_then(|v| v.as_str()),
+            args.get("diff_with").and_then(|v| v.as_str()),
+        ) {
+            let resolved_a = scout_read::resolve_in_root(Path::new(path_a), &self.root)?;
+            let resolved_b = scout_read::resolve_in_root(Path::new(path_b), &self.root)?;
+            let raw_a = std::fs::read_to_string(&resolved_a)
+                .map_err(|e| anyhow!("cannot read {path_a}: {e}"))?;
+            let raw_b = std::fs::read_to_string(&resolved_b)
+                .map_err(|e| anyhow!("cannot read {path_b}: {e}"))?;
+            let ext_a = resolved_a.extension().and_then(|e| e.to_str());
+            let ext_b = resolved_b.extension().and_then(|e| e.to_str());
+            let val_a = scout_data::parse_with_hint(&raw_a, ext_a)
+                .map(|p| p.value)
+                .unwrap_or(Value::Null);
+            let val_b = scout_data::parse_with_hint(&raw_b, ext_b)
+                .map(|p| p.value)
+                .unwrap_or(Value::Null);
+            let diff = scout_data::diff_values(&val_a, &val_b, budget);
+            return Ok((
+                diff.text.clone(),
+                serde_json::json!({
+                    "changes": diff.changes,
+                    "total_differences": diff.total_differences,
+                    "text": diff.text,
+                }),
+            ));
+        }
+
         let raw = match (
             args.get("text").and_then(|v| v.as_str()),
             args.get("path").and_then(|v| v.as_str()),
@@ -1080,5 +1126,24 @@ impl McpServer {
         let report = scout_code::symbol_history(&self.root, conn, target, max_commits)?;
         let brief = scout_code::format_history_brief(&report, budget);
         Ok((render_markdown(&brief), serde_json::to_value(&report)?))
+    }
+
+    fn tool_api(&self, args: &Value) -> Result<(String, Value)> {
+        let name = args
+            .get("name")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing required parameter: name"))?;
+        let lang = args.get("lang").and_then(|v| v.as_str());
+        let budget = args
+            .get("budget")
+            .and_then(|v| v.as_u64())
+            .map(|b| b as usize)
+            .unwrap_or(1500);
+
+        let opts = scout_read::api::ApiLookupOptions { lang, budget };
+        let res = scout_read::api::lookup_api(&self.root, name, &opts)?;
+        let text = res.render(budget);
+        let val = serde_json::to_value(&res)?;
+        Ok((text, val))
     }
 }

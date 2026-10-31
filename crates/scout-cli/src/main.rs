@@ -48,9 +48,21 @@ fn json_out<T: serde::Serialize>(v: &T) -> serde_json::Result<String> {
 }
 
 pub fn render_brief(b: &scout_core::Brief, format: OutputFormat) -> String {
-    match format {
-        OutputFormat::Markdown => render_markdown(b),
-        OutputFormat::Compact => render_compact(b),
+    let stable = std::env::var("SCOUT_CACHE_STABLE")
+        .map(|v| v == "1" || v == "true")
+        .unwrap_or(false);
+    if stable {
+        let mut cloned = b.clone();
+        scout_brief::apply_cache_stable(&mut cloned);
+        match format {
+            OutputFormat::Markdown => scout_brief::render_markdown_stable(&cloned),
+            OutputFormat::Compact => scout_brief::render_compact_stable(&cloned),
+        }
+    } else {
+        match format {
+            OutputFormat::Markdown => render_markdown(b),
+            OutputFormat::Compact => render_compact(b),
+        }
     }
 }
 
@@ -79,6 +91,9 @@ struct Cli {
     /// Indent `--json` output (default: compact, which costs fewer tokens).
     #[arg(long, global = true)]
     pretty: bool,
+    /// Stable brief generation for prompt caching (sorts sections/items, moves volatile fields to footer).
+    #[arg(long, global = true)]
+    cache_stable: bool,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -100,6 +115,9 @@ enum Cmd {
         /// Session identifier for tracking turn states and runbooks (or SCOUT_SESSION env var).
         #[arg(long)]
         session: Option<String>,
+        /// Show full log output (disables run-to-run log delta compression).
+        #[arg(long)]
+        full: bool,
     },
     /// Run project tests (auto-detects cargo test, dotnet test, pytest, etc.) with optional impact minimization.
     Test {
@@ -356,10 +374,16 @@ enum Cmd {
         #[arg(long)]
         session: Option<String>,
     },
-    /// Compact view of JSON / NDJSON / CSV / TSV: schema, jq-style query, TOON/CSV encoding, sampled rows.
+    /// Compact view of JSON / NDJSON / CSV / TSV / TOML / YAML: schema, jq-style query, structural diff.
     Data {
-        /// File to read (default: stdin)
+        /// File to read (default: stdin), or "diff" subcommand
         file: Option<PathBuf>,
+        /// Optional second file to diff against (e.g. `scout data <a> --diff-with <b>`)
+        #[arg(long)]
+        diff_with: Option<PathBuf>,
+        /// Extra positional arguments (e.g. for `scout data diff <a> <b>`)
+        #[arg(trailing_var_arg = true)]
+        extra: Vec<String>,
         /// Print the inferred schema (types, enums, ranges, optional fields) instead of rows.
         #[arg(long)]
         shape: bool,
@@ -426,6 +450,38 @@ enum Cmd {
         /// Git revision to diff against (default: HEAD).
         rev: Option<String>,
         /// Token budget for the summary.
+        #[arg(long)]
+        budget: Option<usize>,
+    },
+    /// Show token-savings statistics across scout commands (raw vs compressed output).
+    Gain {
+        /// Session identifier to filter statistics.
+        #[arg(long)]
+        session: Option<String>,
+        /// Show only invocations from the last N days (default: 30).
+        #[arg(long, default_value_t = 30)]
+        since: u64,
+    },
+    /// Offline API lookup: inspect signatures, doc comments and source definitions from locked dependencies.
+    Api {
+        /// Fully qualified or bare symbol name (e.g. `serde_json::from_str`, `axios.get`).
+        name: String,
+        /// Target ecosystem / language (rust, ts, py).
+        #[arg(long)]
+        lang: Option<String>,
+        /// Token budget for doc comment and signature rendering.
+        #[arg(long)]
+        budget: Option<usize>,
+    },
+    /// Detect duplicate code functions across the codebase using simhash.
+    Dupes {
+        /// Token budget for report.
+        #[arg(long)]
+        budget: Option<usize>,
+    },
+    /// Find unused exported symbols with zero references across the codebase.
+    Unused {
+        /// Token budget for report.
         #[arg(long)]
         budget: Option<usize>,
     },
@@ -538,6 +594,9 @@ fn main() -> ExitCode {
 fn real_main() -> Result<ExitCode> {
     let cli = Cli::parse();
     PRETTY_JSON.store(cli.pretty, std::sync::atomic::Ordering::Relaxed);
+    if cli.cache_stable {
+        std::env::set_var("SCOUT_CACHE_STABLE", "1");
+    }
     if let Some(ref s) = cli.store {
         std::env::set_var("SCOUT_STORE", s);
     }
@@ -555,6 +614,7 @@ fn real_main() -> Result<ExitCode> {
             budget,
             impact,
             session,
+            full,
         } => {
             let budget = scout_core::resolve_budget(budget, "run", &config, 800);
             let store = Store::open(&root)?;
@@ -606,6 +666,29 @@ fn real_main() -> Result<ExitCode> {
             if let Some(ref sid) = session_id {
                 let _ =
                     scout_shell::compute_and_record_run_delta(&store, sid, &cmd_str, &mut report);
+                if !full
+                    && (report.excerpt.is_some()
+                        || (report.diagnostics.is_empty() && report.failing_tests.is_empty()))
+                {
+                    let raw_text = report
+                        .raw_handle
+                        .as_deref()
+                        .and_then(|h| store.get(h.trim_start_matches("h:")).ok().flatten())
+                        .map(|(_, b)| String::from_utf8_lossy(&b).into_owned())
+                        .unwrap_or_else(|| {
+                            format!(
+                                "{}\n{}",
+                                report.summary.as_deref().unwrap_or(""),
+                                report.excerpt.as_deref().unwrap_or("")
+                            )
+                        });
+                    let turn = store.get_session_turn(sid).unwrap_or(1);
+                    if let Ok(dd) = scout_shell::compute_and_record_drain_delta(
+                        &store, sid, &cmd_str, &raw_text, turn,
+                    ) {
+                        report.drain_delta = dd;
+                    }
+                }
                 let exit_code = report.exit_code.unwrap_or(0);
                 let mut text_lines = Vec::new();
                 for d in &report.diagnostics {
@@ -623,17 +706,22 @@ fn real_main() -> Result<ExitCode> {
                     scout_memory::auto_harvest_runbook(store.conn(), &root, sid, exit_code, &sigs);
             }
 
+            let brief = assemble(
+                &report.command,
+                vec![run_section(&report)],
+                report.raw_tokens,
+                budget,
+                ms(started),
+            );
+            let rendered = render_brief(&brief, cli.format);
+            let out_tokens = scout_pack::tokens::count(&rendered);
+            let _ =
+                store.record_telemetry(session_id.as_deref(), "run", report.raw_tokens, out_tokens);
+
             if cli.json {
                 println!("{}", json_out(&report)?);
             } else {
-                let brief = assemble(
-                    &report.command,
-                    vec![run_section(&report)],
-                    report.raw_tokens,
-                    budget,
-                    ms(started),
-                );
-                print!("{}", render_brief(&brief, cli.format));
+                print!("{rendered}");
             }
             Ok(exit_code_of(&report))
         }
@@ -720,17 +808,26 @@ fn real_main() -> Result<ExitCode> {
                     scout_memory::auto_harvest_runbook(store.conn(), &root, sid, exit_code, &sigs);
             }
 
+            let brief = assemble(
+                &report.command,
+                vec![run_section(&report)],
+                report.raw_tokens,
+                budget,
+                ms(started),
+            );
+            let rendered = render_brief(&brief, cli.format);
+            let out_tokens = scout_pack::tokens::count(&rendered);
+            let _ = store.record_telemetry(
+                session_id.as_deref(),
+                "test",
+                report.raw_tokens,
+                out_tokens,
+            );
+
             if cli.json {
                 println!("{}", json_out(&report)?);
             } else {
-                let brief = assemble(
-                    &report.command,
-                    vec![run_section(&report)],
-                    report.raw_tokens,
-                    budget,
-                    ms(started),
-                );
-                print!("{}", render_brief(&brief, cli.format));
+                print!("{rendered}");
             }
             Ok(exit_code_of(&report))
         }
@@ -978,11 +1075,22 @@ fn real_main() -> Result<ExitCode> {
                 }
             }
 
+            let rendered = render_brief(&brief, cli.format);
+            let out_tokens = scout_pack::tokens::count(&rendered);
+            if let Ok(store) = Store::open(&root) {
+                let _ = store.record_telemetry(
+                    session_id.as_deref(),
+                    "brief",
+                    brief.stats.raw_tokens,
+                    out_tokens,
+                );
+            }
+
             if cli.json {
-                brief.markdown = Some(render_brief(&brief, cli.format));
+                brief.markdown = Some(rendered);
                 print_brief_json(&brief, &cli.json_fields)?;
             } else {
-                print!("{}", render_brief(&brief, cli.format));
+                print!("{rendered}");
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -1912,6 +2020,8 @@ fn real_main() -> Result<ExitCode> {
         }
         Cmd::Data {
             file,
+            diff_with,
+            extra,
             shape,
             query,
             encoding,
@@ -1920,6 +2030,90 @@ fn real_main() -> Result<ExitCode> {
             no_redact,
         } => {
             let budget = scout_core::resolve_budget(budget, "data", &config, 1500);
+
+            // Check if diff mode is requested either via `scout data diff <a> <b>` or `scout data <a> --diff-with <b>`
+            let diff_pair: Option<(PathBuf, PathBuf)> = if file.as_deref().and_then(|p| p.to_str())
+                == Some("diff")
+            {
+                if extra.len() >= 2 {
+                    Some((PathBuf::from(&extra[0]), PathBuf::from(&extra[1])))
+                } else {
+                    bail!("scout data diff requires two file arguments: scout data diff <a> <b>");
+                }
+            } else if let (Some(fa), Some(fb)) = (file.as_ref(), diff_with.as_ref()) {
+                Some((fa.clone(), fb.clone()))
+            } else {
+                None
+            };
+
+            if let Some((path_a, path_b)) = diff_pair {
+                let resolved_a = scout_read::resolve_in_root(&path_a, &root)?;
+                let resolved_b = scout_read::resolve_in_root(&path_b, &root)?;
+                let raw_a = std::fs::read_to_string(&resolved_a)
+                    .with_context(|| format!("cannot read {}", path_a.display()))?;
+                let raw_b = std::fs::read_to_string(&resolved_b)
+                    .with_context(|| format!("cannot read {}", path_b.display()))?;
+
+                let ext_a = resolved_a.extension().and_then(|e| e.to_str());
+                let ext_b = resolved_b.extension().and_then(|e| e.to_str());
+
+                let parsed_a = scout_data::parse_with_hint(&raw_a, ext_a).ok_or_else(|| {
+                    anyhow!("cannot parse structured data from {}", path_a.display())
+                })?;
+                let parsed_b = scout_data::parse_with_hint(&raw_b, ext_b).ok_or_else(|| {
+                    anyhow!("cannot parse structured data from {}", path_b.display())
+                })?;
+
+                let diff_res = scout_data::diff_values_with(
+                    &parsed_a.value,
+                    &parsed_b.value,
+                    budget,
+                    !no_redact,
+                );
+                let raw_tokens =
+                    scout_pack::tokens::count(&raw_a) + scout_pack::tokens::count(&raw_b);
+                let out_tokens = diff_res.tokens;
+
+                let handle = if let Ok(store) = Store::open(&root) {
+                    let _ = store.record_telemetry(None, "data", raw_tokens, out_tokens);
+                    if diff_res.total_differences > 0 {
+                        store
+                            .put(
+                                "data_diff",
+                                &format!("{}:{}", path_a.display(), path_b.display()),
+                                diff_res.changes.join("\n").as_bytes(),
+                            )
+                            .ok()
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+
+                if cli.json {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "file_a": path_a.to_string_lossy(),
+                            "file_b": path_b.to_string_lossy(),
+                            "differences": diff_res.total_differences,
+                            "changes": diff_res.changes,
+                            "text": diff_res.text,
+                            "handle": handle,
+                        })
+                    );
+                } else {
+                    println!("{}", diff_res.text);
+                    if let Some(h) = handle {
+                        if diff_res.text.contains("omitted") {
+                            println!("[full diff: {h}]");
+                        }
+                    }
+                }
+                return Ok(ExitCode::SUCCESS);
+            }
+
             let raw = read_input(file)?;
             let opts = scout_data::Options {
                 budget,
@@ -1931,6 +2125,10 @@ fn real_main() -> Result<ExitCode> {
             };
             match scout_data::process(&raw, &opts) {
                 Ok(out) => {
+                    let raw_tokens = scout_pack::tokens::count(&raw);
+                    if let Ok(store) = Store::open(&root) {
+                        let _ = store.record_telemetry(None, "data", raw_tokens, out.tokens);
+                    }
                     let lossy = out.omitted_rows > 0 || shape || opts.query.is_some();
                     let handle = if lossy {
                         Store::open(&root)
@@ -1969,6 +2167,16 @@ fn real_main() -> Result<ExitCode> {
             let session_id = session.or_else(|| std::env::var("SCOUT_SESSION").ok());
             let budget = scout_core::resolve_budget(budget, "read", &config, 1500);
             let store = Store::open(&root).ok();
+
+            // P1: peek at previous read record BEFORE reading, so we can build a delta if changed.
+            let prev_read = session_id
+                .as_deref()
+                .zip(store.as_ref())
+                .and_then(|(sid, s)| {
+                    let target = path.to_string_lossy().to_string();
+                    s.get_session_read(sid, &target).ok().flatten()
+                });
+
             let res = scout_read::read_path(
                 &path,
                 &root,
@@ -1979,15 +2187,37 @@ fn real_main() -> Result<ExitCode> {
                     force,
                 },
             )?;
-            if let (Some(sid), Some(s)) = (session_id, store.as_ref()) {
-                let turn = s.advance_session_turn(&sid)?;
+            if let (Some(ref sid), Some(s)) = (&session_id, store.as_ref()) {
+                let turn = s.advance_session_turn(sid)?;
                 let target = path.to_string_lossy().to_string();
+                // Raw bytes are kept only for code, which the symbol delta needs. Every other kind
+                // stores what was shown: an env file's raw content must never sit behind a handle
+                // that `unchanged since turn N [h:…]` prints.
+                let raw_file = if res.kind == "code" {
+                    std::fs::read_to_string(root.join(&path)).ok()
+                } else {
+                    None
+                };
                 let hash = format!("{:016x}", xxhash_rust::xxh3::xxh3_64(res.text.as_bytes()));
-                let blob = s.put("read", &target, res.text.as_bytes())?;
+                let stored_bytes = raw_file.as_deref().unwrap_or(&res.text).as_bytes();
+                // Raw code gets its own kind so a delta is only ever computed against raw code: records
+                // from before the delta existed hold outline text under "read".
+                let blob_kind = if res.kind == "code" {
+                    "read-raw"
+                } else {
+                    "read"
+                };
+                let blob = s.put(blob_kind, &target, stored_bytes)?;
                 if let Some(prev) =
-                    s.check_or_record_session_read(&sid, &target, &hash, &blob, turn)?
+                    s.check_or_record_session_read(sid, &target, &hash, &blob, turn)?
                 {
                     let msg = format!("unchanged since turn {} [{}]", prev.turn, prev.handle);
+                    let _ = s.record_telemetry(
+                        Some(sid),
+                        "read",
+                        res.raw_tokens,
+                        scout_pack::tokens::count(&msg),
+                    );
                     if cli.json {
                         println!(
                             "{}",
@@ -1998,6 +2228,53 @@ fn real_main() -> Result<ExitCode> {
                     }
                     return Ok(ExitCode::SUCCESS);
                 }
+                // P1: file changed — try to emit a symbol-level delta instead of full content.
+                if let Some(prev_rec) = prev_read {
+                    let lang = scout_core::Lang::from_path(&path);
+                    if lang != scout_core::Lang::Other {
+                        // Only a raw-code blob is a valid base; older records hold outline text.
+                        if let Ok(Some((_meta, old_bytes))) = s
+                            .get(prev_rec.handle.trim_start_matches("h:"))
+                            .map(|o| o.filter(|(m, _)| m.kind == "read-raw"))
+                        {
+                            let old_text = String::from_utf8_lossy(&old_bytes).into_owned();
+                            let file_str = path.to_string_lossy();
+                            let curr_file_text = raw_file.as_deref().unwrap_or(&res.text);
+                            if let Some(delta) = scout_code::diff_content_by_symbols(
+                                &old_text,
+                                curr_file_text,
+                                lang,
+                                &file_str,
+                                prev_rec.turn,
+                            ) {
+                                let _ = s.record_telemetry(
+                                    Some(sid),
+                                    "read",
+                                    res.raw_tokens,
+                                    scout_pack::tokens::count(&delta),
+                                );
+                                if cli.json {
+                                    println!(
+                                        "{}",
+                                        serde_json::json!({
+                                            "target": target,
+                                            "status": "changed_delta",
+                                            "text": delta,
+                                            "tokens": scout_pack::tokens::count(&delta),
+                                        })
+                                    );
+                                } else {
+                                    println!("{delta}");
+                                }
+                                return Ok(ExitCode::SUCCESS);
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(ref s) = store {
+                let _ =
+                    s.record_telemetry(session_id.as_deref(), "read", res.raw_tokens, res.tokens);
             }
             if cli.json {
                 println!("{}", json_out(&res)?);
@@ -2045,6 +2322,123 @@ fn real_main() -> Result<ExitCode> {
             } else {
                 let brief = scout_code::format_diff_brief(&summary, budget);
                 print!("{}", render_brief(&brief, cli.format));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Gain { session, since } => {
+            let session_id = session.or_else(|| std::env::var("SCOUT_SESSION").ok());
+            let store = Store::open(&root)?;
+            let rows = store.query_telemetry(session_id.as_deref(), since)?;
+            if rows.is_empty() {
+                println!(
+                    "No telemetry recorded in the last {since} days. Run scout commands first."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            let mut lines = vec![format!("# Scout token savings (last {since} days)\n")];
+            lines.push(format!(
+                "{:<12} {:>6} {:>10} {:>10} {:>8}",
+                "command", "calls", "raw_tok", "out_tok", "saved%"
+            ));
+            lines.push("-".repeat(52));
+            let mut total_raw = 0usize;
+            let mut total_out = 0usize;
+            for r in &rows {
+                let pct = if r.total_raw_tokens > 0 {
+                    100.0 - (r.total_out_tokens as f64 / r.total_raw_tokens as f64 * 100.0)
+                } else {
+                    0.0
+                };
+                lines.push(format!(
+                    "{:<12} {:>6} {:>10} {:>10} {:>7.1}%",
+                    r.cmd, r.invocations, r.total_raw_tokens, r.total_out_tokens, pct
+                ));
+                total_raw += r.total_raw_tokens;
+                total_out += r.total_out_tokens;
+            }
+            lines.push("-".repeat(52));
+            let total_pct = if total_raw > 0 {
+                100.0 - (total_out as f64 / total_raw as f64 * 100.0)
+            } else {
+                0.0
+            };
+            lines.push(format!(
+                "{:<12} {:>6} {:>10} {:>10} {:>7.1}%",
+                "TOTAL",
+                rows.iter().map(|r| r.invocations).sum::<usize>(),
+                total_raw,
+                total_out,
+                total_pct
+            ));
+
+            // Expand rate from handle_telemetry
+            let expand_rate = store.get_overall_expand_rate().unwrap_or(0.0);
+            lines.push(format!("\nExpand rate: {:.1}%", expand_rate));
+
+            // Top 5 re-read files from session_reads
+            let top_rereads = store
+                .top_re_read_files(session_id.as_deref(), 5)
+                .unwrap_or_default();
+            if !top_rereads.is_empty() {
+                lines.push("\nTop re-read files:".to_string());
+                for (target, count) in &top_rereads {
+                    lines.push(format!("  {} ({} reads)", target, count));
+                }
+            }
+
+            let report = lines.join("\n");
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "rows": rows.iter().map(|r| serde_json::json!({
+                            "cmd": r.cmd,
+                            "invocations": r.invocations,
+                            "raw_tokens": r.total_raw_tokens,
+                            "out_tokens": r.total_out_tokens,
+                        })).collect::<Vec<_>>(),
+                        "expand_rate": expand_rate,
+                        "top_rereads": top_rereads.iter().map(|(t, c)| serde_json::json!({ "target": t, "count": c })).collect::<Vec<_>>(),
+                        "report": report
+                    })
+                );
+            } else {
+                println!("{report}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Api { name, lang, budget } => {
+            let budget = scout_core::resolve_budget(budget, "api", &config, 1500);
+            let opts = scout_read::api::ApiLookupOptions {
+                lang: lang.as_deref(),
+                budget,
+            };
+            let res = scout_read::api::lookup_api(&root, &name, &opts)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&res)?);
+            } else {
+                println!("{}", res.render(budget));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Dupes { budget } => {
+            let budget = scout_core::resolve_budget(budget, "dupes", &config, 1500);
+            let rep = scout_code::find_duplicates(&root)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&rep)?);
+            } else {
+                println!("{}", rep.render(budget));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Unused { budget } => {
+            let budget = scout_core::resolve_budget(budget, "unused", &config, 1500);
+            let store = Store::open(&root)?;
+            let rep = scout_code::find_unused_symbols(&root, &store)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&rep)?);
+            } else {
+                println!("{}", rep.render(budget));
             }
             Ok(ExitCode::SUCCESS)
         }

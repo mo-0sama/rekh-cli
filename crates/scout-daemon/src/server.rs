@@ -417,6 +417,7 @@ fn handle_connection(
                                 raw_handle: None,
                                 raw_tokens: 0,
                                 delta: None,
+                                drain_delta: None,
                             })
                         } else {
                             None

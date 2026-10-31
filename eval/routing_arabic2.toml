@@ -1,0 +1,154 @@
+# Arabic Blind Routing Evaluation Suite Round 2 (30 phrasings)
+# Covering all 8 recipes with distinct vocabulary from round 1.
+# Frozen: never edit these queries or tune routing against them.
+
+[[task]]
+id = "ar2-find-1"
+query = "أريد تتبع موقع تنفيذ بروتوكول المصادقة"
+expected_recipe = "find"
+
+[[task]]
+id = "ar2-find-2"
+query = "حدد المسار الدقيق لملف إعدادات التوجيه"
+expected_recipe = "find"
+
+[[task]]
+id = "ar2-find-3"
+query = "أين يتواجد متحكم تفويض المستخدمين"
+expected_recipe = "find"
+
+[[task]]
+id = "ar2-find-4"
+query = "استخرج السطر الذي يحتوي تعريف ثابت الحد الأقصى"
+expected_recipe = "find"
+
+[[task]]
+id = "ar2-impact-1"
+query = "ما التبعات المحتملة لتعديل مدخلات هذا التابع"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar2-impact-2"
+query = "احصر المواضع المتأثرة بتحديث نموذج الحساب"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar2-impact-3"
+query = "هل سيؤدي تبديل نوع المتغير إلى تعطل أجزاء أخرى"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar2-impact-4"
+query = "ما هي المكونات التي تعتمد مباشرة على هذه الفئة"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar2-explore-1"
+query = "قدّم تقريراً موجزاً عن تقسيم المجلدات والطبقات البرمجية"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar2-explore-2"
+query = "كيف تتكامل حزم البرمجية مع الحزم المساعدة"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar2-explore-3"
+query = "ارسم خارطة مسارات تدفق البيانات عبر الوحدات"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar2-explore-4"
+query = "استعرض المعمارية العامة للمستودع ومداخله"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar2-onboard-1"
+query = "انضممت حديثاً للمؤسسة وأحتاج خطوات إعداد بيئة التطوير"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar2-onboard-2"
+query = "ما التعليمات الأساسية لتجهيز المستودع وتثبيت المتطلبات"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar2-onboard-3"
+query = "دليل الانطلاق السريع لتشغيل الخدمات للمرة الأولى"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar2-onboard-4"
+query = "أرشدني كعضو جديد حول معايير كتابة الشفرة وأدوات الفحص"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar2-diagnose-build-1"
+query = "عملية الترجمة تصدر تحذيرات وتفشل في إنتاج الملف الثنائي"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar2-diagnose-build-2"
+query = "تعذر عمل compile بعد دمج التعديلات الأخيرة"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar2-diagnose-build-3"
+query = "هناك تعارض في أنواع البيانات يمنع نجاح التجميع"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar2-diagnose-build-4"
+query = "محرك البناء يشتكي من نقص مكتبة أثناء الربط"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar2-diagnose-tests-1"
+query = "نتائج الفحوصات الآلية تظهر سقوطاً في ثلاث حالات"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar2-diagnose-tests-2"
+query = "تأكد من سلامة الاختبارات واكشف سبب العطل"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar2-diagnose-tests-3"
+query = "وحدة الفحص الخاصة بالدفع تعطي نتيجة سلبية"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar2-diagnose-tests-4"
+query = "فحص التكامل لم ينجح في مرحلة التحقق من الرد"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar2-git-review-1"
+query = "قارن التبديلات الحالية مع الفرع الرئيسي قبل الرفع"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar2-git-review-2"
+query = "أريد تدقيقاً للشفرات المضافة في طلب السحب هذا"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar2-git-review-3"
+query = "أعطني كشفاً بالفروقات بين آخر نسختين محليتين"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar2-git-review-4"
+query = "ما الأسطر التي تمت إزالتها في التعديل الأخير"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar2-research-1"
+query = "تقصّ عبر الشبكة عن أفضل الممارسات لمعالجة هذه الثغرة"
+expected_recipe = "research"
+
+[[task]]
+id = "ar2-research-2"
+query = "ابحث خارجياً في مراجع الويب عن التغييرات الجذرية للإصدار الجديد"
+expected_recipe = "research"
+

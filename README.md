@@ -207,10 +207,15 @@ from the content, not the extension.
 | --- | --- |
 | `--shape` | Print the inferred schema instead of rows: types, enums with counts, number ranges, optional fields with presence %, array lengths. A multi-MB file becomes a few hundred tokens. |
 | `-q, --query <EXPR>` | jq-style query (a subset, see below). |
+| `--diff-with <FILE>` | Diff this file against another file structurally by key/field paths. |
 | `--encoding <auto\|toon\|json\|csv>` | Output encoding. `auto` (default) encodes every candidate and keeps the one with the fewest o200k tokens. |
 | `--sample <N>` | Keep exactly N rows instead of fitting the budget. |
 | `--budget <N>` | Token budget (default `1500`). |
 | `--no-redact` | Skip secret redaction (on by default). |
+
+**`scout data diff <A> <B>`** diffs two structured files (`.json`, `.toml`, `.yaml`, `.csv`, `.tsv`) structurally:
+it matches objects by key path or record ID (`id`, `key`, `name`, `uuid`), and prints granular additions (`+`),
+modifications (`~`), and deletions (`-`) with an expand handle for the full diff.
 
 TOON (Token-Oriented Object Notation) writes a uniform array of objects as a header plus one row
 per element, so field names are paid for once: `users[2]{id,name}:` then `1,Ada` and `2,Bob`. Which
@@ -231,8 +236,15 @@ Query subset: paths `.a.b`, `.a[0]`, `.a[-1]`, `.a[]`, `.a[2:5]`, `.["odd key"]`
 
 | Input | View |
 | --- | --- |
-| Code | Outline with expand handles (like `scout outline`). |
-| JSON, NDJSON, CSV, TSV | Fits whole if small; otherwise `# shape` plus `# data` with sampled rows. |
+| Code | Outline with expand handles (like `scout outline`). Delta diff when re-reading with `--session`. |
+| OpenAPI / Swagger (JSON / YAML) | `METHOD /path → req schema / resp codes+schema` table, plus component list. |
+| SQL DDL / migrations | `table(col type [pk/fk→t.c], …)`. |
+| Protocol Buffers (`.proto`) | Messages, fields, services, and RPCs. |
+| GraphQL SDL | Types, queries, mutations, and directives. |
+| Environment (`.env*`) | Key names only (**values are strictly redacted/never printed**). |
+| Dockerfile | Stages, base images, exposed ports, entrypoints, and commands. |
+| CI YAML | Workflows, jobs, and named steps. |
+| JSON, NDJSON, CSV, TSV, TOML, YAML | Fits whole if small; otherwise `# shape` plus `# data` with sampled rows. |
 | Lockfiles (`Cargo.lock`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`) | Package counts, local members and their dependencies, a truncated package list. |
 | Markdown | Heading tree, each section keeping its first sentence (Arabic `؟` and `.` aware). `--query` keeps the sentences most relevant to it. |
 | Logs and text | Java, Python, Node and Rust stack traces lose framework frames (`… 4 library frames`) and repeated traces become `same stack trace as above`; the rest goes through Drain templating. |
@@ -263,9 +275,19 @@ Options: `--since <REV>` (default: working tree vs `HEAD`), `--budget` (default 
 | `how many rows in data.json [where status=failed]` | the data engine |
 
 The same questions work in Arabic (`أين تم تعريف X`, `من يستدعي X`, `كم عدد الصفوف في data.json`).
+When asked in Arabic, the fixed parts of the answer (counts, "no tests found", "not answerable") are in Arabic. Code, paths and names are unchanged, and the `history` answer is still English.
 The subject must be an identifier that exists in the index. When the question does not match, or the
 subject is unknown, it says so (`deterministic: false`) and falls back to the closest search results
 instead of guessing. Reference counts are name-based, not type-resolved, so the confidence is below 1.
+
+### API, duplicates, and unused analysis
+
+- **`scout api <NAME> [--lang rust|ts|py]`**: Offline API lookup of signatures and doc comments from dependency sources already on disk: the Cargo registry (version taken from `Cargo.lock`), `node_modules` (installed version, with a warning when `package-lock.json` pins a different one) and virtualenv `site-packages` (version from `dist-info`). Public top-level items rank first. Package names are validated, symlinks are not followed, and only the resolved dependency directory is read (MCP tool: `scout_api`).
+- **`scout data diff <a> <b>`**: key-path diff of two JSON, NDJSON, CSV, TOML or YAML files. Values under secret-named keys (`password`, `token`, `api_key`, ...) are masked and long strings capped; pass `--no-redact` **before** `diff` (`scout data --no-redact diff a b`) to see them.
+- **`scout dupes`**: Code duplication detection using tree-sitter leaf-token simhashing across function bodies (Hamming distance $\le$ 3, $\ge$ 8 lines).
+- **`scout unused`**: Lists public or exported symbols that have no references outside their own definition (excluding tests, main, trait impls, no_mangle). Matching is by name, so treat the list as candidates. Calls inside Rust macro arguments (`println!(..)`) are seen; other languages' macros are not.
+- **`scout gain [--session S] [--since DAYS]`**: Reports tokens raw versus sent per command, the handle expand rate, and the files re-read most often.
+- **`--cache-stable`**: Produces byte-deterministic cache-friendly outputs with volatile timing/turn metadata consolidated into the footer.
 
 #### Arabic and other non-Latin text
 
@@ -384,7 +406,7 @@ automatically.
 background by default). **`scout daemon stop`** stops it. **`scout daemon status`**
 reports whether it is running.
 
-**`scout mcp`** runs Scout as a Model Context Protocol server over stdio (21 tools). Tool results carry
+**`scout mcp`** runs Scout as a Model Context Protocol server over stdio (22 tools). Tool results carry
 the answer as text only. Clients that also want the JSON payload pass `"structured": true` in the tool
 arguments, or start the server with `SCOUT_MCP_STRUCTURED=1`; keeping it opt-in halves the payload
 (measured: 413 vs 845 tokens for a `scout_data` call).

@@ -165,7 +165,24 @@ pub fn run_section(r: &RunReport) -> Section {
             ));
         }
     }
-    if let Some(excerpt) = &r.excerpt {
+    if let Some(ref dd) = r.drain_delta {
+        for (tmpl, _cnt) in &dd.new_templates {
+            section.items.push(Item::new(tmpl.clone(), 7.0));
+        }
+        for tmpl in &dd.gone_templates {
+            section
+                .items
+                .push(Item::new(format!("- gone: {tmpl}"), 6.0));
+        }
+        if dd.unchanged_count > 0 {
+            let label = if dd.unchanged_count == 1 {
+                "1 unchanged log template".to_string()
+            } else {
+                format!("{} unchanged log templates", dd.unchanged_count)
+            };
+            section.items.push(Item::new(label, 5.0));
+        }
+    } else if let Some(excerpt) = &r.excerpt {
         let mut item = Item::new(excerpt.clone(), 6.0);
         item.source = cmd;
         section.items.push(item);
@@ -546,6 +563,64 @@ pub fn render_markdown(b: &Brief) -> String {
     out
 }
 
+/// Sort sections and items deterministically for prompt caching.
+pub fn apply_cache_stable(b: &mut Brief) {
+    for s in &mut b.sections {
+        s.title = strip_timing(&s.title);
+    }
+    b.sections.sort_by(|a, b| a.title.cmp(&b.title));
+    for s in &mut b.sections {
+        s.items.sort_by(|x, y| {
+            y.score
+                .partial_cmp(&x.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| x.text.cmp(&y.text))
+        });
+    }
+}
+
+/// Drop a trailing per-command duration (`... · exit 0 · 6ms`, `... · 1.2s`): it differs on every
+/// run and would break byte-stable output. Elapsed time lives in the volatile footer instead.
+fn strip_timing(title: &str) -> String {
+    if let Some((head, tail)) = title.rsplit_once(" · ") {
+        let t = tail.trim();
+        let num = t.strip_suffix("ms").or_else(|| t.strip_suffix('s'));
+        if let Some(n) = num {
+            if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                return head.to_string();
+            }
+        }
+    }
+    title.to_string()
+}
+
+pub fn render_markdown_stable(b: &Brief) -> String {
+    let mut out = format!("# Brief: {}\n", b.task);
+    let s = &b.stats;
+    out.push_str(&format!(
+        "> scout · {} tokens (raw {}, budget {})\n",
+        s.packed_tokens, s.raw_tokens, s.budget
+    ));
+    for section in &b.sections {
+        out.push_str(&format!("\n## {}\n", section.title));
+        for item in &section.items {
+            out.push_str(&render_item(item));
+        }
+        match (section.elided, &section.handle) {
+            (0, _) => {}
+            (n, Some(h)) => out.push_str(&format!(
+                "- … {n} more elided · full output: `scout expand {h}`\n"
+            )),
+            (n, None) => out.push_str(&format!("- … {n} more elided\n")),
+        }
+    }
+    out.push_str(&format!(
+        "\n---\n<!-- volatile footer -->\nelapsed: {}\n",
+        human_ms(s.elapsed_ms)
+    ));
+    out
+}
+
 pub fn render_compact(b: &Brief) -> String {
     let mut out = format!(
         "brief: {} ({}t · {})\n",
@@ -585,6 +660,47 @@ pub fn render_compact(b: &Brief) -> String {
             (n, None) => out.push_str(&format!("  … {n} more elided\n")),
         }
     }
+    out
+}
+
+pub fn render_compact_stable(b: &Brief) -> String {
+    let mut out = format!("brief: {} ({}t)\n", b.task, b.stats.packed_tokens);
+    for section in &b.sections {
+        let label = short_section_title(&section.title);
+        out.push_str(&format!("\n[{label}]\n"));
+        let mut current_path: Option<String> = None;
+        for item in &section.items {
+            let path = item_path(item);
+            match (path, &current_path) {
+                (Some(p), Some(curr)) if p == *curr => {
+                    let formatted = format_compact_item_under_path(&item.text, &p);
+                    out.push_str(&formatted);
+                }
+                (Some(p), _) => {
+                    out.push_str(&format!("{p}:\n"));
+                    current_path = Some(p.clone());
+                    let formatted = format_compact_item_under_path(&item.text, &p);
+                    out.push_str(&formatted);
+                }
+                (None, _) => {
+                    current_path = None;
+                    let formatted = format_compact_item_standalone(&item.text);
+                    out.push_str(&formatted);
+                }
+            }
+        }
+        match (section.elided, &section.handle) {
+            (0, _) => {}
+            (n, Some(h)) => {
+                out.push_str(&format!("  … {n} more elided (scout expand {h})\n"));
+            }
+            (n, None) => out.push_str(&format!("  … {n} more elided\n")),
+        }
+    }
+    out.push_str(&format!(
+        "\n[volatile]\nelapsed: {}\n",
+        human_ms(b.stats.elapsed_ms)
+    ));
     out
 }
 
@@ -771,6 +887,7 @@ mod tests {
             raw_handle: Some("h:abc123abc123".into()),
             raw_tokens: 50_000,
             delta: None,
+            drain_delta: None,
         }
     }
 
@@ -975,5 +1092,28 @@ mod tests {
         assert!(compact.contains("[expand: h:2222]"));
         assert!(compact.contains("scout expand h:elided999"));
         assert!(compact.contains("… 3 more elided"));
+    }
+}
+
+#[cfg(test)]
+mod cache_stable_tests {
+    use super::strip_timing;
+
+    #[test]
+    fn trailing_durations_are_stripped_and_other_text_is_kept() {
+        assert_eq!(
+            strip_timing("$ git diff · exit 0 · 6ms"),
+            "$ git diff · exit 0"
+        );
+        assert_eq!(
+            strip_timing("$ cargo test · exit 1 · 1.25s"),
+            "$ cargo test · exit 1"
+        );
+        assert_eq!(
+            strip_timing("Search: foo · 3 results"),
+            "Search: foo · 3 results"
+        );
+        assert_eq!(strip_timing("Files · ms"), "Files · ms");
+        assert_eq!(strip_timing("plain"), "plain");
     }
 }

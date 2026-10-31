@@ -1,0 +1,154 @@
+# Arabic Blind Routing Evaluation Suite Round 3 (30 phrasings)
+# Mixed MSA, Egyptian dialect and English technical terms. Written BEFORE any routing change
+# that followed the Round 2 review (which found Round 2 contaminated by exemplar copying).
+# Frozen: never edit these queries, never copy them into exemplars, never tune routing on them.
+
+[[task]]
+id = "ar3-find-1"
+query = "فين الكلاس اللي بيعمل التحقق من التوكن؟"
+expected_recipe = "find"
+
+[[task]]
+id = "ar3-find-2"
+query = "دلني على تعريف الدالة المسؤولة عن إرسال الإشعارات"
+expected_recipe = "find"
+
+[[task]]
+id = "ar3-find-3"
+query = "أريد معرفة أين يُعرَّف المتغير الخاص بمهلة الاتصال"
+expected_recipe = "find"
+
+[[task]]
+id = "ar3-find-4"
+query = "اعثر على الملف الذي يحتوي على منطق حساب الضريبة"
+expected_recipe = "find"
+
+[[task]]
+id = "ar3-impact-1"
+query = "لو غيّرت توقيع الدالة دي إيه اللي هيتكسر؟"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar3-impact-2"
+query = "ما الذي سيتأثر إذا حذفنا هذا الحقل من الكيان؟"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar3-impact-3"
+query = "من يستدعي هذه الدالة وما الاختبارات المرتبطة بها؟"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar3-impact-4"
+query = "قبل إعادة التسمية، أخبرني بكل الأماكن التي تشير إلى هذا الصنف"
+expected_recipe = "impact"
+
+[[task]]
+id = "ar3-explore-1"
+query = "اشرح لي كيف يتنظم هذا المستودع وأين أهم الوحدات"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar3-explore-2"
+query = "أعطني صورة عامة عن بنية المشروع والملفات الأكثر نشاطاً"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar3-explore-3"
+query = "المشروع ده متقسم إزاي؟"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar3-explore-4"
+query = "ما هي الطبقات الرئيسية في هذا النظام وكيف تتواصل؟"
+expected_recipe = "explore"
+
+[[task]]
+id = "ar3-onboard-1"
+query = "أنا مطور جديد في الفريق، من أين أبدأ؟"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar3-onboard-2"
+query = "كيف أشغّل المشروع محلياً لأول مرة وما الأوامر المهمة؟"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar3-onboard-3"
+query = "اشرح لي أعراف الكود وطريقة المساهمة في هذا المشروع"
+expected_recipe = "onboard"
+
+[[task]]
+id = "ar3-diagnose-build-1"
+query = "البناء بيفشل وبيقول إن في خطأ في الترجمة"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar3-diagnose-build-2"
+query = "المترجم يرفض الملف ويعرض أخطاء نوعية، ساعدني في فهمها"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar3-diagnose-build-3"
+query = "فشل أمر cargo build بعد تحديث الاعتماديات"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar3-diagnose-build-4"
+query = "مشكلة في الربط، رموز غير معرّفة أثناء التجميع"
+expected_recipe = "diagnose-build"
+
+[[task]]
+id = "ar3-diagnose-tests-1"
+query = "الاختبارات بتفشل عندي، شغّلها وقولي السبب"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar3-diagnose-tests-2"
+query = "اختبار الوحدة الخاص بالدفع يرمي استثناء، حلل الفشل"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar3-diagnose-tests-3"
+query = "شغّل مجموعة الفحوص وأخبرني أي حالة سقطت ولماذا"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar3-diagnose-tests-4"
+query = "pytest يعطي أخطاء بعد التعديل الأخير، ما السبب؟"
+expected_recipe = "diagnose-tests"
+
+[[task]]
+id = "ar3-git-review-1"
+query = "راجع لي التغييرات اللي لسه ماعملتش عليها كوميت"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar3-git-review-2"
+query = "لخّص الفروقات بين فرعي والفرع الرئيسي"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar3-git-review-3"
+query = "ما الذي عدّلته منذ آخر التزام؟"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar3-git-review-4"
+query = "افحص التعديلات المرحلة قبل أن أدفعها"
+expected_recipe = "git-review"
+
+[[task]]
+id = "ar3-research-1"
+query = "ابحث في الإنترنت عن طريقة صحيحة لتهيئة مكتبة التسجيل"
+expected_recipe = "research"
+
+[[task]]
+id = "ar3-research-2"
+query = "ما أحدث التوصيات الأمنية المنشورة بخصوص هذه الإصدارات؟"
+expected_recipe = "research"
+
+[[task]]
+id = "ar3-research-3"
+query = "دوّر على الويب وجيبلي شرح لمشكلة التزامن في هذه التقنية"
+expected_recipe = "research"

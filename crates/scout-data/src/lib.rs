@@ -4,6 +4,7 @@
 //! picks the encoding with the fewest o200k tokens (TOON, compact JSON or CSV). When the result
 //! still exceeds the budget it keeps the most informative rows and says how many were left out.
 
+pub mod diff;
 pub mod parse;
 pub mod query;
 pub mod sample;
@@ -15,7 +16,8 @@ use scout_pack::tokens::count;
 use serde::Serialize;
 use serde_json::Value;
 
-pub use parse::Format;
+pub use diff::{diff_values, diff_values_with, DataDiffResult};
+pub use parse::{parse, parse_toml, parse_with_hint, parse_yaml, Format, Parsed};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {

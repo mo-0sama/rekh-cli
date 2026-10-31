@@ -36,10 +36,11 @@ fn test_mcp_in_memory_flow() {
         .expect("must respond to tools/list");
     let result = resp.result.expect("result must be present");
     let tools = result["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 21);
+    assert_eq!(tools.len(), 22);
 
     let tool_names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert!(tool_names.contains(&"scout_search"));
+    assert!(tool_names.contains(&"scout_api"));
     assert!(tool_names.contains(&"scout_map"));
     assert!(tool_names.contains(&"scout_run"));
     assert!(tool_names.contains(&"scout_brief"));
@@ -136,7 +137,7 @@ fn test_mcp_spawn_stdio_flow() {
     let resp: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(resp["id"], 2);
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 21);
+    assert_eq!(tools.len(), 22);
 
     // 3. Send tools/call scout_search
     let call_msg = json!({

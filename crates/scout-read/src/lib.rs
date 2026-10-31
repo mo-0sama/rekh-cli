@@ -4,11 +4,13 @@
 //! minified → refusal; code → outline with expand handles; markdown → heading tree;
 //! logs → collapsed traces + Drain templates; anything else → budgeted compression.
 
+pub mod api;
 pub mod ask;
 pub mod changes;
 pub mod docs;
 pub mod lock;
 pub mod logs;
+pub mod schema;
 
 use anyhow::{anyhow, Context, Result};
 use scout_core::Lang;
@@ -106,6 +108,10 @@ fn view(
     opts: &ReadOptions,
 ) -> Result<(&'static str, String)> {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+
+    if let Some((kind, text)) = schema::detect_and_render(path, content, opts.budget) {
+        return Ok((kind, text));
+    }
 
     if lock::is_lockfile(name) {
         if let Some(t) = lock::summarize(name, content, opts.budget) {
@@ -253,7 +259,8 @@ pub fn read_path(
     }
     let lossy = kind != "dir" && count(&text) < raw_tokens;
     let mut handle = None;
-    if lossy && kind != "code" {
+    // Never hand out an expand handle for env files: it would reveal the values the view hides.
+    if lossy && kind != "code" && kind != "env" {
         if let Some(s) = store {
             if let Ok(h) = s.put("read", &path.to_string_lossy(), content.as_bytes()) {
                 text.push_str(&format!("\n[full file: {h}]"));
