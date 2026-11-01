@@ -145,6 +145,7 @@ impl Index {
                         let name = entry.file_name().to_str().unwrap_or("");
                         if name == ".git"
                             || name == ".scout"
+                            || name == ".agents"
                             || name == "target"
                             || name == "node_modules"
                             || name == "bin"

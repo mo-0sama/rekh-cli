@@ -44,7 +44,14 @@ scout-recipes.workspace = true
 scout-search.workspace = true
 scout-shell.workspace = true
 scout-store.workspace = true
+scout-vision.workspace = true
 scout-web.workspace = true
+regex-syntax.workspace = true
+zip.workspace = true
+tar.workspace = true
+flate2.workspace = true
+reqwest = { workspace = true, features = ["blocking"] }
+image.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

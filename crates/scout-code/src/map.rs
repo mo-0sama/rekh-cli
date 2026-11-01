@@ -430,7 +430,7 @@ pub fn build_repo_map_scoped(
         let mut block_text = format!("{path}:\n");
 
         // Take up to 1 primary type and up to 1 top member (max 2 symbols for top files, 1 for breadth)
-        let max_syms: usize = if files_included < 25 { 2 } else { 1 };
+        let max_syms: usize = if files_included < 15 { 2 } else { 1 };
         let mut chosen = Vec::new();
         chosen.extend(types.into_iter().take(1));
         let remaining = max_syms.saturating_sub(chosen.len());

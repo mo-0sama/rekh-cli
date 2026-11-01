@@ -16,7 +16,9 @@ scout-read.workspace = true
 scout-search.workspace = true
 scout-shell.workspace = true
 scout-store.workspace = true
+scout-vision.workspace = true
 scout-web.workspace = true
+image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

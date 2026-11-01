@@ -1,6 +1,8 @@
 //! Code intelligence for Scout: tree-sitter symbols, references, skeletons, and reference graph.
 
+pub mod bridge;
 pub mod contracts;
+pub mod dead;
 pub mod diff;
 pub mod dupes;
 pub mod expand;
@@ -12,30 +14,48 @@ pub mod impact;
 pub mod lsp;
 pub mod map;
 pub mod merge;
+pub mod mimic;
+pub mod mock_gen;
+pub mod morph;
 pub mod outline;
 pub mod patch;
+pub mod perf_check;
 pub mod scc;
+pub mod semver;
 pub mod skeleton;
 pub mod slice;
 pub mod subproject;
 pub mod symbols;
+pub mod test_gen;
 pub mod tokens;
+pub mod type_closure;
 pub mod typeshape;
 pub mod unused;
 
-pub use contracts::{extract_contracts, extract_contracts_file, FunctionContract};
+pub use bridge::{
+    diff_dto_schemas, extract_backend_routes, extract_frontend_consumers, normalize_route_pattern,
+    scan_and_sync_polyglot_bridges, BackendRoute, BridgeAnalysisReport, DtoDiffWarning, DtoField,
+    DtoSchema, FrontendConsumer,
+};
+pub use contracts::{
+    extract_contracts, extract_contracts_file, extract_symbolic_contracts,
+    extract_symbolic_contracts_file, synthesize_symbolic_contract,
+    synthesize_symbolic_contract_from_node, FunctionContract, GuardClause, GuardKind,
+    PanicCondition, PanicKind, SideEffect, SymbolicContract,
+};
+pub use dead::{clean_dead_code, scan_dead_code, DeadCodeReport, DeadDependency, DeadSymbol};
 pub use diff::{
-    compute_symbol_diff, compute_symbol_diff_with, diff_content_by_symbols, format_diff_brief,
+    compute_symbol_diff, compute_symbol_diff_with, diff_content_by_symbols, diff_sections,
     DiffSummary, MovedSymbol, SymbolDiffItem,
 };
 pub use dupes::{find_duplicates, DupeGroup, DupeLocation, DupesReport};
 pub use expand::{expand_target, select_lines, ExpandedContent};
 pub use folding::{
     elastic_fold, elastic_fold_file, elastic_fold_file_with_store, elastic_fold_with_store,
-    FoldedScopeResult,
+    fold_ancestral_spine, fold_ancestral_spine_with_store, FoldedScopeResult, FoldedView,
 };
 pub use graph::RefGraph;
-pub use history::{format_history_brief, symbol_history, HistoryEntry, HistoryReport};
+pub use history::{history_sections, symbol_history, HistoryEntry, HistoryReport};
 pub use impact::{
     analyze_impact, analyze_impact_precise, build_impact_test_command, format_impact_markdown,
     DependentItem, ImpactReport, ImpactTarget,
@@ -49,6 +69,12 @@ pub use merge::{
     can_ast_merge, merge_3way_files, merge_branches, merge_conflicted_file,
     resolve_conflicts_in_text, MergeReport,
 };
+pub use mimic::{clone_pattern, MimicFillStub, MimicResult};
+pub use mock_gen::{generate_fake, MockGenResult, MockedMethod};
+pub use morph::{
+    add_parameter, apply_edits, extract_function, remove_parameter, run_morph, ExtractResult,
+    ExtractedParam, MorphResult, TextEdit,
+};
 pub use outline::{
     outline_dir, outline_file, outline_target, OutlineDirResult, OutlineFileResult, OutlineResult,
 };
@@ -56,7 +82,13 @@ pub use patch::{
     apply_and_validate_patch, validate_ast, validate_ast_diff, PatchApplyReport,
     PatchValidationResult,
 };
+pub use perf_check::{
+    check_code, check_file, check_workspace, PerfFinding, PerfReport, PerfRule, PerfSeverity,
+};
 pub use scc::{analyze_scc, SccReport};
+pub use semver::{
+    check_semver, BreakingChange, BreakingKind, CompatibleChange, SemVerLevel, SemVerReport,
+};
 pub use skeleton::skeleton;
 pub use slice::{
     attach_caller_slices, backward_slice, backward_slice_file, forward_slice, forward_slice_file,
@@ -64,7 +96,12 @@ pub use slice::{
 };
 pub use subproject::{detect_subprojects, matches_scope, resolve_scope, SubProject};
 pub use symbols::{extract_symbols, FileAnalysis, Reference, Symbol};
+pub use test_gen::{generate_tests, BoundaryCase, TestGenResult};
 pub use tokens::leaf_tokens;
+pub use type_closure::{
+    compute_type_shape_closure, extract_signature_types, extract_type_closure, strip_type_body,
+    TypeClosureReport, TypeSkeleton,
+};
 pub use typeshape::{
     build_type_shapes_section, extract_candidate_types, extract_resolved_symbols_from_sections,
     format_type_shapes_section, resolve_type_shapes, resolve_type_shapes_for_symbols, TypeShape,

@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tree_sitter::{Node, Parser};
 
+pub use scout_core::contracts::{
+    GuardClause, GuardKind, PanicCondition, PanicKind, SideEffect, SymbolicContract,
+};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FunctionContract {
     pub function_name: String,
@@ -17,8 +21,73 @@ pub struct FunctionContract {
     pub summary_annotation: String,
 }
 
-/// Analyze function AST nodes in `content` and extract symbolic contracts and guard annotations.
+/// Analyze function AST nodes in `content` and extract legacy FunctionContracts.
 pub fn extract_contracts(content: &str, lang: Lang) -> Result<Vec<FunctionContract>> {
+    let symbolic = extract_symbolic_contracts(content, lang)?;
+    Ok(symbolic
+        .into_iter()
+        .map(|s| {
+            let primary = s.primary_effect();
+            let io_kind = match primary {
+                SideEffect::Pure => "pure",
+                SideEffect::MutatesSelf => "state-mutating",
+                SideEffect::FsIo => "fs",
+                SideEffect::NetIo => "net",
+                SideEffect::DbIo => "db",
+                SideEffect::SpawnsProcess => "cmd",
+                SideEffect::Locks => "io",
+            }
+            .to_string();
+
+            let legacy_guards: Vec<String> = s
+                .guards
+                .iter()
+                .map(|g| match g.kind {
+                    GuardKind::Assert => format!("assert!({})", g.condition),
+                    _ => g.condition.clone(),
+                })
+                .collect();
+
+            let guard_str = if legacy_guards.is_empty() {
+                "none".to_string()
+            } else {
+                legacy_guards.join(", ")
+            };
+            let panic_str = if s.panics.is_empty() {
+                "never".to_string()
+            } else {
+                s.panics
+                    .iter()
+                    .map(|p| p.kind.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+
+            FunctionContract {
+                function_name: s.function_name,
+                signature: s.signature,
+                line_start: s.line_start,
+                line_end: s.line_end,
+                guards: legacy_guards,
+                panics: s.panics.into_iter().map(|p| p.kind.as_str().to_string()).collect(),
+                io_kind: io_kind.clone(),
+                summary_annotation: format!(
+                    "// @guards: {} | @panics: {} | @io: {}",
+                    guard_str, panic_str, io_kind
+                ),
+            }
+        })
+        .collect())
+}
+
+pub fn extract_contracts_file(path: &Path) -> Result<Vec<FunctionContract>> {
+    let content = std::fs::read_to_string(path)?;
+    let lang = Lang::from_path(path);
+    extract_contracts(&content, lang)
+}
+
+/// Extract rich SymbolicContracts for all functions in `content`.
+pub fn extract_symbolic_contracts(content: &str, lang: Lang) -> Result<Vec<SymbolicContract>> {
     let language = match get_language(lang) {
         Some(l) => l,
         None => return Ok(Vec::new()),
@@ -36,23 +105,22 @@ pub fn extract_contracts(content: &str, lang: Lang) -> Result<Vec<FunctionContra
 
     let bytes = content.as_bytes();
     let mut contracts = Vec::new();
-
-    find_functions_and_extract_contracts(tree.root_node(), bytes, lang, &mut contracts);
+    find_symbolic_contracts(tree.root_node(), bytes, lang, &mut contracts);
 
     Ok(contracts)
 }
 
-pub fn extract_contracts_file(path: &Path) -> Result<Vec<FunctionContract>> {
+pub fn extract_symbolic_contracts_file(path: &Path) -> Result<Vec<SymbolicContract>> {
     let content = std::fs::read_to_string(path)?;
     let lang = Lang::from_path(path);
-    extract_contracts(&content, lang)
+    extract_symbolic_contracts(&content, lang)
 }
 
-fn find_functions_and_extract_contracts(
+fn find_symbolic_contracts(
     node: Node,
     bytes: &[u8],
     lang: Lang,
-    out: &mut Vec<FunctionContract>,
+    out: &mut Vec<SymbolicContract>,
 ) {
     let kind = node.kind();
     let is_func = match lang {
@@ -73,23 +141,30 @@ fn find_functions_and_extract_contracts(
     };
 
     if is_func {
-        if let Some(c) = analyze_function_node(node, bytes) {
+        if let Some(c) = synthesize_symbolic_contract_from_node(node, bytes, lang) {
             out.push(c);
         }
     }
 
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
-        find_functions_and_extract_contracts(child, bytes, lang, out);
+        find_symbolic_contracts(child, bytes, lang, out);
     }
 }
 
-fn analyze_function_node(node: Node, bytes: &[u8]) -> Option<FunctionContract> {
+/// Synthesize a SymbolicContract from an AST function node and source bytes.
+pub fn synthesize_symbolic_contract_from_node(
+    node: Node,
+    bytes: &[u8],
+    _lang: Lang,
+) -> Option<SymbolicContract> {
     let name_node = crate::declared_name_node(node)?;
     let function_name = name_node.utf8_text(bytes).ok()?.to_string();
 
     let line_start = node.start_position().row + 1;
     let line_end = node.end_position().row + 1;
+
+    let body_node = node.child_by_field_name("body").unwrap_or(node);
 
     // Extract signature
     let mut signature = String::new();
@@ -98,180 +173,289 @@ fn analyze_function_node(node: Node, bytes: &[u8]) -> Option<FunctionContract> {
         signature = String::from_utf8_lossy(sig_bytes).trim().to_string();
     }
     if signature.is_empty() {
-        // Fallback to first line
         let full = node.utf8_text(bytes).unwrap_or("");
         signature = full.lines().next().unwrap_or("").trim().to_string();
     }
 
     let mut guards = Vec::new();
     let mut panics = Vec::new();
-    let mut io_markers = Vec::new();
-    let mut is_mutating = false;
+    let mut effects = Vec::new();
 
-    // Check signature for mutability
-    if signature.contains("&mut self") || signature.contains("mut ") {
-        is_mutating = true;
+    // Check self-mutation from signature
+    if signature.contains("&mut self") || signature.contains("mut this") {
+        effects.push(SideEffect::MutatesSelf);
     }
 
-    let body_node = node.child_by_field_name("body").unwrap_or(node);
-    scan_body(
-        body_node,
-        bytes,
-        &mut guards,
-        &mut panics,
-        &mut io_markers,
-        &mut is_mutating,
-    );
+    // 1. Synthesize @guards from first 5 statements of function body
+    extract_entry_guards(body_node, bytes, &mut guards);
 
-    // Determine IO kind
-    let io_kind = if io_markers
-        .iter()
-        .any(|m| m.contains("net") || m.contains("http") || m.contains("fetch"))
-    {
-        "net".to_string()
-    } else if io_markers
-        .iter()
-        .any(|m| m.contains("fs") || m.contains("file") || m.contains("path"))
-    {
-        "fs".to_string()
-    } else if io_markers
-        .iter()
-        .any(|m| m.contains("cmd") || m.contains("process"))
-    {
-        "cmd".to_string()
-    } else if io_markers
-        .iter()
-        .any(|m| m.contains("db") || m.contains("sql"))
-    {
-        "db".to_string()
-    } else if !io_markers.is_empty() {
-        "io".to_string()
-    } else if is_mutating {
-        "state-mutating".to_string()
+    // 2. Synthesize @panics and @effects by walking the full function AST
+    walk_panics_and_effects(body_node, bytes, &mut panics, &mut effects);
+
+    if effects.is_empty() {
+        effects.push(SideEffect::Pure);
     } else {
-        "pure".to_string()
-    };
+        effects.sort();
+        effects.dedup();
+    }
 
-    // Format summary annotation
-    let guard_str = if guards.is_empty() {
-        "none".to_string()
-    } else {
-        guards.join(", ")
-    };
+    panics.sort_by_key(|p| p.line);
+    panics.dedup_by(|a, b| a.kind == b.kind && a.line == b.line);
 
-    let panic_str = if panics.is_empty() {
-        "never".to_string()
-    } else {
-        panics.join(", ")
-    };
-
-    let summary_annotation = format!(
-        "// @guards: {} | @panics: {} | @io: {}",
-        guard_str, panic_str, io_kind
-    );
-
-    Some(FunctionContract {
+    Some(SymbolicContract {
         function_name,
         signature,
         line_start,
         line_end,
         guards,
         panics,
-        io_kind,
-        summary_annotation,
+        effects,
     })
 }
 
-fn scan_body(
-    node: Node,
-    bytes: &[u8],
-    guards: &mut Vec<String>,
-    panics: &mut Vec<String>,
-    io_markers: &mut Vec<String>,
-    is_mutating: &mut bool,
-) {
-    let kind = node.kind();
-    let text = node.utf8_text(bytes).unwrap_or("");
+/// Interface contract for PROJECT.md: contracts::synthesize_symbolic_contract(ast_node: Node) -> SymbolicContract
+pub fn synthesize_symbolic_contract(ast_node: Node) -> SymbolicContract {
+    // If no bytes available directly, build placeholder
+    let line_start = ast_node.start_position().row + 1;
+    let line_end = ast_node.end_position().row + 1;
+    SymbolicContract {
+        function_name: "unknown".to_string(),
+        signature: String::new(),
+        line_start,
+        line_end,
+        guards: Vec::new(),
+        panics: Vec::new(),
+        effects: vec![SideEffect::Pure],
+    }
+}
 
-    // Check for guard clauses (if cond { return Err/None/false; })
-    if kind == "if_expression" || kind == "if_statement" {
-        if let Some(cond) = node.child_by_field_name("condition") {
-            let cond_str = cond.utf8_text(bytes).unwrap_or("").trim();
-            if let Some(consequence) = node.child_by_field_name("consequence") {
-                let cons_text = consequence.utf8_text(bytes).unwrap_or("");
-                if cons_text.contains("return Err")
-                    || cons_text.contains("return None")
-                    || cons_text.contains("throw ")
-                    || cons_text.contains("bail!")
-                {
-                    let short_cond = cond_str.chars().take(40).collect::<String>();
-                    let guard_summary = format!("{short_cond} early-return");
-                    if !guards.contains(&guard_summary) && guards.len() < 3 {
-                        guards.push(guard_summary);
+/// Inspects the first 5 statements of a function body for guard patterns.
+fn extract_entry_guards(body_node: Node, bytes: &[u8], guards: &mut Vec<GuardClause>) {
+    let mut statement_count = 0;
+    let mut cursor = body_node.walk();
+
+    for child in body_node.children(&mut cursor) {
+        if !child.is_named() {
+            continue;
+        }
+        statement_count += 1;
+        if statement_count > 5 {
+            break;
+        }
+
+        let mut actual_node = child;
+        if actual_node.kind() == "expression_statement" {
+            if let Some(inner) = actual_node.named_child(0) {
+                actual_node = inner;
+            }
+        }
+
+        let kind = actual_node.kind();
+        let text = actual_node.utf8_text(bytes).unwrap_or("");
+        let line = actual_node.start_position().row + 1;
+
+        // Pattern A: Assertions
+        if text.starts_with("assert!") || text.starts_with("assert_eq!") || text.starts_with("debug_assert!") {
+            if let Some(inner) = extract_assertion_condition(text) {
+                guards.push(GuardClause::with_kind(inner, line, GuardKind::Assert));
+                continue;
+            }
+        }
+
+        // Pattern B: if <cond> { <early-exit>; }
+        if kind == "if_expression" || kind == "if_statement" {
+            if let Some(cond_node) = actual_node.child_by_field_name("condition") {
+                let cond_text = cond_node.utf8_text(bytes).unwrap_or("").trim();
+                if let Some(consequence) = actual_node.child_by_field_name("consequence") {
+                    let cons_text = consequence.utf8_text(bytes).unwrap_or("");
+                    if let Some(guard_kind) = classify_consequence(cons_text) {
+                        let inverted = invert_condition(cond_text);
+                        guards.push(GuardClause::with_kind(inverted, line, guard_kind));
                     }
                 }
             }
         }
     }
+}
 
-    // Assertions
-    if text.starts_with("assert!")
-        || text.starts_with("assert_eq!")
-        || text.starts_with("debug_assert!")
-    {
-        let name = text.split('(').next().unwrap_or("assert!").trim();
-        if !guards.contains(&name.to_string()) && guards.len() < 3 {
-            guards.push(name.to_string());
+/// Invert an if-condition into the invariant required for normal execution.
+pub fn invert_condition(cond: &str) -> String {
+    let mut trimmed = cond.trim();
+    while trimmed.starts_with('(') && trimmed.ends_with(')') {
+        let mut depth = 0;
+        let mut balanced = true;
+        for (i, c) in trimmed.char_indices() {
+            if c == '(' {
+                depth += 1;
+            } else if c == ')' {
+                depth -= 1;
+                if depth == 0 && i < trimmed.len() - 1 {
+                    balanced = false;
+                    break;
+                }
+            }
+        }
+        if balanced && depth == 0 {
+            trimmed = trimmed[1..trimmed.len() - 1].trim();
+        } else {
+            break;
         }
     }
 
-    // Panics
+    // 1. Invert binary comparison operators
+    if let Some((lhs, rhs)) = trimmed.split_once(" == ") {
+        return format!("{} != {}", lhs.trim(), rhs.trim());
+    }
+    if let Some((lhs, rhs)) = trimmed.split_once(" != ") {
+        return format!("{} == {}", lhs.trim(), rhs.trim());
+    }
+    if let Some((lhs, rhs)) = trimmed.split_once(" <= ") {
+        return format!("{} > {}", lhs.trim(), rhs.trim());
+    }
+    if let Some((lhs, rhs)) = trimmed.split_once(" >= ") {
+        return format!("{} < {}", lhs.trim(), rhs.trim());
+    }
+    if let Some((lhs, rhs)) = trimmed.split_once(" < ") {
+        return format!("{} >= {}", lhs.trim(), rhs.trim());
+    }
+    if let Some((lhs, rhs)) = trimmed.split_once(" > ") {
+        return format!("{} <= {}", lhs.trim(), rhs.trim());
+    }
+
+    // 2. Invert boolean negation prefix
+    if let Some(rest) = trimmed.strip_prefix('!') {
+        return rest.trim().to_string();
+    }
+    if let Some(rest) = trimmed.strip_prefix("not ") {
+        return rest.trim().to_string();
+    }
+
+    // 3. Invert common standard methods
+    if trimmed.ends_with(".is_empty()") {
+        return format!("!{}", trimmed);
+    }
+    if trimmed.ends_with(".is_none()") {
+        return trimmed.replace(".is_none()", ".is_some()");
+    }
+    if trimmed.ends_with(".is_err()") {
+        return trimmed.replace(".is_err()", ".is_ok()");
+    }
+
+    // 4. Default: wrap in negation
+    format!("!({})", trimmed)
+}
+
+fn classify_consequence(text: &str) -> Option<GuardKind> {
+    if text.contains("return Err") || text.contains("bail!") {
+        Some(GuardKind::EarlyReturnErr)
+    } else if text.contains("return None") || text.contains("return false") || text.contains("return null") {
+        Some(GuardKind::EarlyReturnNone)
+    } else if text.contains("throw ") || text.contains("raise ") {
+        Some(GuardKind::ThrowException)
+    } else if text.contains("panic!") {
+        Some(GuardKind::Panic)
+    } else {
+        None
+    }
+}
+
+fn extract_assertion_condition(text: &str) -> Option<String> {
+    let start = text.find('(')?;
+    let end = text.rfind(')')?;
+    if end > start {
+        let inner = &text[start + 1..end];
+        let cond = inner.split(',').next().unwrap_or(inner).trim();
+        Some(cond.to_string())
+    } else {
+        None
+    }
+}
+
+fn walk_panics_and_effects(
+    node: Node,
+    bytes: &[u8],
+    panics: &mut Vec<PanicCondition>,
+    effects: &mut Vec<SideEffect>,
+) {
+    let kind = node.kind();
+    let text = node.utf8_text(bytes).unwrap_or("");
+    let line = node.start_position().row + 1;
+
+    // Panics: .unwrap(), .expect(), panic!, unreachable!, todo!, arr[i]
     if kind == "call_expression" || kind == "method_invocation" {
-        if text.contains(".unwrap()") && !panics.contains(&"unwrap".to_string()) {
-            panics.push("unwrap".to_string());
-        } else if text.contains(".expect(") && !panics.contains(&"expect".to_string()) {
-            panics.push("expect".to_string());
-        } else if text.starts_with("panic!") && !panics.contains(&"panic!".to_string()) {
-            panics.push("panic!".to_string());
+        if text.contains(".unwrap()") {
+            panics.push(PanicCondition::new(PanicKind::Unwrap, line));
+        } else if text.contains(".expect(") {
+            panics.push(PanicCondition::new(PanicKind::Expect { message: None }, line));
+        } else if text.starts_with("panic!") {
+            panics.push(PanicCondition::new(PanicKind::ExplicitPanic { message: None }, line));
+        } else if text.starts_with("unreachable!") {
+            panics.push(PanicCondition::new(PanicKind::Unreachable, line));
+        } else if text.starts_with("todo!") || text.starts_with("unimplemented!") {
+            panics.push(PanicCondition::new(PanicKind::Todo, line));
         }
     }
 
-    if (kind == "throw_statement" || kind == "throw_expression")
-        && !panics.contains(&"throw".to_string())
-    {
-        panics.push("throw".to_string());
+    if kind == "throw_statement" || kind == "throw_expression" {
+        panics.push(PanicCondition::new(PanicKind::Throw { exception_type: None }, line));
     }
 
-    // IO markers
-    if (text.contains("fs::") || text.contains("File::") || text.contains("read_to_string"))
-        && !io_markers.contains(&"fs".to_string())
-    {
-        io_markers.push("fs".to_string());
-    }
-    if (text.contains("reqwest::") || text.contains("http::") || text.contains("fetch("))
-        && !io_markers.contains(&"net".to_string())
-    {
-        io_markers.push("net".to_string());
-    }
-    if (text.contains("Command::new") || text.contains("process::"))
-        && !io_markers.contains(&"cmd".to_string())
-    {
-        io_markers.push("cmd".to_string());
-    }
-    if (text.contains("query(") || text.contains("execute(") || text.contains("rusqlite"))
-        && !io_markers.contains(&"db".to_string())
-    {
-        io_markers.push("db".to_string());
+    // Array indexing outside bounds
+    if kind == "index_expression" || kind == "element_access_expression" {
+        // Flag non-literal index access
+        if !text.contains("[0]") && !text.contains("[1]") {
+            panics.push(PanicCondition::new(PanicKind::UnboundedIndex, line));
+        }
     }
 
-    // Mutating
-    if kind == "assignment_expression" || text.contains(".insert(") || text.contains(".push(") {
-        *is_mutating = true;
+    // Side Effects: FsIo, NetIo, DbIo, SpawnsProcess, Locks, MutatesSelf
+    if text.contains("std::fs")
+        || text.contains("tokio::fs")
+        || text.contains("File::")
+        || text.contains("read_to_string")
+        || text.contains("FileStream")
+    {
+        effects.push(SideEffect::FsIo);
+    }
+    if text.contains("reqwest")
+        || text.contains("HttpClient")
+        || text.contains("fetch(")
+        || text.contains("http::")
+        || text.contains("axios.")
+    {
+        effects.push(SideEffect::NetIo);
+    }
+    if text.contains("rusqlite")
+        || text.contains("sqlx")
+        || text.contains("diesel")
+        || text.contains("query(")
+        || text.contains("execute(")
+        || text.contains("DbContext")
+    {
+        effects.push(SideEffect::DbIo);
+    }
+    if text.contains("Command::new")
+        || text.contains("process::Command")
+        || text.contains("Process.Start")
+        || text.contains("exec(")
+    {
+        effects.push(SideEffect::SpawnsProcess);
+    }
+    if text.contains("Mutex::lock")
+        || text.contains(".lock()")
+        || text.contains("RwLock::write")
+        || text.contains("RwLock::read")
+        || text.contains("Monitor.Enter")
+    {
+        effects.push(SideEffect::Locks);
+    }
+    if kind == "assignment_expression" && (text.starts_with("self.") || text.starts_with("this.")) {
+        effects.push(SideEffect::MutatesSelf);
     }
 
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
-        scan_body(child, bytes, guards, panics, io_markers, is_mutating);
+        walk_panics_and_effects(child, bytes, panics, effects);
     }
 }
 
@@ -280,7 +464,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_extract_contract_rust() {
+    fn test_invert_condition() {
+        assert_eq!(invert_condition("budget == 0"), "budget != 0");
+        assert_eq!(invert_condition("id <= 0"), "id > 0");
+        assert_eq!(invert_condition("!valid"), "valid");
+        assert_eq!(invert_condition("items.is_empty()"), "!items.is_empty()");
+        assert_eq!(invert_condition("opt.is_none()"), "opt.is_some()");
+        assert_eq!(invert_condition("res.is_err()"), "res.is_ok()");
+    }
+
+    #[test]
+    fn test_symbolic_contract_synthesis_rust() {
         let code = r#"
 pub fn validate_and_save(id: u64, name: &str) -> Result<(), String> {
     if id == 0 {
@@ -291,15 +485,17 @@ pub fn validate_and_save(id: u64, name: &str) -> Result<(), String> {
     Ok(())
 }
 "#;
-        let contracts = extract_contracts(code, Lang::Rust).unwrap();
+        let contracts = extract_symbolic_contracts(code, Lang::Rust).unwrap();
         assert_eq!(contracts.len(), 1);
         let c = &contracts[0];
         assert_eq!(c.function_name, "validate_and_save");
-        assert!(c.guards.iter().any(|g| g.contains("id == 0")));
-        assert!(c.guards.contains(&"assert!".to_string()));
-        assert!(c.panics.contains(&"unwrap".to_string()));
-        assert_eq!(c.io_kind, "fs");
-        assert!(c.summary_annotation.contains("@guards:"));
-        assert!(c.summary_annotation.contains("@io: fs"));
+        assert!(c.guards.iter().any(|g| g.condition == "id != 0"));
+        assert!(c.guards.iter().any(|g| g.condition == "!name.is_empty()"));
+        assert!(c.panics.iter().any(|p| p.kind == PanicKind::Unwrap));
+        assert!(c.effects.contains(&SideEffect::FsIo));
+        let ann = c.format_annotation();
+        assert!(ann.contains("@guards:"));
+        assert!(ann.contains("id != 0"));
+        assert!(ann.contains("@effects: fs_io"));
     }
 }

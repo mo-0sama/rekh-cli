@@ -23,12 +23,7 @@ pub struct RegressionReport {
     pub top_suspect_summary: Option<String>,
 }
 
-#[derive(Debug, Clone)]
-pub struct DiffFileChange {
-    pub file: String,
-    pub hunks: Vec<String>,
-    pub modified_lines: Vec<u32>,
-}
+pub use scout_core::diff::{parse_git_diff_text, DiffFileChange};
 
 /// Correlate failure locations against pre-parsed git diff changes.
 pub fn correlate_regression_with_diff(
@@ -172,70 +167,6 @@ fn find_graph_suspect(
     None
 }
 
-/// Parse unified git diff text into structured file changes and hunks.
-pub fn parse_git_diff_text(text: &str) -> Vec<DiffFileChange> {
-    let mut changes = Vec::new();
-
-    let mut current_file: Option<String> = None;
-    let mut current_hunks = Vec::new();
-    let mut current_lines = Vec::new();
-    let mut current_hunk_buf = String::new();
-
-    for line in text.lines() {
-        if line.starts_with("diff --git ") {
-            if let Some(f) = current_file.take() {
-                if !current_hunk_buf.is_empty() {
-                    current_hunks.push(current_hunk_buf.clone());
-                }
-                changes.push(DiffFileChange {
-                    file: f,
-                    hunks: current_hunks,
-                    modified_lines: current_lines,
-                });
-                current_hunks = Vec::new();
-                current_lines = Vec::new();
-                current_hunk_buf = String::new();
-            }
-            // Parse filename from diff --git a/file b/file
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() >= 4 {
-                current_file = Some(parts[3].trim_start_matches("b/").to_string());
-            }
-        } else if line.starts_with("@@") {
-            if !current_hunk_buf.is_empty() {
-                current_hunks.push(current_hunk_buf.clone());
-                current_hunk_buf.clear();
-            }
-            current_hunk_buf.push_str(line);
-            current_hunk_buf.push('\n');
-
-            // parse @@ -start,len +start,len @@
-            if let Some(plus) = line.split('+').nth(1) {
-                if let Some(start_str) = plus.split([',', ' ']).next() {
-                    if let Ok(l) = start_str.parse::<u32>() {
-                        current_lines.push(l);
-                    }
-                }
-            }
-        } else if !current_hunk_buf.is_empty() && current_hunk_buf.len() < 1000 {
-            current_hunk_buf.push_str(line);
-            current_hunk_buf.push('\n');
-        }
-    }
-
-    if let Some(f) = current_file {
-        if !current_hunk_buf.is_empty() {
-            current_hunks.push(current_hunk_buf);
-        }
-        changes.push(DiffFileChange {
-            file: f,
-            hunks: current_hunks,
-            modified_lines: current_lines,
-        });
-    }
-
-    changes
-}
 
 pub fn parse_git_diff_hunks(root: &Path) -> Result<Vec<DiffFileChange>> {
     let out = Command::new("git")

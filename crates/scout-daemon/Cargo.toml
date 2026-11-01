@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+blake3.workspace = true
 libc.workspace = true
 notify.workspace = true
 scout-brief.workspace = true

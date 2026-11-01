@@ -17,6 +17,18 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 mod hook;
 use hook::HookAction;
 
+pub mod commands;
+use commands::standalone::{
+    execute_archive_list, execute_archive_read, execute_audit_licenses, execute_http,
+    execute_regex_test, ArchiveCmd, AuditLicensesArgs, HttpArgs, RegexCmd,
+};
+use commands::{
+    run_bisect, run_db_env, run_fuzz_smoke, run_heal, run_hotspot, run_mimic, run_mock_gen,
+    run_morph, run_quality, run_test_gen, run_trace, run_tx, run_vision, BisectArgs, DbEnvCmd,
+    FuzzSmokeArgs, HealArgs, HotspotArgs, MimicArgs, MockGenArgs, MorphCmd, QualityCmd,
+    TestGenArgs, TraceArgs, TxArgs, VisionCmd,
+};
+
 #[derive(
     Copy,
     Clone,
@@ -485,6 +497,46 @@ enum Cmd {
         #[arg(long)]
         budget: Option<usize>,
     },
+    /// Atomic 9-stage code transaction pipeline with rollback guarantee.
+    Tx(TxArgs),
+    /// Closed-loop compiler diagnostic auto-healer with monotonic reduction.
+    Heal(HealArgs),
+    /// Ephemeral AST runtime tracer with probe injection and anomaly detection.
+    Trace(TraceArgs),
+    /// Regression bisector with call-graph filtering and AST hunk isolation.
+    Bisect(BisectArgs),
+    /// Branch-boundary parameterized test generator.
+    TestGen(TestGenArgs),
+    /// 128-vector adversarial smoke fuzzer for crash detection.
+    FuzzSmoke(FuzzSmokeArgs),
+    /// AST-aware signature morphing updating all workspace call-sites.
+    #[command(subcommand)]
+    Morph(MorphCmd),
+    /// AST structural pattern replication and stub generation.
+    Mimic(MimicArgs),
+    /// Synthetic in-memory fake/spy generation for traits.
+    MockGen(MockGenArgs),
+    /// Static code quality, SemVer wire-breaking, and complexity checks.
+    #[command(subcommand)]
+    Quality(QualityCmd),
+    /// Evolutionary git hotspot radar and hidden co-change coupling.
+    Hotspot(HotspotArgs),
+    /// Database schema, N+1 query, env drift, and polyglot bridge verification.
+    #[command(subcommand)]
+    DbEnv(DbEnvCmd),
+    /// AI vision grid snapping, 64-bit dHash, and visual regression diffing.
+    #[command(subcommand)]
+    Vision(VisionCmd),
+    /// HTTP client with secret redaction and store persistence.
+    Http(HttpArgs),
+    /// Regular expression tester with ReDoS nested repetition detection.
+    #[command(subcommand)]
+    Regex(RegexCmd),
+    /// Inspect or read zip/tar/tgz archives in-memory without disk extraction.
+    #[command(subcommand)]
+    Archive(ArchiveCmd),
+    /// Dependency license compliance auditor against deny-lists.
+    AuditLicenses(AuditLicensesArgs),
 }
 
 #[derive(Subcommand)]
@@ -1957,7 +2009,7 @@ fn real_main() -> Result<ExitCode> {
             if cli.json {
                 println!("{}", json_out(&report)?);
             } else {
-                let brief = scout_code::format_history_brief(&report, budget);
+                let brief = scout_brief::format_history_brief(&report, budget);
                 print!("{}", render_brief(&brief, cli.format));
             }
             Ok(ExitCode::SUCCESS)
@@ -2320,7 +2372,7 @@ fn real_main() -> Result<ExitCode> {
             if cli.json {
                 println!("{}", json_out(&summary)?);
             } else {
-                let brief = scout_code::format_diff_brief(&summary, budget);
+                let brief = scout_brief::format_diff_brief(&summary, budget);
                 print!("{}", render_brief(&brief, cli.format));
             }
             Ok(ExitCode::SUCCESS)
@@ -2440,6 +2492,96 @@ fn real_main() -> Result<ExitCode> {
             } else {
                 println!("{}", rep.render(budget));
             }
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Tx(args) => {
+            let text = run_tx(&root, &args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Heal(args) => {
+            let text = run_heal(&root, &args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Trace(args) => {
+            let text = run_trace(&root, &args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Bisect(args) => {
+            let text = run_bisect(&root, &args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::TestGen(args) => {
+            let text = run_test_gen(&args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::FuzzSmoke(args) => {
+            let text = run_fuzz_smoke(&args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Morph(cmd) => {
+            let text = run_morph(&root, &cmd)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Mimic(args) => {
+            let text = run_mimic(&root, &args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::MockGen(args) => {
+            let text = run_mock_gen(&args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Quality(cmd) => {
+            let text = run_quality(&root, &cmd)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Hotspot(args) => {
+            let text = run_hotspot(&root, &args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::DbEnv(cmd) => {
+            let text = run_db_env(&root, &cmd)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Vision(cmd) => {
+            let text = run_vision(&root, &cmd)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Http(args) => {
+            let text = execute_http(&args, &root)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Regex(RegexCmd::Test(args)) => {
+            let text = execute_regex_test(&args)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Archive(ArchiveCmd::List { path, budget }) => {
+            let text = execute_archive_list(&path, budget)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Archive(ArchiveCmd::Read { path, inner_file, budget }) => {
+            let text = execute_archive_read(&path, &inner_file, budget)?;
+            println!("{}", text);
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::AuditLicenses(args) => {
+            let text = execute_audit_licenses(&root, &args)?;
+            println!("{}", text);
             Ok(ExitCode::SUCCESS)
         }
     }

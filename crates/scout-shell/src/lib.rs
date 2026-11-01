@@ -4,78 +4,50 @@
 //! parses the output with a tool-aware parser, keeps the raw output behind an expand
 //! handle, and caches results keyed by a fingerprint of the workspace state.
 
+pub mod bisect;
 pub mod fingerprint;
+pub mod fuzz_smoke;
+pub mod heal;
 pub mod parsers;
 pub mod policy;
 pub mod regression;
 pub mod runner;
+pub mod speculative;
+pub mod trace_runner;
+pub mod tx;
 
+pub use bisect::{
+    execute_bisect, run_bisect, BisectOptions, BisectReport, CulpritCommit, GitBisectGuard,
+    IsolatedHunk,
+};
+pub use fuzz_smoke::{
+    execute_fuzz_smoke, fuzz_in_memory, fuzz_in_memory_with_options, generate_128_adversarial_cases,
+    run_smoke_fuzz, shrink_failing_vector, FuzzFailure, FuzzFailureKind, FuzzOptions,
+    SmokeFuzzReport, SMOKE_FUZZ_VECTOR_COUNT,
+};
+pub use heal::{execute_heal, execute_heal_in};
 pub use regression::{
     correlate_regression, format_regression_markdown, RegressionReport, SuspectHunk,
 };
+pub use speculative::{
+    compute_workspace_hash, load_speculative_cache, precompute_impacted_tests,
+    save_speculative_cache, SpeculativeCache,
+};
+pub use trace_runner::{execute_trace, trace_failing_test, TraceOptions, TraceRunner};
+pub use tx::{execute_tx, execute_tx_in};
 
 use anyhow::Result;
 use rusqlite::OptionalExtension;
-use scout_core::{Diagnostic, FailingTest};
+use scout_core::Diagnostic;
 use scout_store::Store;
-use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Duration;
 use xxhash_rust::xxh3::xxh3_64;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RunReport {
-    pub command: String,
-    pub exit_code: Option<i32>,
-    pub timed_out: bool,
-    pub elapsed_ms: u64,
-    pub cached: bool,
-    pub tool: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub summary: Option<String>,
-    pub diagnostics: Vec<Diagnostic>,
-    pub failing_tests: Vec<FailingTest>,
-    pub facts: Vec<String>,
-    /// Compressed raw output, present only when parsing alone does not explain the result.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub excerpt: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub raw_handle: Option<String>,
-    pub raw_tokens: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub delta: Option<RunDelta>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub drain_delta: Option<DrainDelta>,
+pub mod run {
+    pub use scout_core::run::*;
 }
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct DrainDelta {
-    pub new_templates: Vec<(String, usize)>,
-    pub gone_templates: Vec<String>,
-    pub unchanged_count: usize,
-}
-
-impl DrainDelta {
-    pub fn has_content(&self) -> bool {
-        !self.new_templates.is_empty()
-            || !self.gone_templates.is_empty()
-            || self.unchanged_count > 0
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RunDelta {
-    pub previous_turn: usize,
-    pub new_diagnostics: Vec<Diagnostic>,
-    pub fixed_diagnostics: Vec<Diagnostic>,
-    pub still_failing_count: usize,
-}
-
-impl RunReport {
-    pub fn succeeded(&self) -> bool {
-        self.exit_code == Some(0)
-    }
-}
+pub use scout_core::run::{DrainDelta, RunDelta, RunReport};
 
 #[derive(Debug, Clone)]
 pub struct ExecOptions {

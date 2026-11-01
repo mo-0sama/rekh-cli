@@ -5,6 +5,7 @@ pub mod local;
 pub mod server;
 pub mod service;
 pub mod shadow;
+pub mod speculative;
 
 pub use client::DaemonClient;
 pub use local::LocalEngineService;

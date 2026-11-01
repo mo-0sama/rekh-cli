@@ -9,8 +9,30 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub mod config;
+pub mod contracts;
+pub mod diff;
+pub mod heal;
+pub mod run;
 pub mod text;
+pub mod trace;
+pub mod tx;
+
 pub use config::{resolve_budget, IndexConfig, RecipesConfig, ScoutConfig};
+pub use contracts::{
+    GuardClause, GuardKind, PanicCondition, PanicKind, SideEffect, SymbolicContract,
+};
+pub use diff::{parse_git_diff_text, DiffFileChange};
+pub use heal::{
+    AppliedFix, DiagnosticChannel, HealReport, HealRequest, HealStrategy, SpanEdit,
+};
+pub use run::{DrainDelta, RunDelta, RunReport};
+pub use trace::{
+    AnomalyFlag, AnomalyKind, TraceEvent, TraceEventKind, TraceTimeline,
+};
+pub use tx::{
+    ImpactTestConfig, MorphOp, ParamPosition, PatchOp, PatchSpec, TxOutcome, TxReceipt,
+    TxRequest,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

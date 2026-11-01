@@ -2,7 +2,7 @@
 
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection};
-use scout_core::{Brief, Item, Provenance, Section};
+use scout_core::{Item, Provenance, Section};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::Command;
@@ -183,7 +183,7 @@ pub fn symbol_history(
     })
 }
 
-pub fn format_history_brief(report: &HistoryReport, budget: usize) -> Brief {
+pub fn history_sections(report: &HistoryReport) -> Vec<Section> {
     let mut title = format!(
         "History of {} ({}:{}-{})",
         report.target, report.path, report.line_start, report.line_end
@@ -213,13 +213,7 @@ pub fn format_history_brief(report: &HistoryReport, budget: usize) -> Brief {
         );
     }
 
-    scout_brief::assemble(
-        &format!("history {}", report.target),
-        vec![sec],
-        1000,
-        budget,
-        0,
-    )
+    vec![sec]
 }
 
 #[cfg(test)]

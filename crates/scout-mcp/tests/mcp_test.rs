@@ -36,7 +36,7 @@ fn test_mcp_in_memory_flow() {
         .expect("must respond to tools/list");
     let result = resp.result.expect("result must be present");
     let tools = result["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 22);
+    assert_eq!(tools.len(), 35);
 
     let tool_names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert!(tool_names.contains(&"scout_search"));
@@ -57,6 +57,21 @@ fn test_mcp_in_memory_flow() {
     assert!(tool_names.contains(&"scout_merge"));
     assert!(tool_names.contains(&"scout_outline"));
     assert!(tool_names.contains(&"scout_history"));
+
+    // Next-Gen 13 Tools
+    assert!(tool_names.contains(&"scout_tx"));
+    assert!(tool_names.contains(&"scout_heal"));
+    assert!(tool_names.contains(&"scout_trace"));
+    assert!(tool_names.contains(&"scout_bisect"));
+    assert!(tool_names.contains(&"scout_test_gen"));
+    assert!(tool_names.contains(&"scout_fuzz_smoke"));
+    assert!(tool_names.contains(&"scout_morph"));
+    assert!(tool_names.contains(&"scout_mimic"));
+    assert!(tool_names.contains(&"scout_mock_gen"));
+    assert!(tool_names.contains(&"scout_quality"));
+    assert!(tool_names.contains(&"scout_hotspot"));
+    assert!(tool_names.contains(&"scout_vision"));
+    assert!(tool_names.contains(&"scout_db_env"));
 
     // 3. Tools call scout_search
     let call_req = JsonRpcRequest {
@@ -137,7 +152,7 @@ fn test_mcp_spawn_stdio_flow() {
     let resp: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(resp["id"], 2);
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 22);
+    assert_eq!(tools.len(), 35);
 
     // 3. Send tools/call scout_search
     let call_msg = json!({

@@ -368,7 +368,7 @@ pub fn ask(root: &Path, store: Option<&Store>, question: &str, budget: usize) ->
                 }
                 Intent::History => {
                     let report = scout_code::symbol_history(root, Some(conn), &name, 8)?;
-                    let brief = scout_code::format_history_brief(&report, budget);
+                    let brief = scout_brief::format_history_brief(&report, budget);
                     let md = scout_brief::render_markdown(&brief);
                     let md = if ar { localize_history(&md) } else { md };
                     return Ok(answer("history", md, 1.0, true));

@@ -1100,28 +1100,28 @@ Register the following deterministic tools in the MCP `tools/list` and `tools/ca
 
 When implementing this specification, execute the work in the following ordered sequence and verify each checkpoint with `cargo test` and `cargo clippy --all-targets -- -D warnings`:
 
-- [ ] **Step 1: Storage & Core Models (`scout-core`, `scout-store`)**
+- [x] **Step 1: Storage & Core Models (`scout-core`, `scout-store`)**
   * Add SQLite tables (`session_turn_states`, `fix_runbooks`, `git_cochange_edges`, `polyglot_bridges`).
   * Implement `WorkspaceRollbackGuard` in `scout-store/src/snapshot.rs` and write a unit test verifying byte-for-byte file restoration on simulated panic (`std::panic::catch_unwind`).
-- [ ] **Step 2: Submodular CELF Packer & Static Intelligence (`scout-pack`, `scout-code`)**
+- [x] **Step 2: Submodular CELF Packer & Static Intelligence (`scout-pack`, `scout-code`)**
   * Implement `pack_submodular_celf` in `scout-pack/src/celf.rs`. Verify with a unit test that two near-duplicate snippets (`Hamming <= 2`) are penalized so a diverse third snippet is chosen instead.
   * Implement `compute_type_shape_closure`, `synthesize_contracts`, and `fold_ancestral_spine` in `scout-code`. Wire Type-Shape Closure into `scout-brief`.
-- [ ] **Step 3: Closed-Loop Auto-Healer (`scout-shell/src/heal.rs`)**
+- [x] **Step 3: Closed-Loop Auto-Healer (`scout-shell/src/heal.rs`)**
   * Implement `cargo check --message-format=json` suggestion parser, `scout-index` missing-import resolver, and Damerau-Levenshtein ($d \le 2$) member typo fixer.
   * Write integration test: create a temporary Rust file with a missing `use std::collections::HashMap;` and a typo `map.insret("a", 1)`, run `scout heal`, and assert it compiles cleanly in 1 pass.
-- [ ] **Step 4: Ephemeral Runtime Tracer & Adversarial Smoke Fuzzer (`scout-code/src/trace_instrument.rs`, `scout-shell/src/{trace_runner,fuzz_smoke}.rs`)**
+- [x] **Step 4: Ephemeral Runtime Tracer & Adversarial Smoke Fuzzer (`scout-code/src/trace_instrument.rs`, `scout-shell/src/{trace_runner,fuzz_smoke}.rs`)**
   * Implement `EphemeralInstrumentationGuard` and Tree-sitter probe injection.
   * Write integration test: run `scout trace` on a failing unit test with an integer division bug, assert the JSONL runtime trace captures the `0` transition, and assert `git status` is 100% clean immediately after `scout trace` exits.
   * Write integration test for `scout fuzz-smoke` catching a multi-byte UTF-8 slice panic (`&s[0..1]` on `"أبجد"`).
-- [ ] **Step 5: Semantic Codemods, Test/Mock Synthesis & Transactional Executor (`scout-code/src/{morph,mimic,test_gen,mock_gen}.rs`, `scout-shell/src/tx.rs`)**
+- [x] **Step 5: Semantic Codemods, Test/Mock Synthesis & Transactional Executor (`scout-code/src/{morph,mimic,test_gen,mock_gen}.rs`, `scout-shell/src/tx.rs`)**
   * Implement `scout morph add-param`, `scout morph extract-fn`, `scout mimic`, `scout test-gen`, and `scout mock-gen`.
   * Implement `scout tx` chaining `Morph -> Patch -> AST Validate -> Format -> Heal -> Impact Test -> Trace`.
-- [ ] **Step 6: Regression Bisector, Perf/SemVer/Dead Analyzers & Speculative Daemon (`scout-shell/src/bisect.rs`, `scout-code/src/{perf_check,semver,dead}.rs`, `scout-daemon/src/speculative.rs`)**
+- [x] **Step 6: Regression Bisector, Perf/SemVer/Dead Analyzers & Speculative Daemon (`scout-shell/src/bisect.rs`, `scout-code/src/{perf_check,semver,dead}.rs`, `scout-daemon/src/speculative.rs`)**
   * Implement call-graph-filtered commit bisection and intra-commit AST hunk isolation in `bisect.rs`.
   * Implement `perf_check` ($O(N^2)$ loop scan + async blocking), `semver` wire-break detector, `dead` symbol reaper, and background shadow compilation in `scout-daemon`.
-- [ ] **Step 7: `scout-vision` Crate (`engine/crates/scout-vision`)**
+- [x] **Step 7: `scout-vision` Crate (`engine/crates/scout-vision`)**
   * Implement `compute_dhash`, `compute_frame_delta`, `filmstrip`, `snap_to_provider_grid`, and `visual_diff`.
   * Write unit test verifying a $513 \times 513$ image snaps to $512 \times 512$ for OpenAI (reducing estimated tokens from $765$ to $255$).
-- [ ] **Step 8: Cross-Boundary, DB, Env, Hotspot & CLI/MCP Wiring (`scout-cli`, `scout-mcp`)**
+- [x] **Step 8: Cross-Boundary, DB, Env, Hotspot & CLI/MCP Wiring (`scout-cli`, `scout-mcp`)**
   * Wire all new subcommands into `scout-cli` and register the 13 new MCP tools in `scout-mcp`.
   * Run `cargo test --workspace` and `scout eval --tasks eval/tasks.toml` to verify all benchmarks pass.

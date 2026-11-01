@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use rusqlite::Connection;
-use scout_core::{Brief, Item, Lang, Provenance, Section};
+use scout_core::{Item, Lang, Provenance, Section};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -83,7 +83,7 @@ pub fn compute_symbol_diff_with(
     }
 
     let diff_text = String::from_utf8_lossy(&output.stdout);
-    let file_changes = scout_shell::regression::parse_git_diff_text(&diff_text);
+    let file_changes = scout_core::diff::parse_git_diff_text(&diff_text);
 
     let mut added = Vec::new();
     let mut removed = Vec::new();
@@ -308,7 +308,7 @@ fn get_caller_count(conn: Option<&Connection>, sym_name: &str) -> usize {
     0
 }
 
-pub fn format_diff_brief(summary: &DiffSummary, budget: usize) -> Brief {
+pub fn diff_sections(summary: &DiffSummary) -> Vec<Section> {
     let mut sections = Vec::new();
 
     if !summary.added.is_empty() {
@@ -414,8 +414,7 @@ pub fn format_diff_brief(summary: &DiffSummary, budget: usize) -> Brief {
         sections.push(sec);
     }
 
-    let task_title = format!("diff {}", summary.rev);
-    scout_brief::assemble(&task_title, sections, 1000, budget, 0)
+    sections
 }
 
 /// Produce a symbol-level delta between `old_content` and `new_content` for a code file.

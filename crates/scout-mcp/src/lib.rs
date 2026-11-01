@@ -447,6 +447,186 @@ impl McpServer {
                     "required": ["name"]
                 }
             }),
+            json!({
+                "name": "scout_tx",
+                "description": "Atomic multi-stage execution pipeline: applies patches/morphs, formats, auto-heals compiler diagnostics, runs impacted tests, traces failures, and rolls back cleanly on error.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "patches": { "type": "array", "description": "List of patch operations to apply" },
+                        "morph_ops": { "type": "array", "description": "List of semantic morph operations" },
+                        "run_impacted_tests": { "type": "boolean", "default": true },
+                        "auto_trace_on_test_failure": { "type": "boolean", "default": true },
+                        "budget": { "type": "integer", "default": 1000 },
+                        "session_id": { "type": "string" },
+                        "check_command": { "type": "string" },
+                        "test_command": { "type": "string" }
+                    }
+                }
+            }),
+            json!({
+                "name": "scout_heal",
+                "description": "Closed-loop compiler diagnostic auto-healer: parses compiler JSON suggestions, resolves missing imports, and corrects member typos.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "dry_run": { "type": "boolean", "default": false },
+                        "max_passes": { "type": "integer", "default": 3 },
+                        "check_command": { "type": "string" }
+                    }
+                }
+            }),
+            json!({
+                "name": "scout_trace",
+                "description": "Ephemeral AST instrumentation & anomaly tracer: injects syntax probes, executes test command, detects anomalies (NaN, Inf, Zeroing, Saturation), and restores files.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target_spec": { "type": "string", "description": "Target function: path/to/file.rs::fn_name" },
+                        "test_command": { "type": "string", "description": "Test command to execute" },
+                        "timeout_secs": { "type": "integer", "default": 30 }
+                    },
+                    "required": ["target_spec"]
+                }
+            }),
+            json!({
+                "name": "scout_bisect",
+                "description": "Call-graph filtered commit bisection and intra-commit AST hunk isolation for regression hunting.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "test_name": { "type": "string", "description": "Failing test name or pattern" },
+                        "good_rev": { "type": "string", "description": "Known good git revision", "default": "HEAD~30" },
+                        "budget": { "type": "integer", "default": 500 }
+                    },
+                    "required": ["test_name"]
+                }
+            }),
+            json!({
+                "name": "scout_test_gen",
+                "description": "Synthesizes boundary unit tests from AST branch comparisons and captures golden output snapshots.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target_spec": { "type": "string", "description": "path/to/file.rs::fn_name" },
+                        "capture_golden": { "type": "boolean", "default": false },
+                        "write_to_disk": { "type": "boolean", "default": false }
+                    },
+                    "required": ["target_spec"]
+                }
+            }),
+            json!({
+                "name": "scout_fuzz_smoke",
+                "description": "Sub-2-second deterministic adversarial smoke fuzzer with 128 boundary vectors and delta debugging reduction.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target_spec": { "type": "string", "description": "path/to/file.rs::fn_name" },
+                        "timeout_ms": { "type": "integer", "default": 50 },
+                        "iterations": { "type": "integer", "default": 128 }
+                    },
+                    "required": ["target_spec"]
+                }
+            }),
+            json!({
+                "name": "scout_morph",
+                "description": "Semantic AST codemod: add-param, remove-param, or extract-fn with live variable flow analysis.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "action": { "type": "string", "enum": ["add_param", "remove_param", "extract_fn"] },
+                        "symbol": { "type": "string" },
+                        "param_name": { "type": "string" },
+                        "param_type": { "type": "string" },
+                        "default_value": { "type": "string" },
+                        "file_path": { "type": "string" },
+                        "start_line": { "type": "integer" },
+                        "end_line": { "type": "integer" },
+                        "function_name": { "type": "string" }
+                    },
+                    "required": ["action"]
+                }
+            }),
+            json!({
+                "name": "scout_mimic",
+                "description": "Exemplar-driven pattern cloning: duplicates features with case-preserving AST morphism and body hollowing.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "from": { "type": "string", "description": "Source exemplar name" },
+                        "to": { "type": "string", "description": "Target clone name" },
+                        "scope": { "type": "string", "description": "Directory or file path to clone pattern from" }
+                    },
+                    "required": ["from", "to"]
+                }
+            }),
+            json!({
+                "name": "scout_mock_gen",
+                "description": "Synthesizes in-memory fake/spy implementation for traits or interfaces with call recording and return overrides.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "symbol": { "type": "string", "description": "Trait or interface name" },
+                        "source_file": { "type": "string", "description": "Optional path to file defining trait" },
+                        "out_file": { "type": "string", "description": "Optional output path to write fake" }
+                    },
+                    "required": ["symbol"]
+                }
+            }),
+            json!({
+                "name": "scout_quality",
+                "description": "Static code quality linters: detects O(N^2) loops, blocking I/O in async, SemVer public API breaking changes, and dead code.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "subcommand": { "type": "string", "enum": ["perf", "semver", "dead"] },
+                        "changed": { "type": "boolean", "default": false },
+                        "since": { "type": "string" },
+                        "clean": { "type": "boolean", "default": false },
+                        "budget": { "type": "integer", "default": 800 }
+                    },
+                    "required": ["subcommand"]
+                }
+            }),
+            json!({
+                "name": "scout_hotspot",
+                "description": "Calculates cognitive complexity x commit frequency hotspots and hidden temporal co-change couplings.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "limit": { "type": "integer", "default": 10 },
+                        "budget": { "type": "integer", "default": 600 }
+                    }
+                }
+            }),
+            json!({
+                "name": "scout_vision",
+                "description": "Perceptual visual intelligence: dHash fingerprinting, keyframe extraction, filmstrip generation, tile-grid snapping, and visual diffing.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "action": { "type": "string", "enum": ["dhash", "keyframes", "filmstrip", "snap", "diff"] },
+                        "path": { "type": "string", "description": "Primary image/media path" },
+                        "second_path": { "type": "string", "description": "Secondary image path (for diff)" },
+                        "provider": { "type": "string", "enum": ["openai", "anthropic", "gemini"], "default": "openai" },
+                        "max_frames": { "type": "integer", "default": 6 },
+                        "crop_delta": { "type": "boolean", "default": true }
+                    },
+                    "required": ["action", "path"]
+                }
+            }),
+            json!({
+                "name": "scout_db_env",
+                "description": "Database schema introspection, unindexed FK / N+1 query auditing, env variable drift checking, and polyglot contract bridging.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "action": { "type": "string", "enum": ["db_schema", "db_audit", "env_drift", "bridge"] },
+                        "budget": { "type": "integer", "default": 600 }
+                    },
+                    "required": ["action"]
+                }
+            }),
         ]
     }
 
@@ -474,6 +654,19 @@ impl McpServer {
             "scout_patch" => self.tool_patch(args),
             "scout_contracts" => self.tool_contracts(args),
             "scout_merge" => self.tool_merge(args),
+            "scout_tx" => self.tool_tx(args),
+            "scout_heal" => self.tool_heal(args),
+            "scout_trace" => self.tool_trace(args),
+            "scout_bisect" => self.tool_bisect(args),
+            "scout_test_gen" => self.tool_test_gen(args),
+            "scout_fuzz_smoke" => self.tool_fuzz_smoke(args),
+            "scout_morph" => self.tool_morph(args),
+            "scout_mimic" => self.tool_mimic(args),
+            "scout_mock_gen" => self.tool_mock_gen(args),
+            "scout_quality" => self.tool_quality(args),
+            "scout_hotspot" => self.tool_hotspot(args),
+            "scout_vision" => self.tool_vision(args),
+            "scout_db_env" => self.tool_db_env(args),
             _ => Err(anyhow!("unknown tool: '{name}'")),
         }
     }
@@ -1124,7 +1317,7 @@ impl McpServer {
         let store = Store::open(&self.root).ok();
         let conn = store.as_ref().map(|s| s.conn());
         let report = scout_code::symbol_history(&self.root, conn, target, max_commits)?;
-        let brief = scout_code::format_history_brief(&report, budget);
+        let brief = scout_brief::format_history_brief(&report, budget);
         Ok((render_markdown(&brief), serde_json::to_value(&report)?))
     }
 
@@ -1145,5 +1338,421 @@ impl McpServer {
         let text = res.render(budget);
         let val = serde_json::to_value(&res)?;
         Ok((text, val))
+    }
+
+    fn tool_tx(&self, args: &Value) -> Result<(String, Value)> {
+        let req: scout_core::tx::TxRequest = serde_json::from_value(args.clone())
+            .or_else(|_| {
+                let patches_val = args.get("patches").cloned().unwrap_or_else(|| json!([]));
+                let patches: Vec<scout_core::tx::PatchOp> = serde_json::from_value(patches_val).unwrap_or_default();
+                let morphs_val = args.get("morph_ops").cloned().unwrap_or_else(|| json!([]));
+                let morph_ops: Vec<scout_core::tx::MorphOp> = serde_json::from_value(morphs_val).unwrap_or_default();
+                let run_impacted_tests = args.get("run_impacted_tests").and_then(Value::as_bool).unwrap_or(true);
+                let auto_trace_on_test_failure = args.get("auto_trace_on_test_failure").and_then(Value::as_bool).unwrap_or(true);
+                let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1000) as usize;
+                let session_id = args.get("session_id").and_then(Value::as_str).map(String::from);
+
+                Ok::<_, anyhow::Error>(scout_core::tx::TxRequest {
+                    patches,
+                    morph_ops,
+                    auto_format: true,
+                    auto_heal: true,
+                    run_impacted_tests,
+                    impact_config: scout_core::tx::ImpactTestConfig::default(),
+                    auto_trace_on_test_failure,
+                    budget,
+                    session_id,
+                })
+            })?;
+        let store = Store::open(&self.root).ok();
+        let receipt = scout_shell::tx::execute_tx_in(&self.root, store.as_ref(), req)?;
+        let summary = format!(
+            "### Transaction Outcome: {:?}\n- Elapsed: {}ms\n- Applied Patches: {}\n- Healed Errors: {}\n\n{}",
+            receipt.outcome,
+            receipt.elapsed_ms,
+            receipt.applied_patches,
+            receipt.healed_diagnostics,
+            receipt.brief.as_deref().unwrap_or("")
+        );
+        let val = serde_json::to_value(&receipt)?;
+        Ok((summary, val))
+    }
+
+    fn tool_heal(&self, args: &Value) -> Result<(String, Value)> {
+        let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+        let max_iterations = args.get("max_passes").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
+        let check_command = args.get("check_command").and_then(Value::as_str).map(String::from);
+
+        let req = scout_core::heal::HealRequest {
+            targets: Vec::new(),
+            enabled_channels: vec![
+                scout_core::heal::DiagnosticChannel::CompilerSuggestion,
+                scout_core::heal::DiagnosticChannel::MissingImport,
+                scout_core::heal::DiagnosticChannel::MemberTypo,
+                scout_core::heal::DiagnosticChannel::Formatter,
+            ],
+            max_iterations,
+            dry_run,
+            check_command,
+            session_id: None,
+        };
+        let store = Store::open(&self.root).ok();
+        let report = scout_shell::heal::execute_heal_in(&self.root, req, store.as_ref())?;
+        let summary = format!(
+            "### Scout Heal Report\n- Initial errors: {}\n- Final errors: {}\n- Fixes applied: {}\n- Rolled back: {}\n- Elapsed: {}ms",
+            report.initial_error_count,
+            report.final_error_count,
+            report.applied_fixes.len(),
+            report.rolled_back,
+            report.elapsed_ms
+        );
+        let val = serde_json::to_value(&report)?;
+        Ok((summary, val))
+    }
+
+    fn tool_trace(&self, args: &Value) -> Result<(String, Value)> {
+        let target_spec = args
+            .get("target_spec")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing target_spec"))?;
+        let test_command = args.get("test_command").and_then(Value::as_str).unwrap_or("cargo test");
+        let timeout_secs = args.get("timeout_secs").and_then(|v| v.as_u64()).unwrap_or(30);
+
+        let opts = scout_shell::trace_runner::TraceOptions {
+            cwd: self.root.clone(),
+            timeout: std::time::Duration::from_secs(timeout_secs),
+            max_events: scout_shell::trace_runner::MAX_TRACE_EVENTS,
+        };
+        let timeline = scout_shell::trace_runner::TraceRunner::run_trace(target_spec, test_command, &opts)?;
+        let summary = format!(
+            "### Ephemeral Trace Timeline: {}\n- Events collected: {}\n- Anomalies detected: {}\n- Truncated: {}\n\n{}",
+            timeline.target_function,
+            timeline.events.len(),
+            timeline.anomalies.len(),
+            timeline.truncated,
+            timeline.to_markdown_table()
+        );
+        let val = serde_json::to_value(&timeline)?;
+        Ok((summary, val))
+    }
+
+    fn tool_bisect(&self, args: &Value) -> Result<(String, Value)> {
+        let test_name = args
+            .get("test_name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing test_name"))?;
+        let good_rev = args.get("good_rev").and_then(Value::as_str).unwrap_or("HEAD~30");
+
+        let opts = scout_shell::bisect::BisectOptions {
+            cwd: self.root.clone(),
+            good_rev: good_rev.to_string(),
+            ..Default::default()
+        };
+        let report = scout_shell::bisect::run_bisect(test_name, &opts)?;
+        let summary = report.to_markdown();
+        let val = serde_json::to_value(&report)?;
+        Ok((summary, val))
+    }
+
+    fn tool_test_gen(&self, args: &Value) -> Result<(String, Value)> {
+        let target_spec = args
+            .get("target_spec")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing target_spec"))?;
+        let capture_golden = args.get("capture_golden").and_then(Value::as_bool).unwrap_or(false);
+        let write_to_disk = args.get("write_to_disk").and_then(Value::as_bool).unwrap_or(false);
+
+        let res = scout_code::test_gen::generate_tests(target_spec, capture_golden, write_to_disk)?;
+        let summary = format!(
+            "### Generated Unit Tests for {}\n- Boundary Test Cases: {}\n- Written to disk: {}\n\n```rust\n{}\n```",
+            res.function_name,
+            res.boundary_values.len(),
+            res.applied_to_disk,
+            res.test_code
+        );
+        let val = serde_json::to_value(&res)?;
+        Ok((summary, val))
+    }
+
+    fn tool_fuzz_smoke(&self, args: &Value) -> Result<(String, Value)> {
+        let target_spec = args
+            .get("target_spec")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing target_spec"))?;
+        let timeout_ms = args.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(50);
+
+        let _opts = scout_shell::fuzz_smoke::FuzzOptions {
+            cwd: self.root.clone(),
+            per_case_timeout: std::time::Duration::from_millis(timeout_ms),
+            overall_timeout: std::time::Duration::from_millis(10000),
+        };
+        let report = scout_shell::fuzz_smoke::execute_fuzz_smoke(target_spec)?;
+        let summary = report.to_markdown();
+        let val = serde_json::to_value(&report)?;
+        Ok((summary, val))
+    }
+
+    fn tool_morph(&self, args: &Value) -> Result<(String, Value)> {
+        let action = args.get("action").and_then(Value::as_str).unwrap_or("add_param");
+        let op = match action {
+            "add_param" => {
+                let symbol = args.get("symbol").and_then(Value::as_str).unwrap_or("").to_string();
+                let param_name = args.get("param_name").and_then(Value::as_str).unwrap_or("new_param").to_string();
+                let param_type = args.get("param_type").and_then(Value::as_str).unwrap_or("String").to_string();
+                let default_value = args.get("default_value").and_then(Value::as_str).unwrap_or("Default::default()").to_string();
+                scout_core::tx::MorphOp::AddParam {
+                    symbol,
+                    decl: format!("{}: {}", param_name, param_type),
+                    call_arg: default_value,
+                    pos: scout_core::tx::ParamPosition::Last,
+                }
+            }
+            "remove_param" => {
+                let symbol = args.get("symbol").and_then(Value::as_str).unwrap_or("").to_string();
+                let param_name = args.get("param_name").and_then(Value::as_str).unwrap_or("").to_string();
+                scout_core::tx::MorphOp::RmParam {
+                    symbol,
+                    param_name,
+                }
+            }
+            "extract_fn" => {
+                let file_path = PathBuf::from(args.get("file_path").and_then(Value::as_str).unwrap_or(""));
+                let start_line = args.get("start_line").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
+                let end_line = args.get("end_line").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+                let function_name = args.get("function_name").and_then(Value::as_str).unwrap_or("extracted_fn").to_string();
+                scout_core::tx::MorphOp::ExtractFn {
+                    path: file_path,
+                    start_line,
+                    end_line,
+                    name: function_name,
+                }
+            }
+            other => return Err(anyhow!("unsupported morph action: {}", other)),
+        };
+
+        let store = Store::open(&self.root)?;
+        let res = scout_code::morph::run_morph(store.conn(), &self.root, &op)?;
+        let summary = format!(
+            "### Morph Result: Success\n- Modified files: {}\n- Edits count: {}\n- Message: {}",
+            res.modified_files.len(),
+            res.edits_count,
+            res.message
+        );
+        let val = serde_json::to_value(&res)?;
+        Ok((summary, val))
+    }
+
+    fn tool_mimic(&self, args: &Value) -> Result<(String, Value)> {
+        let from = args
+            .get("from")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing 'from' symbol"))?;
+        let to = args
+            .get("to")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing 'to' symbol"))?;
+        let scope_str = args.get("scope").and_then(Value::as_str).unwrap_or(".");
+        let scope_path = self.root.join(scope_str);
+
+        let res = scout_code::mimic::clone_pattern(from, to, &scope_path)?;
+        let summary = format!(
+            "### Mimic Pattern Cloning: {} -> {}\n- Files created: {}\n- Stubs to fill: {}\n- Summary: {}",
+            from,
+            to,
+            res.created_files.len(),
+            res.fill_stubs.len(),
+            res.summary
+        );
+        let val = serde_json::to_value(&res)?;
+        Ok((summary, val))
+    }
+
+    fn tool_mock_gen(&self, args: &Value) -> Result<(String, Value)> {
+        let symbol = args
+            .get("symbol")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing symbol"))?;
+        let source_file_path = args.get("source_file").and_then(Value::as_str).map(|s| self.root.join(s));
+        let out_file_path = args.get("out_file").and_then(Value::as_str).map(|s| self.root.join(s));
+
+        let res = scout_code::mock_gen::generate_fake(symbol, source_file_path.as_deref(), out_file_path.as_deref())?;
+        let summary = format!(
+            "### Generated Fake for `{}`\n- Methods mocked: {}\n- Output written: {}\n\n```rust\n{}\n```",
+            res.fake_struct_name,
+            res.methods_mocked.len(),
+            res.out_path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "stdout".to_string()),
+            res.code
+        );
+        let val = serde_json::to_value(&res)?;
+        Ok((summary, val))
+    }
+
+    fn tool_quality(&self, args: &Value) -> Result<(String, Value)> {
+        let subcommand = args
+            .get("subcommand")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing subcommand (perf, semver, dead)"))?;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(800) as usize;
+
+        match subcommand {
+            "perf" => {
+                let changed = args.get("changed").and_then(Value::as_bool).unwrap_or(false);
+                let report = scout_code::perf_check::check_workspace(&self.root, changed)?;
+                let text = report.render(budget);
+                let val = serde_json::to_value(&report)?;
+                Ok((text, val))
+            }
+            "semver" => {
+                let since = args.get("since").and_then(Value::as_str);
+                let report = scout_code::semver::check_semver(&self.root, since)?;
+                let text = report.render(budget);
+                let val = serde_json::to_value(&report)?;
+                Ok((text, val))
+            }
+            "dead" => {
+                let clean = args.get("clean").and_then(Value::as_bool).unwrap_or(false);
+                let report = if clean {
+                    scout_code::dead::clean_dead_code(&self.root)?
+                } else {
+                    scout_code::dead::scan_dead_code(&self.root)?
+                };
+                let text = report.render(budget);
+                let val = serde_json::to_value(&report)?;
+                Ok((text, val))
+            }
+            other => Err(anyhow!("unknown quality subcommand: '{other}'")),
+        }
+    }
+
+    fn tool_hotspot(&self, args: &Value) -> Result<(String, Value)> {
+        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(600) as usize;
+
+        let hotspots = scout_data::hotspot::compute_hotspots(&self.root, limit)?;
+        let report = scout_data::hotspot::HotspotReport {
+            top_hotspots: hotspots,
+            coupling_alerts: Vec::new(),
+        };
+        let text = report.render(budget);
+        let val = serde_json::to_value(&report)?;
+        Ok((text, val))
+    }
+
+    fn tool_vision(&self, args: &Value) -> Result<(String, Value)> {
+        let action = args
+            .get("action")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing action"))?;
+        let path_str = args
+            .get("path")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing path"))?;
+        let full_path = self.root.join(path_str);
+
+        match action {
+            "dhash" => {
+                let img = image::open(&full_path)?;
+                let hash = scout_vision::compute_dhash(&img);
+                let summary = format!("### 64-bit dHash\n- Image: {}\n- Hash: `0x{:016x}`", path_str, hash);
+                Ok((summary, json!({ "dhash": format!("0x{:016x}", hash), "dhash_u64": hash })))
+            }
+            "snap" => {
+                let img = image::open(&full_path)?;
+                let prov_str = args.get("provider").and_then(Value::as_str).unwrap_or("openai");
+                let provider = match prov_str {
+                    "anthropic" => scout_vision::VisionProvider::Anthropic,
+                    "gemini" => scout_vision::VisionProvider::Gemini,
+                    _ => scout_vision::VisionProvider::OpenAi,
+                };
+                let (_fitted, report) = scout_vision::snap_to_provider_grid(&img, provider, 2);
+                let summary = format!(
+                    "### Vision Tile Snapping ({})\n- Original: {}x{}\n- Fitted: {}x{}\n- Tokens Before: {}\n- Tokens After: {}\n- Savings: {:.1}%",
+                    prov_str,
+                    report.original_dims.0, report.original_dims.1,
+                    report.fitted_dims.0, report.fitted_dims.1,
+                    report.estimated_tokens_before, report.estimated_tokens_after,
+                    if report.estimated_tokens_before > 0 {
+                        100.0 * (1.0 - (report.estimated_tokens_after as f64 / report.estimated_tokens_before as f64))
+                    } else {
+                        0.0
+                    }
+                );
+                Ok((summary, serde_json::to_value(&report)?))
+            }
+            "diff" => {
+                let second_path_str = args
+                    .get("second_path")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| anyhow!("missing second_path for diff"))?;
+                let second_full = self.root.join(second_path_str);
+                let expected = image::open(&full_path)?;
+                let actual = image::open(&second_full)?;
+                let crop = args.get("crop_delta").and_then(Value::as_bool).unwrap_or(true);
+                let (_diff_img, stats) = scout_vision::visual_diff(&expected, &actual, crop);
+                let summary = format!(
+                    "### Visual Regression Diff\n- Image A: {}\n- Image B: {}\n- Mismatched pixels: {}\n- Mismatch %: {:.2}%\n- Bounding box: {:?}",
+                    path_str, second_path_str, stats.mismatched_pixels, stats.mismatch_percentage, stats.bounding_box
+                );
+                Ok((summary, serde_json::to_value(&stats)?))
+            }
+            "keyframes" | "filmstrip" => {
+                let frames = vec![image::open(&full_path)?];
+                let max_frames = args.get("max_frames").and_then(|v| v.as_u64()).unwrap_or(6) as usize;
+                let kfs = scout_vision::extract_keyframes(&frames, max_frames);
+                let summary = format!(
+                    "### Keyframes Extraction\n- Source: {}\n- Extracted keyframes: {}",
+                    path_str, kfs.len()
+                );
+                Ok((summary, json!({ "extracted_count": kfs.len() })))
+            }
+            other => Err(anyhow!("unsupported vision action: '{other}'")),
+        }
+    }
+
+    fn tool_db_env(&self, args: &Value) -> Result<(String, Value)> {
+        let action = args
+            .get("action")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing action (db_schema, db_audit, env_drift, bridge)"))?;
+        let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(600) as usize;
+
+        match action {
+            "db_schema" => {
+                let tables = scout_data::db::introspect_schema(&self.root)?;
+                let mut lines = vec!["### Database Schema".to_string()];
+                for (name, schema) in &tables {
+                    lines.push(format!("- **Table `{}`**: {} columns, {} foreign keys", name, schema.columns.len(), schema.foreign_keys.len()));
+                }
+                let summary = lines.join("\n");
+                let val = serde_json::to_value(&tables)?;
+                Ok((summary, val))
+            }
+            "db_audit" => {
+                let audit = scout_data::db::audit_database(&self.root)?;
+                let summary = audit.render(budget);
+                let val = serde_json::to_value(&audit)?;
+                Ok((summary, val))
+            }
+            "env_drift" => {
+                let report = scout_data::env::check_env_drift(&self.root)?;
+                let summary = report.render(budget);
+                let val = serde_json::to_value(&report)?;
+                Ok((summary, val))
+            }
+            "bridge" => {
+                let mut store = Store::open(&self.root)?;
+                let report = scout_code::bridge::scan_and_sync_polyglot_bridges(&self.root, &mut store, &[], &[])?;
+                let summary = format!(
+                    "### Polyglot Bridge Analysis\n- Matched pairs: {}\n- Unmatched backend routes: {}\n- Unmatched frontend calls: {}\n- DTO warnings: {}",
+                    report.matched_bridges.len(),
+                    report.unmatched_backend_routes.len(),
+                    report.unmatched_frontend_calls.len(),
+                    report.dto_drift_warnings.len()
+                );
+                let val = serde_json::to_value(&report)?;
+                Ok((summary, val))
+            }
+            other => Err(anyhow!("unsupported db_env action: '{other}'")),
+        }
     }
 }

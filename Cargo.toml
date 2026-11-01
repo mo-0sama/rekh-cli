@@ -57,6 +57,13 @@ scraper = "0.20"
 toml = "0.8"
 url = "2.5"
 yaml-rust2 = "0.13"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+imageproc = "0.25"
+ab_glyph = "0.2"
+regex-syntax = "0.8"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1.0"
 
 scout-brief = { path = "crates/scout-brief" }
 scout-code = { path = "crates/scout-code" }
@@ -72,6 +79,7 @@ scout-recipes = { path = "crates/scout-recipes" }
 scout-search = { path = "crates/scout-search" }
 scout-shell = { path = "crates/scout-shell" }
 scout-store = { path = "crates/scout-store" }
+scout-vision = { path = "crates/scout-vision" }
 scout-web = { path = "crates/scout-web" }
 
 [profile.release]

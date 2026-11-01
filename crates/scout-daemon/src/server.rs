@@ -115,7 +115,7 @@ impl DaemonServer {
         thread::spawn(move || {
             // Keep watcher alive in this thread
             let _watcher = watcher;
-            let debounce = Duration::from_millis(200);
+            let debounce = Duration::from_millis(150);
 
             while !shutdown.load(Ordering::Relaxed) {
                 // Wait for an event with timeout
@@ -149,15 +149,23 @@ impl DaemonServer {
                     let root_c = root.clone();
                     thread::spawn(move || {
                         let _ = shadow_c.sync_changed_files(&changed_paths);
-                        let check_cmd = if root_c.join("Cargo.toml").exists() {
-                            Some("cargo check")
-                        } else if root_c.join("package.json").exists() {
-                            Some("npm test")
+                        if let Ok(cache) = crate::speculative::run_speculative_cycle(
+                            &root_c,
+                            &shadow_c.shadow_root,
+                            &changed_paths,
+                        ) {
+                            shadow_c.set_warm_diagnostics(cache.diagnostics);
                         } else {
-                            None
-                        };
-                        if let Some(cmd) = check_cmd {
-                            let _ = shadow_c.run_speculative_check(cmd);
+                            let check_cmd = if root_c.join("Cargo.toml").exists() {
+                                Some("cargo check")
+                            } else if root_c.join("package.json").exists() {
+                                Some("npm test")
+                            } else {
+                                None
+                            };
+                            if let Some(cmd) = check_cmd {
+                                let _ = shadow_c.run_speculative_check(cmd);
+                            }
                         }
                     });
 

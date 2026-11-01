@@ -252,12 +252,12 @@ fn clean_skeleton(skel: &str) -> String {
 }
 
 /// Format resolved type shapes into a compact Markdown section.
-pub fn format_type_shapes_section(shapes: &[TypeShape], depth: usize) -> String {
+pub fn format_type_shapes_section(shapes: &[TypeShape], _depth: usize) -> String {
     if shapes.is_empty() {
         return String::new();
     }
 
-    let mut out = format!("## Type Shapes in Scope (Auto-Resolved, Depth={depth})\n```rust\n");
+    let mut out = String::from("```rust\n");
     for s in shapes {
         out.push_str(&format!("// {}:{}\n", s.path, s.line_start));
         out.push_str(&s.skeleton);

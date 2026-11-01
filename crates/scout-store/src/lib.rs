@@ -12,6 +12,15 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use xxhash_rust::xxh3::xxh3_64;
 
+pub mod migrations;
+pub mod snapshot;
+
+pub use migrations::{
+    apply_migrations, FixRunbookRecord, GitCochangeEdgeRecord, PolyglotBridgeRecord,
+    SessionTurnStateRecord, TARGET_USER_VERSION,
+};
+pub use snapshot::{SnapshotMode, WorkspaceRollbackGuard, DEFAULT_DISK_SPILL_THRESHOLD};
+
 pub const DIR: &str = ".scout";
 
 /// Resolves the `.scout` directory for a given workspace root.
@@ -310,6 +319,10 @@ impl Store {
             "ALTER TABLE command_telemetry ADD COLUMN session_id TEXT",
             [],
         );
+
+        // Next-Gen v4 migrations
+        migrations::apply_migrations(&conn)?;
+
         Ok(Self { conn, dir })
     }
 
@@ -319,6 +332,98 @@ impl Store {
 
     pub fn conn_mut(&mut self) -> &mut Connection {
         &mut self.conn
+    }
+
+    // =========================================================================
+    // Next-Gen SQLite Query Helpers
+    // =========================================================================
+
+    // Session Turn States (Circuit Breaker)
+    pub fn record_turn_state(&self, state: &SessionTurnStateRecord) -> Result<()> {
+        migrations::insert_turn_state(&self.conn, state)
+    }
+
+    pub fn get_turn_state(
+        &self,
+        session_id: &str,
+        turn: usize,
+    ) -> Result<Option<SessionTurnStateRecord>> {
+        migrations::get_turn_state(&self.conn, session_id, turn)
+    }
+
+    pub fn list_turn_states(&self, session_id: &str) -> Result<Vec<SessionTurnStateRecord>> {
+        migrations::list_turn_states(&self.conn, session_id)
+    }
+
+    pub fn check_oscillation(
+        &self,
+        session_id: &str,
+        turn: usize,
+        diff_hash: &str,
+        err_hash: &str,
+    ) -> Result<Option<usize>> {
+        migrations::check_state_oscillation(&self.conn, session_id, turn, diff_hash, err_hash)
+    }
+
+    pub fn check_stagnation(
+        &self,
+        session_id: &str,
+        turn: usize,
+        count: usize,
+    ) -> Result<Option<String>> {
+        migrations::check_error_stagnation(&self.conn, session_id, turn, count)
+    }
+
+    // Fix Runbooks
+    pub fn save_fix_runbook(&self, runbook: &FixRunbookRecord) -> Result<()> {
+        migrations::save_fix_runbook(&self.conn, runbook)
+    }
+
+    pub fn find_fix_runbooks(
+        &self,
+        language: &str,
+        error_code: &str,
+    ) -> Result<Vec<FixRunbookRecord>> {
+        migrations::find_fix_runbooks(&self.conn, language, error_code)
+    }
+
+    pub fn find_fix_runbook_by_template(
+        &self,
+        language: &str,
+        error_code: &str,
+        template: &str,
+    ) -> Result<Option<FixRunbookRecord>> {
+        migrations::find_fix_runbook_by_template(&self.conn, language, error_code, template)
+    }
+
+    // Git Co-change Edges
+    pub fn save_git_cochange_edges(&mut self, edges: &[GitCochangeEdgeRecord]) -> Result<()> {
+        migrations::save_git_cochange_edges(&mut self.conn, edges)
+    }
+
+    pub fn query_cochange_edges(
+        &self,
+        file_a: &str,
+        min_confidence: f64,
+    ) -> Result<Vec<GitCochangeEdgeRecord>> {
+        migrations::query_cochange_edges(&self.conn, file_a, min_confidence)
+    }
+
+    // Polyglot Bridges
+    pub fn save_polyglot_bridges(&mut self, bridges: &[PolyglotBridgeRecord]) -> Result<()> {
+        migrations::save_polyglot_bridges(&mut self.conn, bridges)
+    }
+
+    pub fn find_bridges_by_route(
+        &self,
+        route: &str,
+        method: &str,
+    ) -> Result<Vec<PolyglotBridgeRecord>> {
+        migrations::find_bridges_by_route(&self.conn, route, method)
+    }
+
+    pub fn find_bridges_by_file(&self, file_path: &str) -> Result<Vec<PolyglotBridgeRecord>> {
+        migrations::find_bridges_by_file(&self.conn, file_path)
     }
 
     pub fn dir(&self) -> &Path {

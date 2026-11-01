@@ -30,9 +30,9 @@ fn test_format_flag_markdown_vs_compact() {
         .expect("scout brief compact");
 
     let stdout_compact = String::from_utf8_lossy(&output_compact.stdout);
-    assert!(!stdout_compact.contains("# Brief:"));
-    assert!(!stdout_compact.contains("## "));
-    assert!(!stdout_compact.contains("> scout ·"));
+    assert!(!stdout_compact.lines().any(|l| l.starts_with("# Brief:")));
+    assert!(!stdout_compact.lines().any(|l| l.starts_with("## ")));
+    assert!(!stdout_compact.lines().any(|l| l.starts_with("> scout ·")));
     assert!(stdout_compact.starts_with("brief:"));
     assert!(stdout_compact.contains('['));
 }

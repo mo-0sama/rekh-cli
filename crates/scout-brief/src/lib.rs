@@ -10,7 +10,7 @@ pub use delta::{apply_delta, BriefSnapshot, SectionSnapshot};
 use scout_core::{Brief, Diagnostic, Item, Provenance, Section, Severity, Stats};
 use scout_pack::budget::{self, Candidate};
 use scout_pack::tokens;
-use scout_shell::RunReport;
+use scout_core::run::RunReport;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -278,6 +278,20 @@ pub fn assemble(
         elapsed_ms,
         &std::collections::HashMap::new(),
     )
+}
+
+/// Packs a symbol-level diff summary into a budgeted Brief.
+pub fn format_diff_brief(summary: &scout_code::DiffSummary, budget: usize) -> Brief {
+    let task_title = format!("diff {}", summary.rev);
+    let sections = scout_code::diff_sections(summary);
+    assemble(&task_title, sections, 1000, budget, 0)
+}
+
+/// Packs a symbol history report into a budgeted Brief.
+pub fn format_history_brief(report: &scout_code::HistoryReport, budget: usize) -> Brief {
+    let task_title = format!("history {}", report.target);
+    let sections = scout_code::history_sections(report);
+    assemble(&task_title, sections, 1000, budget, 0)
 }
 
 /// Packs `sections` using adaptive section quotas from recipe configurations.

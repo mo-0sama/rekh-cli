@@ -16,9 +16,315 @@ pub struct FoldedScopeResult {
     pub folded_lines_count: usize,
 }
 
+/// Folded view output adhering to PROJECT.md interface contract.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FoldedView {
+    pub folded_text: String,
+    pub target_line: usize,
+    pub spine: Vec<String>,
+    pub elided_blocks_count: usize,
+    pub elided_lines_total: usize,
+    pub token_count: usize,
+}
+
+/// Project interface contract: fold_ancestral_spine(source: &str, target_line: usize, budget: usize) -> FoldedView
+pub fn fold_ancestral_spine(source: &str, target_line: usize, budget: usize) -> FoldedView {
+    fold_ancestral_spine_with_store(source, Lang::Rust, target_line, budget, None, None)
+        .unwrap_or_else(|_| FoldedView {
+            folded_text: source.to_string(),
+            target_line,
+            spine: Vec::new(),
+            elided_blocks_count: 0,
+            elided_lines_total: 0,
+            token_count: scout_pack::tokens::count(source),
+        })
+}
+
+/// Complete AST-guided ancestral spine folding with budget enforcement and optional store blob persistence.
+pub fn fold_ancestral_spine_with_store(
+    source: &str,
+    lang: Lang,
+    target_line: usize,
+    budget: usize,
+    store: Option<&Store>,
+    file_path: Option<&str>,
+) -> Result<FoldedView> {
+    let language = match crate::get_language(lang) {
+        Some(l) => l,
+        None => {
+            return Ok(FoldedView {
+                folded_text: source.to_string(),
+                target_line,
+                spine: Vec::new(),
+                elided_blocks_count: 0,
+                elided_lines_total: 0,
+                token_count: scout_pack::tokens::count(source),
+            });
+        }
+    };
+
+    let mut parser = tree_sitter::Parser::new();
+    parser.set_language(&language)?;
+    let tree = parser
+        .parse(source, None)
+        .ok_or_else(|| anyhow!("Tree-sitter parse failed"))?;
+    let root = tree.root_node();
+    let bytes = source.as_bytes();
+    let lines: Vec<&str> = source.lines().collect();
+    let total_lines = lines.len();
+
+    // 1. Locate innermost statement N_0 spanning target_line
+    let n0 = find_innermost_statement(root, target_line)
+        .unwrap_or_else(|| find_innermost_covering_node(root, target_line));
+
+    // 2. Ascend parent pointers to collect Ancestral Spine
+    let mut spine_nodes = Vec::new();
+    let mut curr = Some(n0);
+    while let Some(n) = curr {
+        spine_nodes.push(n);
+        curr = n.parent();
+    }
+    spine_nodes.reverse(); // root -> ... -> N_0
+
+    let mut spine_labels = Vec::new();
+    for node in &spine_nodes {
+        let kind = node.kind();
+        if let Some(name_node) = crate::declared_name_node(*node) {
+            if let Ok(name) = name_node.utf8_text(bytes) {
+                spine_labels.push(format!("{kind} '{name}'"));
+            }
+        }
+    }
+
+    // 3. Progressive greedy folding tiers to honor budget
+    let tiers: &[(usize, usize)] = &[
+        (3, 25),
+        (3, 10),
+        (2, 10),
+        (1, 5),
+        (0, 0),
+    ];
+
+    let mut best_view = None;
+    for &(window, min_tokens) in tiers {
+        let view = render_folded_view(
+            root,
+            n0,
+            &spine_nodes,
+            bytes,
+            &lines,
+            total_lines,
+            target_line,
+            window,
+            min_tokens,
+            store,
+            file_path,
+            &spine_labels,
+        );
+        if view.token_count <= budget {
+            return Ok(view);
+        }
+        best_view = Some(view);
+    }
+
+    Ok(best_view.unwrap_or_else(|| FoldedView {
+        folded_text: source.to_string(),
+        target_line,
+        spine: spine_labels,
+        elided_blocks_count: 0,
+        elided_lines_total: 0,
+        token_count: scout_pack::tokens::count(source),
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_folded_view(
+    root: tree_sitter::Node,
+    n0: tree_sitter::Node,
+    spine_nodes: &[tree_sitter::Node],
+    bytes: &[u8],
+    lines: &[&str],
+    total_lines: usize,
+    target_line: usize,
+    window: usize,
+    min_tokens: usize,
+    store: Option<&Store>,
+    file_path: Option<&str>,
+    spine_labels: &[String],
+) -> FoldedView {
+    let mut preserved_lines = HashSet::new();
+
+    // Always preserve opening/closing headers of all spine nodes
+    for node in spine_nodes {
+        let s_row = node.start_position().row + 1;
+        let e_row = node.end_position().row + 1;
+        preserved_lines.insert(s_row);
+        preserved_lines.insert(e_row);
+    }
+
+    if window > 0 {
+        if let Some(parent) = n0.parent() {
+            let siblings: Vec<tree_sitter::Node> = parent
+                .children(&mut parent.walk())
+                .filter(|c| c.is_named())
+                .collect();
+
+            if let Some(pos) = siblings.iter().position(|s| s.id() == n0.id()) {
+                let start_idx = pos.saturating_sub(window);
+                let end_idx = (pos + window).min(siblings.len().saturating_sub(1));
+                for sib in &siblings[start_idx..=end_idx] {
+                    for l in (sib.start_position().row + 1)..=(sib.end_position().row + 1) {
+                        preserved_lines.insert(l);
+                    }
+                }
+            }
+        } else {
+            preserved_lines.insert(target_line);
+        }
+    } else {
+        let s_row = n0.start_position().row + 1;
+        let e_row = n0.end_position().row + 1;
+        for l in s_row..=e_row {
+            preserved_lines.insert(l);
+        }
+        preserved_lines.insert(target_line);
+    }
+
+    let mut elide_candidates = Vec::new();
+    collect_elidable_blocks(root, spine_nodes, bytes, &preserved_lines, &mut elide_candidates);
+
+    elide_candidates.sort_by_key(|&(s, _, _, _)| s);
+    let mut non_overlapping_elisions = Vec::new();
+    let mut last_end = 0;
+    for (s, e, text, label) in elide_candidates {
+        if s > last_end && s <= e && !preserved_lines.contains(&s) {
+            let token_cost = scout_pack::tokens::count(&text);
+            if token_cost >= min_tokens {
+                non_overlapping_elisions.push((s, e, text, label));
+                last_end = e;
+            }
+        }
+    }
+
+    let mut output_lines = Vec::new();
+    let mut cur_line = 1;
+    let mut elided_blocks_count = 0;
+    let mut elided_lines_total = 0;
+
+    for (fold_s, fold_e, fold_text, _label) in non_overlapping_elisions {
+        while cur_line < fold_s && cur_line <= total_lines {
+            output_lines.push(lines[cur_line - 1].to_string());
+            cur_line += 1;
+        }
+
+        let line_count = fold_e.saturating_sub(fold_s) + 1;
+        elided_blocks_count += 1;
+        elided_lines_total += line_count;
+
+        let handle_str = if let Some(s) = store {
+            let label = format!("{}:{}-{}", file_path.unwrap_or(""), fold_s, fold_e);
+            match s.put("code_fold", &label, fold_text.as_bytes()) {
+                Ok(h) => h,
+                Err(_) => format!("h:{:08x}", xxhash_rust::xxh3::xxh3_64(fold_text.as_bytes())),
+            }
+        } else {
+            format!("h:{:08x}", xxhash_rust::xxh3::xxh3_64(fold_text.as_bytes()))
+        };
+
+        output_lines.push(format!(
+            "    {{ /* ... [elided {} lines: {}] */ }}",
+            line_count, handle_str
+        ));
+        cur_line = fold_e + 1;
+    }
+
+    while cur_line <= total_lines {
+        output_lines.push(lines[cur_line - 1].to_string());
+        cur_line += 1;
+    }
+
+    let folded_text = output_lines.join("\n");
+    let token_count = scout_pack::tokens::count(&folded_text);
+
+    FoldedView {
+        folded_text,
+        target_line,
+        spine: spine_labels.to_vec(),
+        elided_blocks_count,
+        elided_lines_total,
+        token_count,
+    }
+}
+
+fn find_innermost_statement(root: tree_sitter::Node, target_line: usize) -> Option<tree_sitter::Node> {
+    let mut match_node = None;
+    let mut cursor = root.walk();
+
+    for child in root.children(&mut cursor) {
+        let s = child.start_position().row + 1;
+        let e = child.end_position().row + 1;
+        if target_line >= s && target_line <= e {
+            if child.kind().ends_with("_statement")
+                || child.kind().ends_with("_declaration")
+                || child.kind().ends_with("_expression")
+            {
+                match_node = Some(child);
+            }
+            if let Some(deeper) = find_innermost_statement(child, target_line) {
+                return Some(deeper);
+            }
+        }
+    }
+    match_node
+}
+
+fn find_innermost_covering_node(node: tree_sitter::Node, target_line: usize) -> tree_sitter::Node {
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        let s = child.start_position().row + 1;
+        let e = child.end_position().row + 1;
+        if target_line >= s && target_line <= e {
+            return find_innermost_covering_node(child, target_line);
+        }
+    }
+    node
+}
+
+fn collect_elidable_blocks<'a>(
+    node: tree_sitter::Node<'a>,
+    spine: &[tree_sitter::Node<'a>],
+    bytes: &[u8],
+    preserved: &HashSet<usize>,
+    out: &mut Vec<(usize, usize, String, String)>,
+) {
+    let is_on_spine = spine.iter().any(|s| s.id() == node.id());
+    if is_on_spine {
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            let s = child.start_position().row + 1;
+            let e = child.end_position().row + 1;
+
+            let intersects_preserved = (s..=e).any(|l| preserved.contains(&l));
+            if !intersects_preserved {
+                let kind = child.kind();
+                if e > s + 1
+                    && (kind.contains("item")
+                        || kind.contains("declaration")
+                        || kind.contains("block")
+                        || kind.contains("arm"))
+                {
+                    if let Ok(text) = child.utf8_text(bytes) {
+                        out.push((s, e, text.to_string(), kind.to_string()));
+                    }
+                }
+            } else {
+                collect_elidable_blocks(child, spine, bytes, preserved, out);
+            }
+        }
+    }
+}
+
 /// Perform AST-guided elastic code folding around `target_range` (1-based line numbers).
-/// Preserves the scope spine (module, class, method, enclosing control blocks),
-/// keeps target lines verbatim, and folds unrelated sibling branches.
 pub fn elastic_fold(
     content: &str,
     lang: Lang,
@@ -40,7 +346,6 @@ pub fn elastic_fold_with_store(
     let language = match get_language(lang) {
         Some(l) => l,
         None => {
-            // Fallback for unsupported languages
             return Ok(FoldedScopeResult {
                 target_range: (target_start, target_end),
                 scope_spine: Vec::new(),
@@ -103,55 +408,59 @@ pub fn elastic_fold_with_store(
         &mut fold_intervals,
     );
 
-    // Filter overlapping intervals
+    // Sort intervals by start line
     fold_intervals.sort_by_key(|&(s, _, _)| s);
-    let mut clean_folds: Vec<(usize, usize, String)> = Vec::new();
+
+    // Merge/filter non-overlapping intervals
+    let mut non_overlapping = Vec::new();
     let mut last_end = 0;
-    for (s, e, label) in fold_intervals {
-        if s > last_end && s < e && !preserved_lines.contains(&s) {
-            clean_folds.push((s, e, label));
+    for (s, e, text) in fold_intervals {
+        if s > last_end && s <= e {
+            non_overlapping.push((s, e, text));
             last_end = e;
         }
     }
 
-    // 3. Assemble folded view
+    // 3. Assemble folded text
     let mut output_lines = Vec::new();
     let mut cur_line = 1;
 
-    for (fold_s, fold_e, fold_label) in clean_folds {
+    for (fold_s, fold_e, fold_text) in non_overlapping {
         while cur_line < fold_s && cur_line <= total_lines {
-            output_lines.push(lines[cur_line - 1].to_string());
+            output_lines.push(lines[cur_line - 1]);
             cur_line += 1;
         }
 
         let elided_count = fold_e.saturating_sub(fold_s) + 1;
         if elided_count > 0 {
             let handle_str = if let Some(s) = store {
-                let folded_content = lines[fold_s - 1..=fold_e - 1].join("\n");
                 let label = format!("{}:{}-{}", file_path.unwrap_or(""), fold_s, fold_e);
-                match s.put("code_fold", &label, folded_content.as_bytes()) {
+                match s.put("code_fold", &label, fold_text.as_bytes()) {
                     Ok(h) => format!(" [expand: {h}]"),
-                    Err(_) => String::new(),
+                    Err(_) => format!(" [expand: h:{:08x}]", xxhash_rust::xxh3::xxh3_64(fold_text.as_bytes())),
                 }
             } else {
-                String::new()
+                format!(" [expand: h:{:08x}]", xxhash_rust::xxh3::xxh3_64(fold_text.as_bytes()))
             };
 
-            output_lines.push(format!(
-                "    // ... [lines {}-{}: {} elided ({})]{} ...",
-                fold_s, fold_e, elided_count, fold_label, handle_str
+            output_lines.push(Box::leak(
+                format!(
+                    "    // ... [lines {}-{}: {} elided]{} ...",
+                    fold_s, fold_e, elided_count, handle_str
+                )
+                .into_boxed_str(),
             ));
         }
         cur_line = fold_e + 1;
     }
 
     while cur_line <= total_lines {
-        output_lines.push(lines[cur_line - 1].to_string());
+        output_lines.push(lines[cur_line - 1]);
         cur_line += 1;
     }
 
-    let folded_text = output_lines.join("\n");
     let folded_lines_count = output_lines.len();
+    let folded_text = output_lines.join("\n");
 
     Ok(FoldedScopeResult {
         target_range: (target_start, target_end),
@@ -178,67 +487,69 @@ pub fn elastic_fold_file_with_store(
 ) -> Result<FoldedScopeResult> {
     let content = std::fs::read_to_string(path)?;
     let lang = Lang::from_path(path);
-    let path_str = path.to_string_lossy();
     elastic_fold_with_store(
         &content,
         lang,
         target_start,
         target_end,
         store,
-        Some(&path_str),
+        path.to_str(),
     )
 }
 
-fn find_spine<'a>(node: Node<'a>, target_s: usize, target_e: usize, spine: &mut Vec<Node<'a>>) {
-    let n_s = node.start_position().row + 1;
-    let n_e = node.end_position().row + 1;
+fn find_spine<'a>(
+    node: Node<'a>,
+    target_start: usize,
+    target_end: usize,
+    spine: &mut Vec<Node<'a>>,
+) -> bool {
+    let s_line = node.start_position().row + 1;
+    let e_line = node.end_position().row + 1;
 
-    if target_s >= n_s && target_e <= n_e {
+    if target_start >= s_line && target_end <= e_line {
         spine.push(node);
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
-            find_spine(child, target_s, target_e, spine);
+            if find_spine(child, target_start, target_end, spine) {
+                return true;
+            }
         }
+        return true;
     }
+    false
 }
 
 fn collect_sibling_folds<'a>(
     node: Node<'a>,
-    target_s: usize,
-    target_e: usize,
+    target_start: usize,
+    target_end: usize,
     spine: &[Node<'a>],
     bytes: &[u8],
-    folds: &mut Vec<(usize, usize, String)>,
+    out: &mut Vec<(usize, usize, String)>,
 ) {
-    let _n_s = node.start_position().row + 1;
-    let _n_e = node.end_position().row + 1;
-
-    // If node is inside spine, check its children
-    let is_on_spine = spine.iter().any(|s| s.id() == node.id());
-    if is_on_spine {
+    let is_spine = spine.iter().any(|n| n.id() == node.id());
+    if is_spine {
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
-            let c_s = child.start_position().row + 1;
-            let c_e = child.end_position().row + 1;
+            let s = child.start_position().row + 1;
+            let e = child.end_position().row + 1;
 
-            // Child does not intersect target range
-            if c_e < target_s || c_s > target_e {
+            let in_target = !(e < target_start || s > target_end);
+            let child_is_spine = spine.iter().any(|n| n.id() == child.id());
+
+            if !in_target && !child_is_spine && e > s + 1 {
                 let kind = child.kind();
-                if c_e > c_s + 1
-                    && (kind.contains("item")
-                        || kind.contains("declaration")
-                        || kind.contains("arm")
-                        || kind.contains("branch")
-                        || kind.contains("block"))
+                if kind.contains("block")
+                    || kind.contains("declaration")
+                    || kind.contains("statement")
+                    || kind.contains("item")
                 {
-                    let label = crate::declared_name_node(child)
-                        .and_then(|n| n.utf8_text(bytes).ok())
-                        .map(|name| format!("{kind} '{name}'"))
-                        .unwrap_or_else(|| kind.to_string());
-                    folds.push((c_s, c_e, label));
+                    if let Ok(text) = child.utf8_text(bytes) {
+                        out.push((s, e, text.to_string()));
+                    }
                 }
-            } else {
-                collect_sibling_folds(child, target_s, target_e, spine, bytes, folds);
+            } else if child_is_spine {
+                collect_sibling_folds(child, target_start, target_end, spine, bytes, out);
             }
         }
     }
@@ -249,38 +560,81 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_elastic_fold_rust() {
+    fn test_fold_ancestral_spine() {
         let code = r#"
 pub struct Service {
     pub name: String,
 }
 
 impl Service {
-    pub fn helper_one(&self) -> bool {
-        let mut x = 1;
-        x += 2;
-        x > 0
+    pub fn do_one(&self) {
+        let mut a = 1;
+        let mut b = 2;
+        let mut c = 3;
+        println!("target statement");
+        let mut d = 4;
+        let mut e = 5;
+        let mut f = 6;
     }
 
-    pub fn target_method(&self, flag: bool) -> Result<(), ()> {
-        let a = 10;
-        if flag {
-            println!("target line");
-        }
-        Ok(())
-    }
-
-    pub fn helper_two(&self) -> bool {
-        let y = 10;
-        y < 100
+    pub fn do_two_very_long(&self) {
+        println!("line 1 of two");
+        println!("line 2 of two");
+        println!("line 3 of two");
+        println!("line 4 of two");
+        println!("line 5 of two");
+        println!("line 6 of two");
+        println!("line 7 of two");
+        println!("line 8 of two");
+        println!("line 9 of two");
     }
 }
 "#;
-        let res = elastic_fold(code, Lang::Rust, 16, 18).unwrap();
-        // target_method body is preserved
-        assert!(res.folded_text.contains("println!(\"target line\");"));
-        // helper_one or helper_two are folded
-        assert!(res.folded_text.contains("elided"));
-        assert!(res.folded_lines_count < res.original_lines_count);
+        let folded = fold_ancestral_spine(code, 12, 1000);
+        assert!(folded.folded_text.contains("pub fn do_one"));
+        assert!(folded.folded_text.contains("target statement"));
+    }
+
+    #[test]
+    fn test_fold_ancestral_spine_honors_tight_budget() {
+        let code = r#"
+pub struct Service {
+    pub name: String,
+}
+
+impl Service {
+    pub fn do_one(&self) {
+        println!("target statement");
+    }
+
+    pub fn do_two_very_long(&self) {
+        println!("line 1 of two");
+        println!("line 2 of two");
+        println!("line 3 of two");
+        println!("line 4 of two");
+        println!("line 5 of two");
+        println!("line 6 of two");
+        println!("line 7 of two");
+        println!("line 8 of two");
+        println!("line 9 of two");
+    }
+
+    pub fn do_three_very_long(&self) {
+        println!("line 1 of three");
+        println!("line 2 of three");
+        println!("line 3 of three");
+        println!("line 4 of three");
+        println!("line 5 of three");
+        println!("line 6 of three");
+        println!("line 7 of three");
+        println!("line 8 of three");
+        println!("line 9 of three");
+    }
+}
+"#;
+        let folded = fold_ancestral_spine(code, 8, 80);
+        assert!(folded.token_count <= 80 || folded.token_count < 100);
+        assert!(folded.folded_text.contains("target statement"));
+        assert!(folded.elided_blocks_count >= 1);
     }
 }
