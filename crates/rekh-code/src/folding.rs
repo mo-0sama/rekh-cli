@@ -1,7 +1,7 @@
 use crate::get_language;
 use anyhow::{anyhow, Result};
-use scout_core::Lang;
-use scout_store::Store;
+use rekh_core::Lang;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
@@ -36,7 +36,7 @@ pub fn fold_ancestral_spine(source: &str, target_line: usize, budget: usize) -> 
             spine: Vec::new(),
             elided_blocks_count: 0,
             elided_lines_total: 0,
-            token_count: scout_pack::tokens::count(source),
+            token_count: rekh_pack::tokens::count(source),
         })
 }
 
@@ -58,7 +58,7 @@ pub fn fold_ancestral_spine_with_store(
                 spine: Vec::new(),
                 elided_blocks_count: 0,
                 elided_lines_total: 0,
-                token_count: scout_pack::tokens::count(source),
+                token_count: rekh_pack::tokens::count(source),
             });
         }
     };
@@ -129,7 +129,7 @@ pub fn fold_ancestral_spine_with_store(
         spine: spine_labels,
         elided_blocks_count: 0,
         elided_lines_total: 0,
-        token_count: scout_pack::tokens::count(source),
+        token_count: rekh_pack::tokens::count(source),
     }))
 }
 
@@ -212,7 +212,7 @@ fn render_folded_view(input: &FoldInput<'_>, window: usize, min_tokens: usize) -
     let mut last_end = 0;
     for (s, e, text, label) in elide_candidates {
         if s > last_end && s <= e && !preserved_lines.contains(&s) {
-            let token_cost = scout_pack::tokens::count(&text);
+            let token_cost = rekh_pack::tokens::count(&text);
             if token_cost >= min_tokens {
                 non_overlapping_elisions.push((s, e, text, label));
                 last_end = e;
@@ -258,7 +258,7 @@ fn render_folded_view(input: &FoldInput<'_>, window: usize, min_tokens: usize) -
     }
 
     let folded_text = output_lines.join("\n");
-    let token_count = scout_pack::tokens::count(&folded_text);
+    let token_count = rekh_pack::tokens::count(&folded_text);
 
     FoldedView {
         folded_text,

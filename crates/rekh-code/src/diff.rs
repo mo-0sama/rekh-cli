@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use rusqlite::Connection;
-use scout_core::{Item, Lang, Provenance, Section};
+use rekh_core::{Item, Lang, Provenance, Section};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -83,7 +83,7 @@ pub fn compute_symbol_diff_with(
     }
 
     let diff_text = String::from_utf8_lossy(&output.stdout);
-    let file_changes = scout_core::diff::parse_git_diff_text(&diff_text);
+    let file_changes = rekh_core::diff::parse_git_diff_text(&diff_text);
 
     let mut added = Vec::new();
     let mut removed = Vec::new();
@@ -426,12 +426,12 @@ pub fn diff_sections(summary: &DiffSummary) -> Vec<Section> {
 pub fn diff_content_by_symbols(
     old_content: &str,
     new_content: &str,
-    lang: scout_core::Lang,
+    lang: rekh_core::Lang,
     file: &str,
     prev_turn: usize,
 ) -> Option<String> {
     use crate::symbols::extract_symbols;
-    use scout_pack::tokens::count;
+    use rekh_pack::tokens::count;
 
     let old_syms = extract_symbols(file, old_content, lang).ok()?;
     let new_syms = extract_symbols(file, new_content, lang).ok()?;

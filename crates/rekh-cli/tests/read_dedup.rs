@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -28,7 +28,7 @@ impl Calculator {
     let session_id = "test-session-dedup";
 
     // Turn 1: Initial expand
-    let out1 = Command::new(scout_bin())
+    let out1 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -47,7 +47,7 @@ impl Calculator {
     assert!(!text1.contains("unchanged since turn"));
 
     // Turn 2: Repeat expand in same session without file change
-    let out2 = Command::new(scout_bin())
+    let out2 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -86,7 +86,7 @@ impl Calculator {
 "#;
     fs::write(&file_path, code_v2).unwrap();
 
-    let out3 = Command::new(scout_bin())
+    let out3 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -124,7 +124,7 @@ impl UserService {
     let session_id = "test-outline-dedup";
 
     // Turn 1
-    let out1 = Command::new(scout_bin())
+    let out1 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -142,7 +142,7 @@ impl UserService {
     assert!(text1.contains("[h:"));
 
     // Turn 2: Repeat without file change
-    let out2 = Command::new(scout_bin())
+    let out2 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -176,7 +176,7 @@ impl UserService {
 "#;
     fs::write(&file_path, code_v2).unwrap();
 
-    let out3 = Command::new(scout_bin())
+    let out3 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),

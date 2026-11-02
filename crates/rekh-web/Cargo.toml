@@ -1,5 +1,5 @@
 [package]
-name = "scout-web"
+name = "rekh-web"
 description = "Fast, rate-limited web fetching, Readability extraction, TextRank sentence reduction, and multi-provider search"
 version.workspace = true
 edition.workspace = true
@@ -9,9 +9,9 @@ license.workspace = true
 anyhow.workspace = true
 regex.workspace = true
 reqwest.workspace = true
-scout-core.workspace = true
-scout-pack.workspace = true
-scout-store.workspace = true
+rekh-core.workspace = true
+rekh-pack.workspace = true
+rekh-store.workspace = true
 scraper.workspace = true
 serde.workspace = true
 serde_json.workspace = true

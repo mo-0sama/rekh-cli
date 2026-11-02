@@ -1,11 +1,11 @@
-//! Model Context Protocol (MCP) server for Scout over stdio.
+//! Model Context Protocol (MCP) server for Rekh over stdio.
 
 use anyhow::{anyhow, Result};
-use scout_brief::{assemble, render_markdown, run_section};
-use scout_code::expand_target;
-use scout_core::Section;
-use scout_shell::ExecOptions;
-use scout_store::Store;
+use rekh_brief::{assemble, render_markdown, run_section};
+use rekh_code::expand_target;
+use rekh_core::Section;
+use rekh_shell::ExecOptions;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
@@ -115,12 +115,12 @@ impl McpServer {
                 };
                 // The text already carries the answer. Clients that forward `structuredContent`
                 // to the model would pay for it twice, so it is opt-in: `"structured": true` in
-                // the tool arguments, or SCOUT_MCP_STRUCTURED=1 for the whole server.
+                // the tool arguments, or REKH_MCP_STRUCTURED=1 for the whole server.
                 let want_structured = args
                     .get("structured")
                     .and_then(Value::as_bool)
                     .unwrap_or(false)
-                    || scout_core::paths::env_var("SCOUT_MCP_STRUCTURED").is_ok_and(|v| v == "1");
+                    || rekh_core::paths::env_var("REKH_MCP_STRUCTURED").is_ok_and(|v| v == "1");
                 let mut result = json!({
                     "content": [
                         {

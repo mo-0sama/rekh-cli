@@ -4,9 +4,9 @@
 //! persists bidirectional bridges in SQLite `polyglot_bridges`, and structurally diffs DTO schemas.
 
 use anyhow::Result;
-use scout_core::Lang;
-use scout_store::migrations::PolyglotBridgeRecord;
-use scout_store::Store;
+use rekh_core::Lang;
+use rekh_store::migrations::PolyglotBridgeRecord;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;

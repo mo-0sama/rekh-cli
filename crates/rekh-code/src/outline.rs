@@ -3,9 +3,9 @@ use crate::graph::RefGraph;
 use crate::map::pagerank;
 use anyhow::{anyhow, Context, Result};
 use ignore::WalkBuilder;
-use scout_core::Lang;
-use scout_pack::tokens;
-use scout_store::{handle_for, Store};
+use rekh_core::Lang;
+use rekh_pack::tokens;
+use rekh_store::{handle_for, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -273,9 +273,9 @@ pub fn outline_dir(
         }
     }
 
-    // Walk directory respecting .gitignore and .scoutignore
+    // Walk directory respecting .gitignore and .rekhignore
     let mut walker_builder = WalkBuilder::new(dir_path);
-    walker_builder.add_custom_ignore_filename(".scoutignore");
+    walker_builder.add_custom_ignore_filename(".rekhignore");
     walker_builder.add_custom_ignore_filename(".rekhignore");
     let walker = walker_builder.build();
 

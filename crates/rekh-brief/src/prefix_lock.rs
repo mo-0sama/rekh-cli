@@ -5,13 +5,13 @@
 //! [`CACHE_BOUNDARY_MARKER`] is therefore cheaper than re-packing, until either the
 //! cumulative delta outgrows the saving or too many prefix symbols have drifted.
 //! Anchors persist in the `prefix_cache_anchors` table (migration v6). Zero LLM calls;
-//! token counts come from `scout_pack::tokens`.
+//! token counts come from `rekh_pack::tokens`.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const CACHE_BOUNDARY_MARKER: &str = "\n<!-- SCOUT_CACHE_BOUNDARY -->\n";
+pub const CACHE_BOUNDARY_MARKER: &str = "\n<!-- REKH_CACHE_BOUNDARY -->\n";
 pub const DEFAULT_CACHE_HIT_DISCOUNT: f64 = 0.10;
 /// Maximum cumulative-delta / prefix token ratio before the prefix is rebuilt.
 pub const MAX_DELTA_TO_PREFIX_RATIO: f64 = 0.45;
@@ -222,8 +222,8 @@ pub fn assemble_for_session(
     symbol_drift_ratio: f64,
 ) -> rusqlite::Result<PrefixCacheDecision> {
     let delta_md = ledger.render_compact_markdown();
-    let delta_tokens = scout_pack::tokens::count(&delta_md);
-    let fresh_tokens = scout_pack::tokens::count(fresh_static_prefix);
+    let delta_tokens = rekh_pack::tokens::count(&delta_md);
+    let fresh_tokens = rekh_pack::tokens::count(fresh_static_prefix);
     let anchor = load_anchor(conn, session_id)?;
 
     let decision = assemble_cache_locked_brief(
@@ -288,7 +288,7 @@ pub fn symbol_drift_ratio(conn: &Connection, root: &std::path::Path, prefix_md: 
     if in_prefix.is_empty() {
         return 0.0;
     }
-    let Ok(diff) = scout_code::compute_symbol_diff(root, None, Some(conn)) else {
+    let Ok(diff) = rekh_code::compute_symbol_diff(root, None, Some(conn)) else {
         return 1.0;
     };
     let drifted = diff
@@ -304,7 +304,7 @@ pub fn symbol_drift_ratio(conn: &Connection, root: &std::path::Path, prefix_md: 
 
 /// Names of symbols changed in the uncommitted diff, `name (path)`, capped at `limit`.
 fn changed_symbol_labels(conn: &Connection, root: &std::path::Path, limit: usize) -> Vec<String> {
-    scout_code::compute_symbol_diff(root, None, Some(conn)).map_or_else(
+    rekh_code::compute_symbol_diff(root, None, Some(conn)).map_or_else(
         |_| Vec::new(),
         |d| {
             d.modified
@@ -342,7 +342,7 @@ pub struct SessionTurn<'a> {
 /// symbol diff and `diagnostics_new`, scores the anchor's drift from the index, and returns the
 /// locked prefix plus delta when that is cheaper, or the fresh prefix otherwise. The whole
 /// result, receipt included, stays within `budget` tokens: a locked prefix that no longer fits
-/// is rebuilt, and a fresh prefix is trimmed with `scout_pack::budget::fit_lines`.
+/// is rebuilt, and a fresh prefix is trimmed with `rekh_pack::budget::fit_lines`.
 pub fn assemble_session_brief(
     conn: &Connection,
     root: &std::path::Path,
@@ -372,18 +372,18 @@ pub fn assemble_session_brief(
         next_verification_targets: next,
     };
     let delta_md = ledger.render_compact_markdown();
-    let delta_tokens = scout_pack::tokens::count(&delta_md);
-    let marker_tokens = scout_pack::tokens::count(CACHE_BOUNDARY_MARKER);
+    let delta_tokens = rekh_pack::tokens::count(&delta_md);
+    let marker_tokens = rekh_pack::tokens::count(CACHE_BOUNDARY_MARKER);
     let receipt_reserve = 48;
     let prefix_budget = budget.saturating_sub(delta_tokens + marker_tokens + receipt_reserve);
 
     let lines: Vec<String> = fresh_static_prefix.lines().map(str::to_string).collect();
-    let fresh_prefix = if scout_pack::tokens::count(fresh_static_prefix) > prefix_budget {
-        scout_pack::budget::fit_lines(&lines, prefix_budget)
+    let fresh_prefix = if rekh_pack::tokens::count(fresh_static_prefix) > prefix_budget {
+        rekh_pack::budget::fit_lines(&lines, prefix_budget)
     } else {
         fresh_static_prefix.to_string()
     };
-    let fresh_tokens = scout_pack::tokens::count(&fresh_prefix);
+    let fresh_tokens = rekh_pack::tokens::count(&fresh_prefix);
 
     let usable = anchor.as_ref().filter(|a| a.prefix_tokens <= prefix_budget);
     let decision = assemble_cache_locked_brief(
@@ -425,9 +425,9 @@ pub fn assemble_session_brief(
         drift
     );
     let mut text = format!("{}\n{receipt}", decision.final_markdown.trim_end());
-    if scout_pack::tokens::count(&text) > budget {
+    if rekh_pack::tokens::count(&text) > budget {
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        text = scout_pack::budget::fit_lines(&lines, budget);
+        text = rekh_pack::budget::fit_lines(&lines, budget);
     }
     Ok(SessionBrief {
         decision,
@@ -523,7 +523,7 @@ mod tests {
     #[test]
     fn test_session_flow_locks_then_rebuilds_on_drift() {
         let conn = Connection::open_in_memory().unwrap();
-        scout_store::migrations::apply_migrations(&conn).unwrap();
+        rekh_store::migrations::apply_migrations(&conn).unwrap();
         let prefix: String = (0..400)
             .map(|i| format!("- src/mod_{i}.rs fn handler_{i}\n"))
             .collect();
@@ -557,7 +557,7 @@ mod tests {
     #[test]
     fn session_brief_locks_on_second_turn_and_respects_budget() {
         let dir = tempfile::tempdir().unwrap();
-        let store = scout_store::Store::open(dir.path()).unwrap();
+        let store = rekh_store::Store::open(dir.path()).unwrap();
         let prefix = "# Repo Map\n- src/lib.rs: alpha_fn, beta_fn\n".repeat(30);
         let turn = |n, b| SessionTurn {
             session_id: "s1",
@@ -569,16 +569,16 @@ mod tests {
         let first =
             assemble_session_brief(store.conn(), dir.path(), turn(1, 1500), &prefix).unwrap();
         assert!(!first.decision.used_locked_prefix);
-        assert!(scout_pack::tokens::count(&first.text) <= 1500);
+        assert!(rekh_pack::tokens::count(&first.text) <= 1500);
         let second =
             assemble_session_brief(store.conn(), dir.path(), turn(2, 1500), &prefix).unwrap();
         assert!(second.decision.used_locked_prefix, "{}", second.text);
         assert!(second.text.contains("cache-lock: locked"));
-        assert!(scout_pack::tokens::count(&second.text) <= 1500);
+        assert!(rekh_pack::tokens::count(&second.text) <= 1500);
         let tight =
             assemble_session_brief(store.conn(), dir.path(), turn(3, 150), &prefix).unwrap();
         assert!(
-            scout_pack::tokens::count(&tight.text) <= 150,
+            rekh_pack::tokens::count(&tight.text) <= 150,
             "{}",
             tight.text
         );
@@ -587,7 +587,7 @@ mod tests {
     #[test]
     fn drift_is_zero_without_prefix_symbols_and_full_without_git() {
         let dir = tempfile::tempdir().unwrap();
-        let store = scout_store::Store::open(dir.path()).unwrap();
+        let store = rekh_store::Store::open(dir.path()).unwrap();
         assert_eq!(
             symbol_drift_ratio(store.conn(), dir.path(), "no symbols here"),
             0.0

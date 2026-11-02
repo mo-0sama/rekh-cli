@@ -3,10 +3,10 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout(root: &Path) -> Command {
+fn rekh(root: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_rekh"));
     c.args(["--root", root.to_str().unwrap()])
-        .env("SCOUT_STORE", root.join(".scout"));
+        .env("REKH_STORE", root.join(".rekh"));
     c
 }
 
@@ -27,7 +27,7 @@ fn test_schema_env_hides_values() {
     let env_path = root.join(".env.production");
     fs::write(&env_path, &env_content).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["read", ".env.production"]);
     let out = cmd.output().unwrap();
     assert!(out.status.success());
@@ -42,8 +42,8 @@ fn test_schema_env_hides_values() {
     assert!(!stdout.contains("4z9sK9jW8mX2yB0pQ1rT3vU5xZ7aC9eG1iK3mO5qS7uW9yA2cE4gI6kM8oQ0sU2wX4z6b8d0f2h4j6l8n0p2r4t6v8x0z2B4D6F8H0J2L4N6P8R0T2V4X6Z8b0d2f4h6j8l0n2p4r6t8v0x2z4B6D8F0H2J4L6N8P0R2T4V6X8Z0b2d4f6j8l0n2p4r6t8v0x2z4B6D8F0H2J4L6N8P0R2T4V6X8Z0_"));
 
     // Check token compression <= 15%
-    let raw_tokens = scout_pack::tokens::count(&env_content);
-    let out_tokens = scout_pack::tokens::count(&stdout);
+    let raw_tokens = rekh_pack::tokens::count(&env_content);
+    let out_tokens = rekh_pack::tokens::count(&stdout);
     assert!(
         out_tokens * 100 <= raw_tokens * 15,
         "out_tokens={out_tokens}, raw_tokens={raw_tokens}"
@@ -140,7 +140,7 @@ CMD ["dist/server.js"]
 "#;
     fs::write(root.join("Dockerfile"), dockerfile_content).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["read", "Dockerfile"]);
     let out = cmd.output().unwrap();
     assert!(out.status.success());
@@ -152,8 +152,8 @@ CMD ["dist/server.js"]
     assert!(stdout.contains("entrypoint: [\"node\"]"));
     assert!(stdout.contains("cmd: [\"dist/server.js\"]"));
 
-    let raw_tokens = scout_pack::tokens::count(dockerfile_content);
-    let out_tokens = scout_pack::tokens::count(&stdout);
+    let raw_tokens = rekh_pack::tokens::count(dockerfile_content);
+    let out_tokens = rekh_pack::tokens::count(&stdout);
     assert!(
         out_tokens * 100 <= raw_tokens * 15,
         "out_tokens={out_tokens}, raw_tokens={raw_tokens}"
@@ -226,7 +226,7 @@ jobs:
 "#;
     fs::write(wf_dir.join("ci.yml"), ci_content).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["read", ".github/workflows/ci.yml"]);
     let out = cmd.output().unwrap();
     assert!(out.status.success());
@@ -237,8 +237,8 @@ jobs:
     assert!(stdout.contains("Checkout repository code"));
     assert!(stdout.contains("Execute ESLint validation"));
 
-    let raw_tokens = scout_pack::tokens::count(ci_content);
-    let out_tokens = scout_pack::tokens::count(&stdout);
+    let raw_tokens = rekh_pack::tokens::count(ci_content);
+    let out_tokens = rekh_pack::tokens::count(&stdout);
     assert!(
         out_tokens * 100 <= raw_tokens * 15,
         "out_tokens={out_tokens}, raw_tokens={raw_tokens}"
@@ -361,7 +361,7 @@ fn test_schema_openapi() {
 }"##;
     fs::write(root.join("openapi.json"), openapi_content).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["read", "openapi.json"]);
     let out = cmd.output().unwrap();
     assert!(out.status.success());
@@ -372,8 +372,8 @@ fn test_schema_openapi() {
     assert!(stdout.contains("Customer"));
     assert!(stdout.contains("CustomerListResponse"));
 
-    let raw_tokens = scout_pack::tokens::count(openapi_content);
-    let out_tokens = scout_pack::tokens::count(&stdout);
+    let raw_tokens = rekh_pack::tokens::count(openapi_content);
+    let out_tokens = rekh_pack::tokens::count(&stdout);
     assert!(
         out_tokens * 100 <= raw_tokens * 15,
         "out_tokens={out_tokens}, raw_tokens={raw_tokens}"
@@ -583,7 +583,7 @@ message OrderResponse {
 "#;
     fs::write(root.join("order.proto"), proto_content).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["read", "order.proto"]);
     let out = cmd.output().unwrap();
     assert!(out.status.success());
@@ -594,8 +594,8 @@ message OrderResponse {
     assert!(stdout.contains("CreateOrderRequest"));
     assert!(stdout.contains("OrderResponse"));
 
-    let raw_tokens = scout_pack::tokens::count(proto_content);
-    let out_tokens = scout_pack::tokens::count(&stdout);
+    let raw_tokens = rekh_pack::tokens::count(proto_content);
+    let out_tokens = rekh_pack::tokens::count(&stdout);
     assert!(
         out_tokens * 100 <= raw_tokens * 15,
         "out_tokens={out_tokens}, raw_tokens={raw_tokens}"
@@ -707,7 +707,7 @@ type Mutation {
 "#;
     fs::write(root.join("schema.graphql"), gql_content).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["read", "schema.graphql"]);
     let out = cmd.output().unwrap();
     assert!(out.status.success());
@@ -719,8 +719,8 @@ type Mutation {
 
     // GraphQL is held to 20%, not the 15% used for the other formats: the view already keeps only
     // names (no descriptions or scalar types), so cutting further would drop fields.
-    let raw_tokens = scout_pack::tokens::count(gql_content);
-    let out_tokens = scout_pack::tokens::count(&stdout);
+    let raw_tokens = rekh_pack::tokens::count(gql_content);
+    let out_tokens = rekh_pack::tokens::count(&stdout);
     assert!(
         out_tokens * 100 <= raw_tokens * 20,
         "out_tokens={out_tokens}, raw_tokens={raw_tokens}"
@@ -869,7 +869,7 @@ CREATE INDEX idx_audit_logs_event_type ON audit_logs(event_type);
 "#;
     fs::write(root.join("migration.sql"), sql_content).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["read", "migration.sql"]);
     let out = cmd.output().unwrap();
     assert!(out.status.success());
@@ -880,8 +880,8 @@ CREATE INDEX idx_audit_logs_event_type ON audit_logs(event_type);
     assert!(stdout.contains("[pk]"));
     assert!(stdout.contains("[fk->accounts(id)]"));
 
-    let raw_tokens = scout_pack::tokens::count(sql_content);
-    let out_tokens = scout_pack::tokens::count(&stdout);
+    let raw_tokens = rekh_pack::tokens::count(sql_content);
+    let out_tokens = rekh_pack::tokens::count(&stdout);
     assert!(
         out_tokens * 100 <= raw_tokens * 15,
         "out_tokens={out_tokens}, raw_tokens={raw_tokens}"
@@ -900,7 +900,7 @@ fn test_env_values_never_reachable_through_session_handles() {
 
     let mut outputs = Vec::new();
     for _ in 0..2 {
-        let out = scout(root)
+        let out = rekh(root)
             .args(["read", ".env", "--session", "s1"])
             .output()
             .unwrap();
@@ -923,7 +923,7 @@ fn test_env_values_never_reachable_through_session_handles() {
         .find(|t| t.starts_with("h:"))
         .map(str::to_string);
     if let Some(h) = handle {
-        let out = scout(root).args(["expand", &h]).output().unwrap();
+        let out = rekh(root).args(["expand", &h]).output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string()
             + &String::from_utf8_lossy(&out.stderr);
         assert!(!text.contains("hunter2"), "expand leaked: {text}");

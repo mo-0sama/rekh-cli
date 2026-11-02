@@ -38,7 +38,7 @@ pub(crate) struct Global {
     /// Workspace root (default: nearest git root above the current directory).
     #[arg(long, global = true)]
     pub(crate) root: Option<PathBuf>,
-    /// Custom .scout store directory (or SCOUT_STORE env var).
+    /// Custom .rekh store directory (or REKH_STORE env var).
     #[arg(long, global = true)]
     pub(crate) store: Option<PathBuf>,
     /// Machine-readable JSON output.
@@ -72,7 +72,7 @@ pub(crate) enum Cmd {
         /// Minimize test execution to only test fixtures impacted by uncommitted changes.
         #[arg(long)]
         impact: bool,
-        /// Session identifier for tracking turn states and runbooks (or SCOUT_SESSION env var).
+        /// Session identifier for tracking turn states and runbooks (or REKH_SESSION env var).
         #[arg(long)]
         session: Option<String>,
         /// Show full log output (disables run-to-run log delta compression).
@@ -91,7 +91,7 @@ pub(crate) enum Cmd {
         /// Minimize test execution to only test fixtures impacted by uncommitted changes.
         #[arg(long)]
         impact: bool,
-        /// Session identifier for tracking turn states and runbooks (or SCOUT_SESSION env var).
+        /// Session identifier for tracking turn states and runbooks (or REKH_SESSION env var).
         #[arg(long)]
         session: Option<String>,
     },
@@ -108,7 +108,7 @@ pub(crate) enum Cmd {
         exec: ExecArgs,
         #[arg(long)]
         budget: Option<usize>,
-        /// Session identifier for delta briefs (or SCOUT_SESSION env var).
+        /// Session identifier for delta briefs (or REKH_SESSION env var).
         #[arg(long)]
         session: Option<String>,
         /// Restrict brief generation to read-only operations without running commands or mutating workspace.
@@ -145,7 +145,7 @@ pub(crate) enum Cmd {
         /// Only lines matching this regex, with line numbers.
         #[arg(long)]
         grep: Option<String>,
-        /// Session identifier for turn tracking and read deduplication (or SCOUT_SESSION env var).
+        /// Session identifier for turn tracking and read deduplication (or REKH_SESSION env var).
         #[arg(long)]
         session: Option<String>,
     },
@@ -324,7 +324,7 @@ pub(crate) enum Cmd {
         /// Shell to generate completions for
         shell: clap_complete::Shell,
     },
-    /// Generate man page for scout.
+    /// Generate man page for rekh.
     Man,
     /// Run diagnostic health checks on workspace, store, index, git, and configuration.
     Doctor,
@@ -340,7 +340,7 @@ pub(crate) enum Cmd {
         /// Maximum token budget for the outline (default: 1500)
         #[arg(long, default_value_t = 1500)]
         budget: usize,
-        /// Session identifier for turn tracking and read deduplication (or SCOUT_SESSION env var).
+        /// Session identifier for turn tracking and read deduplication (or REKH_SESSION env var).
         #[arg(long)]
         session: Option<String>,
     },
@@ -383,7 +383,7 @@ pub(crate) enum Cmd {
         /// Read minified or oversized files anyway.
         #[arg(long)]
         force: bool,
-        /// Session identifier for read deduplication (or SCOUT_SESSION env var).
+        /// Session identifier for read deduplication (or REKH_SESSION env var).
         #[arg(long)]
         session: Option<String>,
     },
@@ -423,7 +423,7 @@ pub(crate) enum Cmd {
         #[arg(long)]
         budget: Option<usize>,
     },
-    /// Show token-savings statistics across scout commands (raw vs compressed output).
+    /// Show token-savings statistics across rekh commands (raw vs compressed output).
     Gain {
         /// Session identifier to filter statistics.
         #[arg(long)]

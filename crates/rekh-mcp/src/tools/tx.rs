@@ -24,13 +24,13 @@ pub(crate) fn schema() -> Value {
 
 impl McpServer {
     pub(crate) fn tool_tx(&self, args: &Value) -> Result<(String, Value)> {
-        let req: scout_core::tx::TxRequest =
+        let req: rekh_core::tx::TxRequest =
             serde_json::from_value(args.clone()).or_else(|_| {
                 let patches_val = args.get("patches").cloned().unwrap_or_else(|| json!([]));
-                let patches: Vec<scout_core::tx::PatchOp> =
+                let patches: Vec<rekh_core::tx::PatchOp> =
                     serde_json::from_value(patches_val).unwrap_or_default();
                 let morphs_val = args.get("morph_ops").cloned().unwrap_or_else(|| json!([]));
-                let morph_ops: Vec<scout_core::tx::MorphOp> =
+                let morph_ops: Vec<rekh_core::tx::MorphOp> =
                     serde_json::from_value(morphs_val).unwrap_or_default();
                 let run_impacted_tests = args
                     .get("run_impacted_tests")
@@ -46,20 +46,20 @@ impl McpServer {
                     .and_then(Value::as_str)
                     .map(String::from);
 
-                Ok::<_, anyhow::Error>(scout_core::tx::TxRequest {
+                Ok::<_, anyhow::Error>(rekh_core::tx::TxRequest {
                     patches,
                     morph_ops,
                     auto_format: true,
                     auto_heal: true,
                     run_impacted_tests,
-                    impact_config: scout_core::tx::ImpactTestConfig::default(),
+                    impact_config: rekh_core::tx::ImpactTestConfig::default(),
                     auto_trace_on_test_failure,
                     budget,
                     session_id,
                 })
             })?;
         let store = Store::open(&self.root).ok();
-        let receipt = scout_shell::tx::execute_tx_in(&self.root, store.as_ref(), req)?;
+        let receipt = rekh_shell::tx::execute_tx_in(&self.root, store.as_ref(), req)?;
         let summary = format!(
             "### Transaction Outcome: {:?}\n- Elapsed: {}ms\n- Applied Patches: {}\n- Healed Errors: {}\n\n{}",
             receipt.outcome,

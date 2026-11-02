@@ -5,7 +5,7 @@
 
 use crate::get_language;
 use anyhow::Result;
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -91,7 +91,7 @@ impl SemVerReport {
                 "- [{:?}] `{}` at `{}:{}`: {}{}",
                 b.level, b.symbol, b.path, b.line, b.description, remedy_text
             );
-            let cost = scout_pack::tokens::count(&item) + 2;
+            let cost = rekh_pack::tokens::count(&item) + 2;
             if cost > rem_budget {
                 lines.push("  ... [additional breaking changes truncated]".to_string());
                 break;

@@ -2,18 +2,18 @@
 //! Closed-Loop Auto-Healer, Atomic Transactional Pipeline, Ephemeral Runtime Tracer,
 //! Adversarial Smoke Fuzzer, and Regression Bisector.
 
-use scout_core::heal::{AppliedFix, HealStrategy};
-use scout_core::trace::{AnomalyKind, TraceEvent, TraceTimeline};
-use scout_core::tx::{PatchOp, TxRequest};
-use scout_core::Lang;
-use scout_shell::bisect::{binary_search_commits, parse_hunk_header, revert_single_hunk};
-use scout_shell::fuzz_smoke::fuzz_in_memory;
-use scout_shell::heal::{
+use rekh_core::heal::{AppliedFix, HealStrategy};
+use rekh_core::trace::{AnomalyKind, TraceEvent, TraceTimeline};
+use rekh_core::tx::{PatchOp, TxRequest};
+use rekh_core::Lang;
+use rekh_shell::bisect::{binary_search_commits, parse_hunk_header, revert_single_hunk};
+use rekh_shell::fuzz_smoke::fuzz_in_memory;
+use rekh_shell::heal::{
     apply_edits_to_buffer, damerau_levenshtein, harvest_channel_1_suggestions,
     CompilerDiagnosticItem, CompilerSuggestion, SuggestionApplicability,
 };
-use scout_shell::trace_runner::{detect_anomalies, inject_ast_probes};
-use scout_shell::tx::execute_tx_in;
+use rekh_shell::trace_runner::{detect_anomalies, inject_ast_probes};
+use rekh_shell::tx::execute_tx_in;
 use std::fs;
 use std::path::PathBuf;
 use tempfile::tempdir;
@@ -104,7 +104,7 @@ fn test_heal_channel_1_machine_applicable_suggestions() {
         col: Some(10),
         byte_span: Some((20, 25)),
         code: Some("E0308".into()),
-        severity: scout_core::Severity::Error,
+        severity: rekh_core::Severity::Error,
         message: "mismatched types".into(),
         suggestions: vec![CompilerSuggestion {
             file: PathBuf::from("src/calc.rs"),
@@ -211,13 +211,13 @@ fn test_trace_runner_python_end_to_end_jsonl_with_cap() {
         "def f(n):\n    t = 0\n    for i in range(n):\n        t = t + i\n    return t\n",
     )
     .unwrap();
-    let opts = scout_shell::TraceOptions {
+    let opts = rekh_shell::TraceOptions {
         cwd: dir.path().to_path_buf(),
         max_events: 20,
         ..Default::default()
     };
     let tl =
-        scout_shell::TraceRunner::run_trace("m.py::f", "python3 -c 'import m; m.f(1000)'", &opts)
+        rekh_shell::TraceRunner::run_trace("m.py::f", "python3 -c 'import m; m.f(1000)'", &opts)
             .unwrap();
     assert!(!tl.events.is_empty(), "expected probe events");
     assert!(tl.events.len() <= 20, "in-process cap must hold");

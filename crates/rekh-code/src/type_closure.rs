@@ -4,7 +4,7 @@
 
 use anyhow::Result;
 use rusqlite::Connection;
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::fs;
@@ -20,7 +20,7 @@ pub struct TypeSkeleton {
     pub line_end: usize,
     pub skeleton: String,  // body-stripped declaration
     pub depth: usize,      // 1 (signature) or 2 (nested field type)
-    pub token_cost: usize, // token count via scout_pack::tokens
+    pub token_cost: usize, // token count via rekh_pack::tokens
 }
 
 /// Report summarizing the type-shape closure expansion and budget utilization.
@@ -252,7 +252,7 @@ pub fn compute_type_shape_closure(
             let raw_slice = lines[start_idx..end_idx].join("\n");
             let lang = Lang::from_path(&full_path);
             let body_stripped = strip_type_body(&raw_slice, lang);
-            let token_cost = scout_pack::tokens::count(&body_stripped);
+            let token_cost = rekh_pack::tokens::count(&body_stripped);
 
             // Queue depth 2 nested types
             if depth < effective_depth {
@@ -370,10 +370,10 @@ pub fn extract_type_closure(
 pub fn build_type_shapes_section(
     conn: &Connection,
     root: &Path,
-    sections: &[scout_core::Section],
+    sections: &[rekh_core::Section],
     depth: usize,
     total_budget: usize,
-) -> Option<scout_core::Section> {
+) -> Option<rekh_core::Section> {
     let token_cap = (total_budget * 25) / 100; // 25% budget cap
     let resolved_symbols = crate::typeshape::extract_resolved_symbols_from_sections(conn, sections);
     if resolved_symbols.is_empty() {
@@ -400,8 +400,8 @@ pub fn build_type_shapes_section(
     }
     text.push_str("```\n");
 
-    let mut section = scout_core::Section::new("Type Shapes in Scope", false);
-    section.items.push(scout_core::Item::new(text, 8.5));
+    let mut section = rekh_core::Section::new("Type Shapes in Scope", false);
+    section.items.push(rekh_core::Item::new(text, 8.5));
     Some(section)
 }
 

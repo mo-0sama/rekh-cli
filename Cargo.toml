@@ -65,22 +65,22 @@ zip = { version = "2.2", default-features = false, features = ["deflate"] }
 tar = "0.4"
 flate2 = "1.0"
 
-scout-brief = { path = "crates/scout-brief" }
-scout-code = { path = "crates/scout-code" }
-scout-core = { path = "crates/scout-core" }
-scout-daemon = { path = "crates/scout-daemon" }
-scout-data = { path = "crates/scout-data" }
-scout-index = { path = "crates/scout-index" }
-scout-mcp = { path = "crates/scout-mcp" }
-scout-memory = { path = "crates/scout-memory" }
-scout-pack = { path = "crates/scout-pack" }
-scout-read = { path = "crates/scout-read" }
-scout-recipes = { path = "crates/scout-recipes" }
-scout-search = { path = "crates/scout-search" }
-scout-shell = { path = "crates/scout-shell" }
-scout-store = { path = "crates/scout-store" }
-scout-vision = { path = "crates/scout-vision" }
-scout-web = { path = "crates/scout-web" }
+rekh-brief = { path = "crates/rekh-brief" }
+rekh-code = { path = "crates/rekh-code" }
+rekh-core = { path = "crates/rekh-core" }
+rekh-daemon = { path = "crates/rekh-daemon" }
+rekh-data = { path = "crates/rekh-data" }
+rekh-index = { path = "crates/rekh-index" }
+rekh-mcp = { path = "crates/rekh-mcp" }
+rekh-memory = { path = "crates/rekh-memory" }
+rekh-pack = { path = "crates/rekh-pack" }
+rekh-read = { path = "crates/rekh-read" }
+rekh-recipes = { path = "crates/rekh-recipes" }
+rekh-search = { path = "crates/rekh-search" }
+rekh-shell = { path = "crates/rekh-shell" }
+rekh-store = { path = "crates/rekh-store" }
+rekh-vision = { path = "crates/rekh-vision" }
+rekh-web = { path = "crates/rekh-web" }
 
 [profile.release]
 lto = "thin"

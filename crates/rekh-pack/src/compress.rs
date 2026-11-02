@@ -139,7 +139,7 @@ fn render(kept: &[&(usize, String, f32)], total_lines: usize) -> String {
         last = Some(*pos);
     }
     out.push_str(&format!(
-        "[scout: {} of {total_lines} lines shown, rest templated or elided]",
+        "[rekh: {} of {total_lines} lines shown, rest templated or elided]",
         kept.len()
     ));
     out

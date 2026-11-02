@@ -1,8 +1,8 @@
 //! Speculative shadow compilation cache and workspace BLAKE3 state verification.
 
 use anyhow::Result;
-use scout_core::heal::{HealReport, SpanEdit};
-use scout_core::Diagnostic;
+use rekh_core::heal::{HealReport, SpanEdit};
+use rekh_core::Diagnostic;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ impl SpeculativeCache {
     pub fn is_clean(&self) -> bool {
         self.diagnostics
             .iter()
-            .all(|d| d.severity != scout_core::Severity::Error)
+            .all(|d| d.severity != rekh_core::Severity::Error)
     }
 }
 
@@ -45,7 +45,7 @@ fn collect_source_files(base: &Path, current: &Path, out: &mut Vec<PathBuf>) {
         let name = entry.file_name().to_string_lossy().to_string();
 
         if name == ".git"
-            || name == ".scout"
+            || name == ".rekh"
             || name == ".rekh"
             || name == "target"
             || name == "node_modules"
@@ -112,12 +112,12 @@ pub fn compute_workspace_hash(root: &Path) -> Result<String> {
 
 /// Path to the persisted speculative cache file in `.rekh/speculative_cache.json`.
 pub fn cache_file_path(root: &Path) -> PathBuf {
-    scout_core::paths::speculative_cache_path(root)
+    rekh_core::paths::speculative_cache_path(root)
 }
 
 /// Persist the speculative cache atomically into `.rekh/speculative_cache.json`.
 pub fn save_speculative_cache(root: &Path, cache: &SpeculativeCache) -> Result<()> {
-    let state_dir = scout_core::paths::state_dir(root);
+    let state_dir = rekh_core::paths::state_dir(root);
     if !state_dir.exists() {
         fs::create_dir_all(&state_dir)?;
     }

@@ -1,12 +1,12 @@
 [package]
-name = "scout-store"
-description = "Per-workspace .scout/ store: content-addressed blobs behind expand handles, and a result cache"
+name = "rekh-store"
+description = "Per-workspace .rekh/ store: content-addressed blobs behind expand handles, and a result cache"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-scout-core.workspace = true
+rekh-core.workspace = true
 anyhow.workspace = true
 rusqlite.workspace = true
 serde = { workspace = true, features = ["derive"] }

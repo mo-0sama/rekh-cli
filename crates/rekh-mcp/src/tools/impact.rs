@@ -27,8 +27,8 @@ impl McpServer {
 
         let store = Store::open(&self.root)?;
         let report =
-            scout_code::analyze_impact_precise(store.conn(), &self.root, target, depth, 0.05)?;
-        let md = scout_code::format_impact_markdown(&report);
+            rekh_code::analyze_impact_precise(store.conn(), &self.root, target, depth, 0.05)?;
+        let md = rekh_code::format_impact_markdown(&report);
         let json_val = serde_json::to_value(&report)?;
         Ok((md, json_val))
     }

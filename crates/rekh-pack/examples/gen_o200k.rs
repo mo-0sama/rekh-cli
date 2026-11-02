@@ -13,10 +13,10 @@ fn main() -> anyhow::Result<()> {
     );
 
     let t_fast_start = std::time::Instant::now();
-    let _fast_bpe = scout_pack::tokens::init_bpe_fast()?;
+    let _fast_bpe = rekh_pack::tokens::init_bpe_fast()?;
     let fast_elapsed = t_fast_start.elapsed();
     println!(
-        "scout_pack::tokens::init_bpe_fast() load time: {:.2}ms",
+        "rekh_pack::tokens::init_bpe_fast() load time: {:.2}ms",
         fast_elapsed.as_secs_f64() * 1000.0
     );
     println!(

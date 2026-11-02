@@ -1,11 +1,11 @@
 use crate::get_language;
 use anyhow::{anyhow, Result};
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tree_sitter::{Node, Parser};
 
-pub use scout_core::contracts::{
+pub use rekh_core::contracts::{
     GuardClause, GuardKind, PanicCondition, PanicKind, SideEffect, SymbolicContract,
 };
 

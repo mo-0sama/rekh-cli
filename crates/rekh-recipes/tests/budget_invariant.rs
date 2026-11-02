@@ -1,7 +1,7 @@
-use scout_brief::{apply_delta, render_markdown, BriefSnapshot};
-use scout_pack::tokens;
-use scout_recipes::{load_builtin_recipes, run_recipe_or_route};
-use scout_store::Store;
+use rekh_brief::{apply_delta, render_markdown, BriefSnapshot};
+use rekh_pack::tokens;
+use rekh_recipes::{load_builtin_recipes, run_recipe_or_route};
+use rekh_store::Store;
 use std::fs;
 use tempfile::tempdir;
 
@@ -77,9 +77,9 @@ fn main() {
         .output();
 
     // Index the fixture repo
-    let index = scout_index::Index::open(root).expect("open index");
+    let index = rekh_index::Index::open(root).expect("open index");
     index.refresh().expect("refresh index");
-    scout_code::index_code(index.store(), root).expect("index code");
+    rekh_code::index_code(index.store(), root).expect("index code");
 
     let budgets = [300, 800, 1500, 4000];
     let all_recipes = load_builtin_recipes();

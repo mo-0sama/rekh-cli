@@ -28,8 +28,8 @@ impl McpServer {
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
 
-        let mem_store = scout_memory::MemoryStore::open_workspace(&self.root)?;
-        let memories = mem_store.recall(scout_memory::RecallOptions {
+        let mem_store = rekh_memory::MemoryStore::open_workspace(&self.root)?;
+        let memories = mem_store.recall(rekh_memory::RecallOptions {
             query: query.to_string(),
             scope,
             kind: None,

@@ -17,13 +17,13 @@ pub trait SearchProvider: Send + Sync {
 }
 
 pub fn default_provider() -> Box<dyn SearchProvider> {
-    if let Ok(searxng_url) = scout_core::paths::env_var("SCOUT_SEARXNG_URL") {
+    if let Ok(searxng_url) = rekh_core::paths::env_var("REKH_SEARXNG_URL") {
         if !searxng_url.trim().is_empty() {
             return Box::new(SearXngProvider::new(searxng_url));
         }
     }
 
-    if let Ok(brave_key) = scout_core::paths::env_var("SCOUT_BRAVE_API_KEY") {
+    if let Ok(brave_key) = rekh_core::paths::env_var("REKH_BRAVE_API_KEY") {
         if !brave_key.trim().is_empty() {
             return Box::new(BraveProvider::new(brave_key));
         }
@@ -41,7 +41,7 @@ impl SearXngProvider {
     pub fn new(base_url: String) -> Self {
         let client = Client::builder()
             .timeout(Duration::from_secs(15))
-            .user_agent("scout/0.1.0")
+            .user_agent("rekh/0.1.0")
             .build()
             .expect("searxng client");
         Self { base_url, client }
@@ -99,7 +99,7 @@ impl BraveProvider {
     pub fn new(api_key: String) -> Self {
         let client = Client::builder()
             .timeout(Duration::from_secs(15))
-            .user_agent("scout/0.1.0")
+            .user_agent("rekh/0.1.0")
             .build()
             .expect("brave client");
         Self { api_key, client }

@@ -1,5 +1,5 @@
 use anyhow::{anyhow, Result};
-use scout_core::Diagnostic;
+use rekh_core::Diagnostic;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 type CachedDiags = Arc<Mutex<Option<(Instant, Vec<Diagnostic>)>>>;
 
-/// Manages a detached shadow workspace in `.scout/shadow/` for speculative background checks.
+/// Manages a detached shadow workspace in `.rekh/shadow/` for speculative background checks.
 #[derive(Clone)]
 pub struct ShadowRunner {
     pub primary_root: PathBuf,
@@ -69,7 +69,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path, primary_root: &Path) {
         let p = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if name == ".git"
-            || name == ".scout"
+            || name == ".rekh"
             || name == ".rekh"
             || name == "target"
             || name == "node_modules"
@@ -94,7 +94,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path, primary_root: &Path) {
 
 impl ShadowRunner {
     pub fn new(primary_root: &Path) -> Self {
-        let shadow_root = scout_core::paths::state_dir(primary_root).join("shadow");
+        let shadow_root = rekh_core::paths::state_dir(primary_root).join("shadow");
         Self {
             primary_root: primary_root.to_path_buf(),
             shadow_root,
@@ -164,7 +164,7 @@ impl ShadowRunner {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let combined = format!("{stdout}\n{stderr}");
 
-        let parsed = scout_shell::parsers::parse(check_cmd, &combined);
+        let parsed = rekh_shell::parsers::parse(check_cmd, &combined);
         let diags = parsed.diagnostics;
 
         if let Ok(mut cache) = self.cached_diagnostics.lock() {
@@ -217,7 +217,7 @@ mod tests {
 
         // Test warm diagnostics cache
         let diag = Diagnostic {
-            severity: scout_core::Severity::Error,
+            severity: rekh_core::Severity::Error,
             code: Some("E0425".to_string()),
             file: Some("src/main.rs".to_string()),
             line: Some(2),

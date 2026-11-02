@@ -1,12 +1,12 @@
 [package]
-name = "scout-vision"
+name = "rekh-vision"
 description = "GIF/WebP Frame Intelligence, LLM Vision Optimizer, and Visual Regression Diffing"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-scout-core = { workspace = true }
+rekh-core = { workspace = true }
 image = { workspace = true }
 imageproc = { workspace = true }
 ab_glyph = { workspace = true }

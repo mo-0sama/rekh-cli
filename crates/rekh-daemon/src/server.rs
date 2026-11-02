@@ -2,12 +2,12 @@ use crate::shadow::ShadowRunner;
 use crate::socket_path;
 use anyhow::{anyhow, Result};
 use notify::{Event, RecursiveMode, Watcher};
-use scout_brief::{assemble, run_section, workspace_section};
-use scout_code::{expand_target, index_code, RefGraph};
-use scout_index::{Index, RefreshStats};
-use scout_search::LexicalIndex;
-use scout_shell::{execute, ExecOptions};
-use scout_store::Store;
+use rekh_brief::{assemble, run_section, workspace_section};
+use rekh_code::{expand_target, index_code, RefGraph};
+use rekh_index::{Index, RefreshStats};
+use rekh_search::LexicalIndex;
+use rekh_shell::{execute, ExecOptions};
+use rekh_store::Store;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -41,7 +41,7 @@ impl DaemonServer {
         let graph = Arc::new(RwLock::new(graph_inst));
 
         // Warm up BPE vocabulary in daemon memory
-        let _ = scout_pack::tokens::count("warmup");
+        let _ = rekh_pack::tokens::count("warmup");
 
         Ok(Self {
             root,
@@ -78,7 +78,7 @@ impl DaemonServer {
                     .unwrap_or(0);
                 count == 0 && stats.total_files > 0
             }
-            || (stats.total_files > 0 && scout_search::LexicalIndex::tokenizer_stale(&self.root));
+            || (stats.total_files > 0 && rekh_search::LexicalIndex::tokenizer_stale(&self.root));
         if needs_code {
             index_code(&s, &self.root)?;
             {
@@ -120,11 +120,11 @@ impl DaemonServer {
             while !shutdown.load(Ordering::Relaxed) {
                 // Wait for an event with timeout
                 if let Ok(Ok(event)) = rx.recv_timeout(Duration::from_millis(500)) {
-                    // Check if event is relevant (not in .git, .scout, target, etc.)
+                    // Check if event is relevant (not in .git, .rekh, target, etc.)
                     let is_noise = event.paths.iter().any(|p| {
                         let s = p.to_string_lossy();
                         s.contains("/.git/")
-                            || s.contains("/.scout/")
+                            || s.contains("/.rekh/")
                             || s.contains("/.rekh/")
                             || s.contains("/target/")
                             || s.contains("/bin/")
@@ -332,11 +332,11 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
 
                 let s = store.lock().expect("lock poisoned");
                 let lex = lexical.read().expect("lock poisoned");
-                match scout_search::search_with_params(
+                match rekh_search::search_with_params(
                     root,
                     &s,
                     &lex,
-                    &scout_search::SearchParams {
+                    &rekh_search::SearchParams {
                         query,
                         limit,
                         budget,
@@ -365,11 +365,11 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
 
                 let g = graph.read().expect("lock poisoned");
                 let s = store.lock().expect("lock poisoned");
-                match scout_code::build_repo_map_scoped(
+                match rekh_code::build_repo_map_scoped(
                     s.conn(),
                     &g,
                     budget,
-                    &scout_code::MapOptions {
+                    &rekh_code::MapOptions {
                         focus,
                         churn: None,
                         contracts,
@@ -442,7 +442,7 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                                     warm_diags.len()
                                 ))
                             };
-                            Some(scout_shell::RunReport {
+                            Some(rekh_shell::RunReport {
                                 command: cmd.to_string(),
                                 exit_code,
                                 timed_out: false,
@@ -489,14 +489,14 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                 let depth = params.get("depth").and_then(|v| v.as_u64()).unwrap_or(2) as usize;
                 {
                     let s = store.lock().expect("lock poisoned");
-                    if let Some(shape_sec) = scout_code::build_type_shapes_section(
+                    if let Some(shape_sec) = rekh_code::build_type_shapes_section(
                         s.conn(),
                         root,
                         &sections,
                         depth,
                         budget,
                     ) {
-                        raw += scout_pack::tokens::count(&shape_sec.items[0].text);
+                        raw += rekh_pack::tokens::count(&shape_sec.items[0].text);
                         sections.push(shape_sec);
                     }
                 }
@@ -511,7 +511,7 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                 let (path_str, line_str) = target.split_once(':').unwrap_or((target, "1"));
                 let target_line: usize = line_str.parse().unwrap_or(1);
                 let full_path = root.join(path_str);
-                match scout_code::slice::backward_slice_file(&full_path, target_line, var) {
+                match rekh_code::slice::backward_slice_file(&full_path, target_line, var) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
                     Err(e) => {
                         json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
@@ -522,7 +522,7 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                 let target = params.get("target").and_then(|v| v.as_str()).unwrap_or("");
                 let depth = params.get("depth").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
                 let s = store.lock().expect("lock poisoned");
-                match scout_code::impact::analyze_impact(s.conn(), target, depth, 0.05) {
+                match rekh_code::impact::analyze_impact(s.conn(), target, depth, 0.05) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
                     Err(e) => {
                         json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
@@ -531,7 +531,7 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
             }
             "graph" => {
                 let s = store.lock().expect("lock poisoned");
-                match scout_code::scc::analyze_scc(s.conn()) {
+                match rekh_code::scc::analyze_scc(s.conn()) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
                     Err(e) => {
                         json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })
@@ -550,7 +550,7 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
                 let full_path = root.join(file);
-                match scout_code::patch::apply_and_validate_patch(
+                match rekh_code::patch::apply_and_validate_patch(
                     &full_path,
                     diff,
                     validate_ast,
@@ -565,7 +565,7 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
             "contracts" => {
                 let target = params.get("target").and_then(|v| v.as_str()).unwrap_or("");
                 let full_path = root.join(target);
-                match scout_code::contracts::extract_contracts_file(&full_path) {
+                match rekh_code::contracts::extract_contracts_file(&full_path) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
                     Err(e) => {
                         json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e.to_string() } })

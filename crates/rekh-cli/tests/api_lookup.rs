@@ -3,10 +3,10 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout(root: &Path, cargo_home: &Path) -> Command {
+fn rekh(root: &Path, cargo_home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_rekh"));
     c.args(["--root", root.to_str().unwrap()])
-        .env("SCOUT_STORE", root.join(".scout"))
+        .env("REKH_STORE", root.join(".rekh"))
         .env("CARGO_HOME", cargo_home);
     c
 }
@@ -56,8 +56,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 "#;
     fs::write(root.join("Cargo.lock"), lock_content).unwrap();
 
-    // Execute `scout api fast_algo::hash_fast`
-    let mut cmd = scout(root, cargo_home);
+    // Execute `rekh api fast_algo::hash_fast`
+    let mut cmd = rekh(root, cargo_home);
     cmd.args(["api", "fast_algo::hash_fast"]);
     let out = cmd.output().unwrap();
     assert!(
@@ -107,7 +107,7 @@ version = "0.9.0"
 "#;
     fs::write(root.join("Cargo.lock"), lock_content).unwrap();
 
-    let mut cmd = scout(root, cargo_home);
+    let mut cmd = rekh(root, cargo_home);
     cmd.args(["--json", "api", "crypto_utils::verify_signature"]);
     let out = cmd.output().unwrap();
     assert!(out.status.success());
@@ -138,7 +138,7 @@ fn api_lookup_refuses_names_that_climb_out_of_dependency_dirs() {
     let home = tempdir().unwrap();
 
     for name in ["../../secret::leaked", "../secret", "/etc", "a\\b"] {
-        let out = scout(&root, home.path())
+        let out = rekh(&root, home.path())
             .args(["api", name])
             .output()
             .unwrap();
@@ -163,7 +163,7 @@ fn api_lookup_does_not_follow_symlinks_out_of_a_package() {
     std::os::unix::fs::symlink(&outside, pkg.join("link")).unwrap();
     let home = tempdir().unwrap();
 
-    let out = scout(&root, home.path())
+    let out = rekh(&root, home.path())
         .args(["api", "lib::escaped"])
         .output()
         .unwrap();
@@ -184,7 +184,7 @@ fn api_lookup_rust_prefix_does_not_match_sibling_crates() {
         fs::create_dir_all(&src).unwrap();
         fs::write(src.join("lib.rs"), format!("pub fn {f}() {{}}\n")).unwrap();
     }
-    let out = scout(d.path(), home.path())
+    let out = rekh(d.path(), home.path())
         .args(["api", "foo::real_item"])
         .output()
         .unwrap();
@@ -212,7 +212,7 @@ fn api_lookup_reports_python_dist_version_and_npm_lock_mismatch() {
         "def build_widget(size):\n    \"\"\"Build one.\"\"\"\n    return size\n",
     )
     .unwrap();
-    let out = scout(root, home.path())
+    let out = rekh(root, home.path())
         .args(["api", "widgetlib.build_widget", "--lang", "py"])
         .output()
         .unwrap();
@@ -229,7 +229,7 @@ fn api_lookup_reports_python_dist_version_and_npm_lock_mismatch() {
         r#"{"packages":{"node_modules/tinylib":{"version":"2.0.0"}}}"#,
     )
     .unwrap();
-    let out = scout(root, home.path())
+    let out = rekh(root, home.path())
         .args(["api", "tinylib::tiny", "--lang", "ts"])
         .output()
         .unwrap();

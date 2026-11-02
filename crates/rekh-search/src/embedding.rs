@@ -1,6 +1,6 @@
-//! Optional semantic embeddings for conceptual search in Scout.
+//! Optional semantic embeddings for conceptual search in Rekh.
 //!
-//! Kept behind an opt-in Cargo feature (`embeddings`) so the default Scout binary size
+//! Kept behind an opt-in Cargo feature (`embeddings`) so the default Rekh binary size
 //! (~31MB) and sub-15ms cold indexing time remain completely unaffected.
 
 #[cfg(feature = "embeddings")]

@@ -1,6 +1,6 @@
 use anyhow::Result;
-use scout_core::Lang;
-use scout_pack::simhash::{distance, simhash};
+use rekh_core::Lang;
+use rekh_pack::simhash::{distance, simhash};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ impl DupesReport {
 
             for loc in &grp.locations {
                 let line_str = format!("  {}:{} {}", loc.path, loc.line, loc.symbol);
-                let cost = scout_pack::tokens::count(&line_str) + 1;
+                let cost = rekh_pack::tokens::count(&line_str) + 1;
                 if cost > current_budget {
                     out.push("  ... remaining entries omitted".to_string());
                     return out.join("\n");

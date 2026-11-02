@@ -6,11 +6,11 @@
 
 use crate::runner::{self, RunOutput};
 use anyhow::{bail, Context, Result};
-use scout_code::mutator::{harvest_diff_mutants, kill_hint, parse_diff_ranges, splice_descending};
-use scout_core::research::{MutantCandidate, MutantStatus, MutationReport};
-use scout_core::Lang;
-use scout_pack::budget::{self, Candidate};
-use scout_store::{Store, WorkspaceRollbackGuard};
+use rekh_code::mutator::{harvest_diff_mutants, kill_hint, parse_diff_ranges, splice_descending};
+use rekh_core::research::{MutantCandidate, MutantStatus, MutationReport};
+use rekh_core::Lang;
+use rekh_pack::budget::{self, Candidate};
+use rekh_store::{Store, WorkspaceRollbackGuard};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -61,13 +61,13 @@ pub struct MutationOutcome {
 pub fn impacted_test_command(store: &Store, base_cmd: &str, changed_files: &[PathBuf]) -> String {
     let mut tests: Vec<String> = Vec::new();
     for file in changed_files {
-        if let Ok(rep) = scout_code::analyze_impact(store.conn(), &file.to_string_lossy(), 2, 0.1) {
+        if let Ok(rep) = rekh_code::analyze_impact(store.conn(), &file.to_string_lossy(), 2, 0.1) {
             tests.extend(rep.affected_tests);
         }
     }
     tests.sort();
     tests.dedup();
-    scout_code::build_impact_test_command(base_cmd, &tests)
+    rekh_code::build_impact_test_command(base_cmd, &tests)
 }
 
 /// Runs `git diff -U0` against `base_ref` in `root` (paths relative to `root`).
@@ -175,7 +175,7 @@ pub fn run_diff_mutation(store: Option<&Store>, opts: &MutateOptions) -> Result<
             .extension()
             .and_then(|e| e.to_str())
             .map_or(Lang::Other, Lang::from_extension);
-        let Some(language) = scout_code::get_language(lang) else {
+        let Some(language) = rekh_code::get_language(lang) else {
             continue;
         };
         let abs = opts.root.join(&rel);
@@ -350,14 +350,14 @@ pub fn render_survivors(
     let cands: Vec<Candidate> = lines
         .iter()
         .map(|l| Candidate {
-            tokens: scout_pack::tokens::count(l),
+            tokens: rekh_pack::tokens::count(l),
             score: 1.0,
             pinned: false,
         })
         .collect();
     let keep = budget::select(
         &cands,
-        budget_tokens.saturating_sub(scout_pack::tokens::count(&header)),
+        budget_tokens.saturating_sub(rekh_pack::tokens::count(&header)),
     );
     let mut out = header;
     let mut dropped = 0;
@@ -450,7 +450,7 @@ mod tests {
         let ranges = parse_diff_ranges(&diff);
         let mut parser = tree_sitter::Parser::new();
         parser
-            .set_language(&scout_code::get_language(Lang::Rust).unwrap())
+            .set_language(&rekh_code::get_language(Lang::Rust).unwrap())
             .unwrap();
         let tree = parser.parse(&original, None).unwrap();
         let ms = harvest_diff_mutants(
@@ -542,7 +542,7 @@ mod tests {
             end_byte: 1,
             original_text: "<".into(),
             replacement_text: "<=".into(),
-            operator: scout_core::research::MutationOperator::RelationalBoundary {
+            operator: rekh_core::research::MutationOperator::RelationalBoundary {
                 original: "<".into(),
                 mutated: "<=".into(),
             },
@@ -558,7 +558,7 @@ mod tests {
             elapsed_ms: 1,
         };
         let text = render_survivors(&report, &Default::default(), 120);
-        assert!(scout_pack::tokens::count(&text) <= 160, "{text}");
+        assert!(rekh_pack::tokens::count(&text) <= 160, "{text}");
         assert!(text.contains("over budget"));
     }
 }

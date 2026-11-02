@@ -1,8 +1,8 @@
-use scout_code::index_code;
-use scout_core::Provenance;
-use scout_index::Index;
-use scout_search::{search_scoped, LexicalIndex};
-use scout_store::Store;
+use rekh_code::index_code;
+use rekh_core::Provenance;
+use rekh_index::Index;
+use rekh_search::{search_scoped, LexicalIndex};
+use rekh_store::Store;
 use std::fs;
 use tempfile::tempdir;
 
@@ -102,7 +102,7 @@ fn test_conceptual_synonym_search() {
     lex.build_index(&store, root).unwrap();
 
     // Conceptual query "auth": expands with "login", "token", "credential"
-    let res = scout_search::search(root, "auth", 10, 2000, false).unwrap();
+    let res = rekh_search::search(root, "auth", 10, 2000, false).unwrap();
     assert!(
         !res.items.is_empty(),
         "conceptual query 'auth' must retrieve session.rs via synonym expansion"

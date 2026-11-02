@@ -106,19 +106,19 @@ pub fn tokenize_code(text: &str, out: &mut Vec<Token>, pos: &mut usize) {
 fn is_word_char(c: char) -> bool {
     c.is_ascii_alphanumeric()
         || c == '_'
-        || (!c.is_ascii() && (c.is_alphanumeric() || scout_core::text::is_word_mark(c)))
+        || (!c.is_ascii() && (c.is_alphanumeric() || rekh_core::text::is_word_mark(c)))
 }
 
 /// Non-ASCII words (Arabic, Cyrillic, accented Latin, CJK...). Arabic is normalized and stemmed
 /// to a single term so `المكتبات`, `مكتبة` and `مكتبه` all meet; stopwords are dropped. One token
 /// per word matters: the query parser turns a multi-token word into a phrase that cannot match.
 fn emit_unicode_word(word: &str, start: usize, end: usize, out: &mut Vec<Token>, pos: &mut usize) {
-    let text = if scout_core::text::has_arabic(word) {
-        let norm = scout_core::text::normalize_arabic(word);
-        if norm.is_empty() || scout_core::text::is_arabic_stopword(&norm) {
+    let text = if rekh_core::text::has_arabic(word) {
+        let norm = rekh_core::text::normalize_arabic(word);
+        if norm.is_empty() || rekh_core::text::is_arabic_stopword(&norm) {
             return;
         }
-        scout_core::text::light_stem(&norm)
+        rekh_core::text::light_stem(&norm)
     } else {
         word.to_lowercase()
     };

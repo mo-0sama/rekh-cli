@@ -1,9 +1,9 @@
 //! Golden tests for the languages added after the original six
 //! (Java, C, C++, Kotlin, Ruby, PHP): symbols, skeleton, outline, contracts and slicing.
 
-use scout_code::{backward_slice, extract_contracts, extract_symbols, skeleton};
-use scout_core::Lang;
-use scout_store::Store;
+use rekh_code::{backward_slice, extract_contracts, extract_symbols, skeleton};
+use rekh_core::Lang;
+use rekh_store::Store;
 use std::fs;
 use std::path::Path;
 
@@ -68,7 +68,7 @@ fn check(case: &Case) {
     // 3. outline produces expandable handles
     let tmp = tempfile::tempdir().unwrap();
     let store = Store::open(tmp.path()).unwrap();
-    let outline = scout_code::outline_file(Path::new(case.fixture), &content, Some(&store), 1500)
+    let outline = rekh_code::outline_file(Path::new(case.fixture), &content, Some(&store), 1500)
         .unwrap_or_else(|e| panic!("{:?}: outline failed: {e}", case.lang));
     assert!(
         outline.handles_count > 0,

@@ -29,13 +29,13 @@ impl McpServer {
             .and_then(Value::as_str)
             .map(String::from);
 
-        let req = scout_core::heal::HealRequest {
+        let req = rekh_core::heal::HealRequest {
             targets: Vec::new(),
             enabled_channels: vec![
-                scout_core::heal::DiagnosticChannel::CompilerSuggestion,
-                scout_core::heal::DiagnosticChannel::MissingImport,
-                scout_core::heal::DiagnosticChannel::MemberTypo,
-                scout_core::heal::DiagnosticChannel::Formatter,
+                rekh_core::heal::DiagnosticChannel::CompilerSuggestion,
+                rekh_core::heal::DiagnosticChannel::MissingImport,
+                rekh_core::heal::DiagnosticChannel::MemberTypo,
+                rekh_core::heal::DiagnosticChannel::Formatter,
             ],
             max_iterations,
             dry_run,
@@ -43,9 +43,9 @@ impl McpServer {
             session_id: None,
         };
         let store = Store::open(&self.root).ok();
-        let report = scout_shell::heal::execute_heal_in(&self.root, req, store.as_ref())?;
+        let report = rekh_shell::heal::execute_heal_in(&self.root, req, store.as_ref())?;
         let summary = format!(
-            "### Scout Heal Report\n- Initial errors: {}\n- Final errors: {}\n- Fixes applied: {}\n- Rolled back: {}\n- Elapsed: {}ms",
+            "### Rekh Heal Report\n- Initial errors: {}\n- Final errors: {}\n- Fixes applied: {}\n- Rolled back: {}\n- Elapsed: {}ms",
             report.initial_error_count,
             report.final_error_count,
             report.applied_fixes.len(),

@@ -1,4 +1,4 @@
-use scout_store::{resolve_store_dir, Store};
+use rekh_store::{resolve_store_dir, Store};
 use std::process::Command;
 use tempfile::tempdir;
 
@@ -58,5 +58,5 @@ fn test_worktree_resolves_store_to_main_tree() {
         .canonicalize()
         .unwrap_or_else(|_| store.dir().to_path_buf());
     assert_eq!(store_dir_canon, expected_store);
-    assert!(expected_store.join("scout.db").exists());
+    assert!(expected_store.join("rekh.db").exists());
 }

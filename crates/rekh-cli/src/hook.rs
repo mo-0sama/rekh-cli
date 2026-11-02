@@ -9,7 +9,7 @@ const HOOK_MARKER: &str = "rekh hook rewrite";
 /// Pre-rename marker; still recognised so old installs can be detected and removed.
 const LEGACY_HOOK_MARKER: &str = "rekh hook rewrite";
 /// Backup content meaning "settings.json did not exist before `rekh hook install`".
-const ABSENT_MARKER: &str = "__SCOUT_ABSENT__";
+const ABSENT_MARKER: &str = "__REKH_ABSENT__";
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum HookAction {
@@ -94,7 +94,7 @@ pub fn rewrite_command(command: &str, budget: usize) -> Option<String> {
     let tokens: Vec<&str> = rest.split_whitespace().collect();
     let first = *tokens.first()?;
 
-    if first == "scout" || first == "rekh" {
+    if first == "rekh" || first == "rekh" {
         return None;
     }
 
@@ -162,7 +162,7 @@ fn rewrite_cat(command: &str, cwd: Option<&std::path::Path>, budget: usize) -> O
     let wanted = matches!(
         ext.as_deref(),
         Some("json" | "jsonl" | "ndjson" | "csv" | "tsv" | "log")
-    ) || scout_read::lock::is_lockfile(name);
+    ) || rekh_read::lock::is_lockfile(name);
     if !wanted {
         return None;
     }
@@ -224,9 +224,9 @@ pub fn handle_rewrite(input: &str, budget: usize, auto_allow: bool) -> Result<Op
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": decision,
-            "permissionDecisionReason": "Scout wraps this command to return compact, token-budgeted output.",
+            "permissionDecisionReason": "Rekh wraps this command to return compact, token-budgeted output.",
             "updatedInput": updated,
-            "additionalContext": "Rewritten by Scout to provide compact token-budgeted output."
+            "additionalContext": "Rewritten by Rekh to provide compact token-budgeted output."
         }
     }))?))
 }
@@ -243,15 +243,15 @@ fn hook_command(budget: usize, auto_allow: bool) -> String {
     cmd
 }
 
-fn is_scout_entry(hook: &Value) -> bool {
+fn is_rekh_entry(hook: &Value) -> bool {
     hook.get("command")
         .and_then(|c| c.as_str())
         .is_some_and(|c| c.contains(HOOK_MARKER) || c.contains(LEGACY_HOOK_MARKER))
 }
 
-/// Remove scout's entry from `PreToolUse`. Containers that this emptied are pruned; anything the
+/// Remove rekh's entry from `PreToolUse`. Containers that this emptied are pruned; anything the
 /// user put there is left alone. Returns whether an entry was removed.
-fn remove_scout_entries(doc: &mut Value) -> bool {
+fn remove_rekh_entries(doc: &mut Value) -> bool {
     let mut removed = false;
     let Some(hooks) = doc.get_mut("hooks").and_then(|h| h.as_object_mut()) else {
         return false;
@@ -263,7 +263,7 @@ fn remove_scout_entries(doc: &mut Value) -> bool {
                 return true;
             };
             let before = inner.len();
-            inner.retain(|h| !is_scout_entry(h));
+            inner.retain(|h| !is_rekh_entry(h));
             let touched = inner.len() != before;
             removed |= touched;
             !(touched && inner.is_empty())
@@ -281,9 +281,9 @@ fn remove_scout_entries(doc: &mut Value) -> bool {
     removed
 }
 
-/// Add (or replace) scout's entry under the `Bash` matcher of `PreToolUse`.
-fn add_scout_entry(doc: &mut Value, budget: usize, auto_allow: bool) {
-    remove_scout_entries(doc);
+/// Add (or replace) rekh's entry under the `Bash` matcher of `PreToolUse`.
+fn add_rekh_entry(doc: &mut Value, budget: usize, auto_allow: bool) {
+    remove_rekh_entries(doc);
     if !doc.is_object() {
         *doc = json!({});
     }
@@ -333,7 +333,7 @@ pub fn install_hook(
 ) -> Result<()> {
     if print_only {
         let mut snippet = json!({});
-        add_scout_entry(&mut snippet, budget, auto_allow);
+        add_rekh_entry(&mut snippet, budget, auto_allow);
         println!("{}", serde_json::to_string_pretty(&snippet)?);
         return Ok(());
     }
@@ -368,7 +368,7 @@ pub fn install_hook(
         json!({})
     };
 
-    add_scout_entry(&mut doc, budget, auto_allow);
+    add_rekh_entry(&mut doc, budget, auto_allow);
 
     fs::write(settings_path, serde_json::to_string_pretty(&doc)?)?;
     println!("Installed rekh hook in {}", settings_path.display());
@@ -378,7 +378,7 @@ pub fn install_hook(
     Ok(())
 }
 
-/// Remove only scout's own entry. Settings the user changed after install are preserved.
+/// Remove only rekh's own entry. Settings the user changed after install are preserved.
 /// If nothing else differs from the pre-install state, the original bytes are restored.
 pub fn uninstall_hook(settings_path: &Path) -> Result<()> {
     let backup_path = settings_path.with_extension("json.rekh-bak");
@@ -396,11 +396,11 @@ pub fn uninstall_hook(settings_path: &Path) -> Result<()> {
             settings_path.display()
         )
     })?;
-    let removed = remove_scout_entries(&mut doc);
+    let removed = remove_rekh_entries(&mut doc);
 
     match backup.as_deref() {
         Some(ABSENT_MARKER) if doc == json!({}) => {
-            // scout created the file and nothing else lives in it.
+            // rekh created the file and nothing else lives in it.
             fs::remove_file(settings_path)?;
             let _ = fs::remove_file(&backup_path);
             println!(
@@ -579,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn test_remove_scout_entries_keeps_user_hooks() {
+    fn test_remove_rekh_entries_keeps_user_hooks() {
         let mut doc = json!({
             "hooks": { "PreToolUse": [
                 { "matcher": "Bash", "hooks": [
@@ -589,7 +589,7 @@ mod tests {
                 { "matcher": "Edit", "hooks": [{ "type": "command", "command": "fmt" }] }
             ]}
         });
-        assert!(remove_scout_entries(&mut doc));
+        assert!(remove_rekh_entries(&mut doc));
         assert_eq!(
             doc["hooks"]["PreToolUse"][0]["hooks"]
                 .as_array()
@@ -605,10 +605,10 @@ mod tests {
     }
 
     #[test]
-    fn test_add_scout_entry_replaces_instead_of_duplicating() {
+    fn test_add_rekh_entry_replaces_instead_of_duplicating() {
         let mut doc = json!({});
-        add_scout_entry(&mut doc, 800, false);
-        add_scout_entry(&mut doc, 1200, true);
+        add_rekh_entry(&mut doc, 800, false);
+        add_rekh_entry(&mut doc, 1200, true);
         let hooks = doc["hooks"]["PreToolUse"][0]["hooks"].as_array().unwrap();
         assert_eq!(hooks.len(), 1);
         assert_eq!(

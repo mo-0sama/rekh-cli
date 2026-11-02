@@ -3,16 +3,16 @@
 //! Every probe is a single call to a helper (`__rekh_trace`) that is appended to (or, for Go,
 //! imported into) the instrumented file. The helper enforces the in-process event cap
 //! (`REKH_TRACE_CAP`, default 250) and writes one JSON object per line to the file named by
-//! `REKH_TRACE_FILE` (falling back to `SCOUT_TRACE_FILE`); when no file is configured it
+//! `REKH_TRACE_FILE` (falling back to `REKH_TRACE_FILE`); when no file is configured it
 //! writes `[REKH_TRACE] {json}` to stderr instead.
 //!
 //! Supported languages: Rust, Python, TypeScript/TSX/JavaScript, Go and C#.
 
 use anyhow::{anyhow, Result};
-use scout_core::Lang;
+use rekh_core::Lang;
 use tree_sitter::{Node, Parser};
 
-/// Default in-process event cap, mirrored by `scout_shell::trace_runner::MAX_TRACE_EVENTS`.
+/// Default in-process event cap, mirrored by `rekh_shell::trace_runner::MAX_TRACE_EVENTS`.
 pub const DEFAULT_TRACE_CAP: usize = 250;
 
 /// Marker prefix used by the stderr fallback transport.
@@ -429,7 +429,7 @@ fn __rekh_trace(line: u32, kind: &str, variable: Option<&str>, value: Option<Str
         line, kind, q(variable.map(str::to_string)), q(value),
         iteration.map(|i| i.to_string()).unwrap_or_else(|| "null".to_string())
     );
-    match std::env::var("REKH_TRACE_FILE").or_else(|_| std::env::var("SCOUT_TRACE_FILE")) {
+    match std::env::var("REKH_TRACE_FILE").or_else(|_| std::env::var("REKH_TRACE_FILE")) {
         Ok(p) => {
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
                 let _ = writeln!(f, "{}", json);
@@ -452,7 +452,7 @@ def __rekh_trace(line, kind, variable, value, iteration):
         return
     rec = json.dumps({"line": line, "kind": kind, "variable": variable,
                       "value": None if value is None else str(value), "iteration": iteration})
-    path = os.environ.get("REKH_TRACE_FILE") or os.environ.get("SCOUT_TRACE_FILE")
+    path = os.environ.get("REKH_TRACE_FILE") or os.environ.get("REKH_TRACE_FILE")
     if path:
         with open(path, "a") as f:
             f.write(rec + "\n")
@@ -474,7 +474,7 @@ function __rekh_trace(line, kind, variable, value, iteration) {
     if (typeof value === 'string') { v = value; } else { try { v = JSON.stringify(value); } catch (e) { v = String(value); } }
   }
   var rec = JSON.stringify({ line: line, kind: kind, variable: variable, value: v, iteration: iteration });
-  var path = env.REKH_TRACE_FILE || env.SCOUT_TRACE_FILE;
+  var path = env.REKH_TRACE_FILE || env.REKH_TRACE_FILE;
   var req = g.require || (g.process && g.process.mainModule ? g.process.mainModule.require : undefined);
   if (path && req) { req('fs').appendFileSync(path, rec + '\n'); }
   else { g.console.error('[REKH_TRACE] ' + rec); }
@@ -495,7 +495,7 @@ function __rekh_trace(line: number, kind: string, variable: string | null, value
     if (typeof value === 'string') { v = value; } else { try { v = JSON.stringify(value); } catch (e) { v = String(value); } }
   }
   const rec: string = JSON.stringify({ line, kind, variable, value: v, iteration });
-  const path: string | undefined = env.REKH_TRACE_FILE || env.SCOUT_TRACE_FILE;
+  const path: string | undefined = env.REKH_TRACE_FILE || env.REKH_TRACE_FILE;
   const req: any = g.require || (g.process && g.process.mainModule ? g.process.mainModule.require : undefined);
   if (path && req) { req('fs').appendFileSync(path, rec + '\n'); }
   else { g.console.error('[REKH_TRACE] ' + rec); }
@@ -516,7 +516,7 @@ internal static class __RekhTrace
         if (System.Threading.Interlocked.Increment(ref _n) > cap) return;
         string Q(string s) => s == null ? "null" : "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "") + "\"";
         string rec = "{\"line\": " + line + ", \"kind\": \"" + kind + "\", \"variable\": " + Q(variable) + ", \"value\": " + Q(value) + ", \"iteration\": " + (iteration < 0 ? "null" : iteration.ToString()) + "}";
-        string path = System.Environment.GetEnvironmentVariable("REKH_TRACE_FILE") ?? System.Environment.GetEnvironmentVariable("SCOUT_TRACE_FILE");
+        string path = System.Environment.GetEnvironmentVariable("REKH_TRACE_FILE") ?? System.Environment.GetEnvironmentVariable("REKH_TRACE_FILE");
         if (!string.IsNullOrEmpty(path))
         {
             lock (_gate) { System.IO.File.AppendAllText(path, rec + "\n"); }
@@ -552,7 +552,7 @@ func __rekh_trace(line int, kind string, variable string, value string, iteratio
 	rec := __rekh_fmt.Sprintf("{\"line\": %d, \"kind\": %s, \"variable\": %s, \"value\": %s, \"iteration\": %s}", line, q(kind), varJSON, q(value), iterJSON)
 	path := __rekh_os.Getenv("REKH_TRACE_FILE")
 	if path == "" {
-		path = __rekh_os.Getenv("SCOUT_TRACE_FILE")
+		path = __rekh_os.Getenv("REKH_TRACE_FILE")
 	}
 	if path != "" {
 		if f, err := __rekh_os.OpenFile(path, __rekh_os.O_APPEND|__rekh_os.O_CREATE|__rekh_os.O_WRONLY, 0o644); err == nil {

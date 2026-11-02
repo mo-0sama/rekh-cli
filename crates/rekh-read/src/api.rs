@@ -58,7 +58,7 @@ impl ApiLookupOutput {
                 let doc_lines: Vec<&str> = item.doc.lines().collect();
                 let mut kept_doc = Vec::new();
                 for l in doc_lines {
-                    let cost = scout_pack::tokens::count(l) + 1;
+                    let cost = rekh_pack::tokens::count(l) + 1;
                     if cost > current_budget {
                         break;
                     }

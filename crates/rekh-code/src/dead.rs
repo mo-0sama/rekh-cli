@@ -6,8 +6,8 @@
 
 use anyhow::Result;
 use ignore::WalkBuilder;
-use scout_core::Lang;
-use scout_store::snapshot::WorkspaceRollbackGuard;
+use rekh_core::Lang;
+use rekh_store::snapshot::WorkspaceRollbackGuard;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;

@@ -39,12 +39,12 @@ impl McpServer {
                 } else {
                     full_o.clone()
                 };
-                scout_code::merge_3way_files(&full_b, &full_o, &full_t, Some(&full_file))?
+                rekh_code::merge_3way_files(&full_b, &full_o, &full_t, Some(&full_file))?
             } else {
-                scout_code::merge_branches(&full_file, o, t, Some(&full_file), &self.root)?
+                rekh_code::merge_branches(&full_file, o, t, Some(&full_file), &self.root)?
             }
         } else {
-            scout_code::merge_conflicted_file(&full_file)?
+            rekh_code::merge_conflicted_file(&full_file)?
         };
 
         let summary = format!(

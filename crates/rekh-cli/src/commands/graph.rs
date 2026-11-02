@@ -9,7 +9,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         unreachable!("dispatched by variant");
     };
     let store = Store::open(&root)?;
-    let scc_report = scout_code::analyze_scc(store.conn())?;
+    let scc_report = rekh_code::analyze_scc(store.conn())?;
     match action {
         GraphAction::Scc => {
             if cli.json {

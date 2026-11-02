@@ -3,11 +3,11 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout(root: &Path, args: &[&str]) -> String {
+fn rekh(root: &Path, args: &[&str]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_rekh"))
         .args(["--root", root.to_str().unwrap()])
         .args(args)
-        .env("SCOUT_STORE", root.join(".scout"))
+        .env("REKH_STORE", root.join(".rekh"))
         .output()
         .unwrap();
     assert!(
@@ -42,7 +42,7 @@ fn setup() -> tempfile::TempDir {
         })
         .collect();
     fs::write(r.join("out.json"), format!("[{}]", rows.join(","))).unwrap();
-    scout(r, &["index"]);
+    rekh(r, &["index"]);
     d
 }
 
@@ -50,7 +50,7 @@ fn setup() -> tempfile::TempDir {
 fn definition_questions_in_english_and_arabic() {
     let d = setup();
     for q in ["where is parse_config defined", "أين تم تعريف parse_config"] {
-        let t = scout(d.path(), &["ask", q]);
+        let t = rekh(d.path(), &["ask", q]);
         assert!(
             t.contains("src/lib.rs:1 parse_config (function)"),
             "{q}:\n{t}"
@@ -66,7 +66,7 @@ fn caller_questions_in_english_and_arabic() {
         ("where is parse_config used", "4 references in 2 file(s)"),
         ("من يستدعي parse_config", "4 مرجع في 2 ملف"),
     ] {
-        let t = scout(d.path(), &["ask", q]);
+        let t = rekh(d.path(), &["ask", q]);
         assert!(t.contains(head), "{q}:\n{t}");
         assert!(
             t.contains("src/lib.rs:6") && t.contains("src/lib.rs:10"),
@@ -78,12 +78,12 @@ fn caller_questions_in_english_and_arabic() {
 #[test]
 fn test_coverage_question() {
     let d = setup();
-    let t = scout(d.path(), &["ask", "what tests cover parse_config"]);
+    let t = rekh(d.path(), &["ask", "what tests cover parse_config"]);
     assert!(t.contains("tests/cfg.rs"), "{t}");
     assert!(t.contains("test file(s) reference parse_config"), "{t}");
 
     // An Arabic question gets the Arabic frame; paths and names are untouched.
-    let ar = scout(d.path(), &["ask", "ما الاختبارات التي تغطي parse_config"]);
+    let ar = rekh(d.path(), &["ask", "ما الاختبارات التي تغطي parse_config"]);
     assert!(ar.contains("ملف اختبار يشير إلى parse_config"), "{ar}");
     assert!(ar.contains("tests/cfg.rs"), "{ar}");
 }
@@ -92,22 +92,22 @@ fn test_coverage_question() {
 fn row_count_questions_with_and_without_filter() {
     let d = setup();
     assert_eq!(
-        scout(d.path(), &["ask", "how many rows in out.json"]).trim(),
+        rekh(d.path(), &["ask", "how many rows in out.json"]).trim(),
         "50 rows in out.json"
     );
-    let t = scout(
+    let t = rekh(
         d.path(),
         &["ask", "how many rows where status=failed in out.json"],
     );
     assert_eq!(t.trim(), "10 of 50 rows in out.json where status == failed");
-    let ar = scout(
+    let ar = rekh(
         d.path(),
         &["ask", "كم عدد الصفوف في out.json حيث status=ok"],
     );
     assert_eq!(ar.trim(), "40 من 50 صف في out.json حيث status == ok");
-    let ar_total = scout(d.path(), &["ask", "كم عدد الصفوف في out.json"]);
+    let ar_total = rekh(d.path(), &["ask", "كم عدد الصفوف في out.json"]);
     assert_eq!(ar_total.trim(), "50 صف في out.json");
-    let num = scout(d.path(), &["ask", "how many rows in out.json where id=7"]);
+    let num = rekh(d.path(), &["ask", "how many rows in out.json where id=7"]);
     assert!(num.contains("1 of 50"), "{num}");
 }
 
@@ -115,13 +115,13 @@ fn row_count_questions_with_and_without_filter() {
 fn unanswerable_questions_say_so_and_fall_back() {
     let d = setup();
     let v: serde_json::Value =
-        serde_json::from_str(&scout(d.path(), &["--json", "ask", "why is the sky blue"])).unwrap();
+        serde_json::from_str(&rekh(d.path(), &["--json", "ask", "why is the sky blue"])).unwrap();
     assert_eq!(v["deterministic"], false);
     assert_eq!(v["kind"], "fallback");
     assert!(v["text"].as_str().unwrap().starts_with("not answerable"));
 
     let v: serde_json::Value =
-        serde_json::from_str(&scout(d.path(), &["--json", "ask", "لماذا السماء زرقاء"])).unwrap();
+        serde_json::from_str(&rekh(d.path(), &["--json", "ask", "لماذا السماء زرقاء"])).unwrap();
     assert_eq!(v["kind"], "fallback");
     assert!(
         v["text"].as_str().unwrap().starts_with("لا يمكن الإجابة"),
@@ -129,7 +129,7 @@ fn unanswerable_questions_say_so_and_fall_back() {
     );
 
     // A recognised intent whose subject is not in the index must not be answered.
-    let v: serde_json::Value = serde_json::from_str(&scout(
+    let v: serde_json::Value = serde_json::from_str(&rekh(
         d.path(),
         &["--json", "ask", "who calls nonexistent_function"],
     ))
@@ -140,7 +140,7 @@ fn unanswerable_questions_say_so_and_fall_back() {
 #[test]
 fn ask_cannot_read_data_files_outside_the_workspace() {
     let d = setup();
-    let t = scout(
+    let t = rekh(
         d.path(),
         &["--json", "ask", "how many rows in /etc/passwd.json"],
     );

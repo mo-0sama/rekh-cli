@@ -3,10 +3,10 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout(root: &Path) -> Command {
+fn rekh(root: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_rekh"));
     c.args(["--root", root.to_str().unwrap()])
-        .env("SCOUT_STORE", root.join(".scout"));
+        .env("REKH_STORE", root.join(".rekh"));
     c
 }
 
@@ -54,7 +54,7 @@ pub fn apply_user_rebate(initial_amount: f64, membership_level: u32, voucher_fla
     fs::write(src.join("a.rs"), fn_a).unwrap();
     fs::write(src.join("b.rs"), fn_b).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["dupes"]);
     let out = cmd.output().unwrap();
     assert!(
@@ -106,7 +106,7 @@ pub fn execute_workflow() -> i32 {
     fs::write(src.join("helpers.rs"), helpers_code).unwrap();
     fs::write(src.join("app.rs"), app_code).unwrap();
 
-    let mut cmd = scout(root);
+    let mut cmd = rekh(root);
     cmd.args(["unused"]);
     let out = cmd.output().unwrap();
     assert!(

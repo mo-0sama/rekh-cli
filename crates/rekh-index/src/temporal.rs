@@ -1,6 +1,6 @@
 use anyhow::Result;
 use rusqlite::{params, Connection};
-use scout_store::Store;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;

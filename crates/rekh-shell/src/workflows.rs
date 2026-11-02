@@ -9,9 +9,9 @@ use crate::mutate_runner::{
 use crate::runner;
 use crate::RunReport;
 use anyhow::{bail, Result};
-use scout_code::anti_cheat::{is_test_path, now_ms, record_green_test_run};
-use scout_code::mutator::parse_diff_ranges;
-use scout_store::Store;
+use rekh_code::anti_cheat::{is_test_path, now_ms, record_green_test_run};
+use rekh_code::mutator::parse_diff_ranges;
+use rekh_store::Store;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -166,7 +166,7 @@ pub fn auto_localize_targets(
             push(&mut out, &p, &name);
         }
     }
-    if let Ok(diff) = scout_code::compute_symbol_diff(root, None, Some(conn)) {
+    if let Ok(diff) = rekh_code::compute_symbol_diff(root, None, Some(conn)) {
         for item in diff.modified.iter().chain(diff.added.iter()) {
             if item.kind == "function" || item.kind == "method" {
                 push(&mut out, &item.path, &item.name);

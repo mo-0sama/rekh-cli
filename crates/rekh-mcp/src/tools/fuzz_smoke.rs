@@ -29,12 +29,12 @@ impl McpServer {
             .and_then(|v| v.as_u64())
             .unwrap_or(50);
 
-        let _opts = scout_shell::fuzz_smoke::FuzzOptions {
+        let _opts = rekh_shell::fuzz_smoke::FuzzOptions {
             cwd: self.root.clone(),
             per_case_timeout: std::time::Duration::from_millis(timeout_ms),
             overall_timeout: std::time::Duration::from_millis(10000),
         };
-        let report = scout_shell::fuzz_smoke::execute_fuzz_smoke(target_spec)?;
+        let report = rekh_shell::fuzz_smoke::execute_fuzz_smoke(target_spec)?;
         let summary = report.to_markdown();
         let val = serde_json::to_value(&report)?;
         Ok((summary, val))

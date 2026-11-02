@@ -9,7 +9,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     let Cmd::Eval { tasks, budget } = cmd else {
         unreachable!("dispatched by variant");
     };
-    let budget = scout_core::resolve_budget(budget, "eval", config, 2000);
+    let budget = rekh_core::resolve_budget(budget, "eval", config, 2000);
     let tasks_path = tasks
         .or_else(|| {
             let p1 = root.join("engine/eval/tasks.toml");
@@ -82,7 +82,7 @@ pub(crate) fn run_eval(
     let mut facts_met_count = 0;
     let mut routing_correct_count = 0;
 
-    let all_recipes = scout_recipes::load_all_recipes(root);
+    let all_recipes = rekh_recipes::load_all_recipes(root);
 
     for t in &tasks {
         // Compute naive baseline by counting real tokens in naive_files and naive_commands
@@ -96,7 +96,7 @@ pub(crate) fn run_eval(
                     e
                 )
             })?;
-            naive_tokens += scout_pack::tokens::count(&content);
+            naive_tokens += rekh_pack::tokens::count(&content);
         }
         for cmd in &t.naive_commands {
             let output = std::process::Command::new("sh")
@@ -106,7 +106,7 @@ pub(crate) fn run_eval(
                 .output()
                 .map_err(|e| anyhow!("eval error: naive command '{}' failed: {}", cmd, e))?;
             let text = String::from_utf8_lossy(&output.stdout);
-            naive_tokens += scout_pack::tokens::count(&text);
+            naive_tokens += rekh_pack::tokens::count(&text);
         }
         if naive_tokens == 0 && t.naive_tokens > 0 {
             naive_tokens = t.naive_tokens;
@@ -121,7 +121,7 @@ pub(crate) fn run_eval(
 
         // Run with forced recipe if explicitly specified, otherwise exercise intent routing
         let (selected_recipe, brief) = if let Some(ref forced) = t.recipe {
-            let b = scout_recipes::run_recipe_or_route(
+            let b = rekh_recipes::run_recipe_or_route(
                 root,
                 &t.query,
                 Some(forced),
@@ -129,10 +129,10 @@ pub(crate) fn run_eval(
                 false,
             )
             .unwrap_or_else(|e| {
-                let section = scout_core::Section {
+                let section = rekh_core::Section {
                     title: "Error".to_string(),
                     stable: false,
-                    items: vec![scout_core::Item::new(
+                    items: vec![rekh_core::Item::new(
                         format!("Error evaluating task: {}", e),
                         1.0,
                     )],
@@ -143,11 +143,11 @@ pub(crate) fn run_eval(
             });
             (forced.clone(), b)
         } else {
-            let chosen = match scout_recipes::route_intent(&t.query, &all_recipes) {
-                scout_recipes::RouteDecision::Selected { recipe, .. } => recipe.name,
-                scout_recipes::RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
+            let chosen = match rekh_recipes::route_intent(&t.query, &all_recipes) {
+                rekh_recipes::RouteDecision::Selected { recipe, .. } => recipe.name,
+                rekh_recipes::RouteDecision::Ambiguous { .. } => "ambiguous".to_string(),
             };
-            let b = scout_recipes::run_recipe_or_route(
+            let b = rekh_recipes::run_recipe_or_route(
                 root,
                 &t.query,
                 if chosen == "ambiguous" {
@@ -159,10 +159,10 @@ pub(crate) fn run_eval(
                 false,
             )
             .unwrap_or_else(|e| {
-                let section = scout_core::Section {
+                let section = rekh_core::Section {
                     title: "Error".to_string(),
                     stable: false,
-                    items: vec![scout_core::Item::new(
+                    items: vec![rekh_core::Item::new(
                         format!("Error evaluating task: {}", e),
                         1.0,
                     )],
@@ -184,7 +184,7 @@ pub(crate) fn run_eval(
         }
 
         let rendered = render_brief(&brief, format);
-        let brief_tokens = scout_pack::tokens::count(&rendered);
+        let brief_tokens = rekh_pack::tokens::count(&rendered);
 
         // Fact matching runs on the rendered Brief minus its title line (# Brief: <query>)
         let rendered_body = match rendered.find('\n') {
@@ -251,9 +251,9 @@ pub(crate) fn run_eval(
             })
         );
     } else {
-        println!("### Scout Token-Savings & Fact-Retention Evaluation");
+        println!("### Rekh Token-Savings & Fact-Retention Evaluation");
         println!();
-        println!("| Task ID | Recipe | Route Match | Naive Tokens | Scout Tokens | Reduction | Key Facts Present |");
+        println!("| Task ID | Recipe | Route Match | Naive Tokens | Rekh Tokens | Reduction | Key Facts Present |");
         println!("|---|---|---|---|---|---|---|");
         for r in &results {
             let facts_str = if r.facts_met {
@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn test_eval_expected_facts_do_not_leak_from_task_query() {
         let cwd = std::env::current_dir().unwrap();
-        let root = scout_core::find_root(&cwd);
+        let root = rekh_core::find_root(&cwd);
         let tasks_path = root.join("engine/eval/tasks.toml");
         assert!(
             tasks_path.exists(),

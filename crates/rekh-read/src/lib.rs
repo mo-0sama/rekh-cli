@@ -1,4 +1,4 @@
-//! `scout read`: one command that picks the cheapest faithful view of a file.
+//! `rekh read`: one command that picks the cheapest faithful view of a file.
 //!
 //! lockfile → package summary; binary → refusal; JSON/NDJSON/CSV → shape + sampled rows;
 //! minified → refusal; code → outline with expand handles; markdown → heading tree;
@@ -13,9 +13,9 @@ pub mod logs;
 pub mod schema;
 
 use anyhow::{anyhow, Context, Result};
-use scout_core::Lang;
-use scout_pack::tokens::count;
-use scout_store::Store;
+use rekh_core::Lang;
+use rekh_pack::tokens::count;
+use rekh_store::Store;
 use serde::Serialize;
 use std::path::Path;
 
@@ -70,9 +70,9 @@ fn data_extension(path: &Path) -> bool {
 }
 
 fn shape_plus_rows(text: &str, budget: usize) -> Result<String> {
-    let whole = scout_data::process(
+    let whole = rekh_data::process(
         text,
-        &scout_data::Options {
+        &rekh_data::Options {
             budget,
             ..Default::default()
         },
@@ -81,18 +81,18 @@ fn shape_plus_rows(text: &str, budget: usize) -> Result<String> {
         return Ok(whole.text);
     }
     let shape_budget = (budget * 3 / 10).clamp(60, 600);
-    let shape = scout_data::process(
+    let shape = rekh_data::process(
         text,
-        &scout_data::Options {
+        &rekh_data::Options {
             budget: shape_budget,
             shape: true,
             ..Default::default()
         },
     )?;
     let rest = budget.saturating_sub(shape.tokens + 12).max(80);
-    let rows = scout_data::process(
+    let rows = rekh_data::process(
         text,
-        &scout_data::Options {
+        &rekh_data::Options {
             budget: rest,
             ..Default::default()
         },
@@ -134,7 +134,7 @@ fn view(
         ));
     }
     if Lang::from_path(path) != Lang::Other {
-        let res = scout_code::outline_target(path, root, store, opts.budget)?;
+        let res = rekh_code::outline_target(path, root, store, opts.budget)?;
         let note = if is_generated(content) {
             "# generated file\n"
         } else {
@@ -156,7 +156,7 @@ fn view(
         if let Some(q) = opts.query {
             return Ok((
                 "doc",
-                scout_web::reduce::reduce_markdown(content, Some(q), opts.budget),
+                rekh_web::reduce::reduce_markdown(content, Some(q), opts.budget),
             ));
         }
         if let Some(t) = docs::outline_markdown(content, opts.budget) {
@@ -174,7 +174,7 @@ fn view(
     };
     Ok((
         kind,
-        scout_pack::compress::compress(&collapsed, opts.budget).text,
+        rekh_pack::compress::compress(&collapsed, opts.budget).text,
     ))
 }
 
@@ -207,7 +207,7 @@ pub fn read_path(
 ) -> Result<Read> {
     let resolved = resolve_in_root(path, root)?;
     if resolved.is_dir() {
-        let res = scout_code::outline_target(&resolved, root, store, opts.budget)?;
+        let res = rekh_code::outline_target(&resolved, root, store, opts.budget)?;
         let text = res.text().to_string();
         return Ok(Read {
             kind: "dir",
@@ -246,7 +246,7 @@ pub fn read_path(
     let raw_tokens = count(&content);
     let (kind, mut text) = view(&resolved, root, store, &content, opts)?;
     // Bidi controls can make source display differently from how it executes ("Trojan Source").
-    let bidi = scout_core::text::find_bidi_controls(&content);
+    let bidi = rekh_core::text::find_bidi_controls(&content);
     if !bidi.is_empty() {
         let mut lines: Vec<usize> = bidi.iter().map(|(l, _)| *l).collect();
         lines.dedup();

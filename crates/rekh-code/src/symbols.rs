@@ -1,6 +1,6 @@
 use crate::{get_language, get_query};
 use anyhow::Result;
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Parser, QueryCursor};

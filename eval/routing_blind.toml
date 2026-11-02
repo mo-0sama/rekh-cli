@@ -24,7 +24,7 @@ expected_recipe = "diagnose-build"
 
 [[task]]
 id = "blind-build-5"
-query = "cargo is unhappy with a borrow in scout-index"
+query = "cargo is unhappy with a borrow in rekh-index"
 expected_recipe = "diagnose-build"
 
 [[task]]

@@ -22,7 +22,7 @@ pub fn diff_values_with(a: &Value, b: &Value, budget: usize, redact: bool) -> Da
 
     let total_differences = changes.len();
     let text = format_diff_output(&changes, budget);
-    let tokens = scout_pack::tokens::count(&text);
+    let tokens = rekh_pack::tokens::count(&text);
 
     DataDiffResult {
         changes,
@@ -41,7 +41,7 @@ fn format_diff_output(changes: &[String], budget: usize) -> String {
     let mut used = 0usize;
     for c in changes {
         // Per-line counts (+1 for the newline) keep this linear in the number of changes.
-        let cost = scout_pack::tokens::count(c) + 1;
+        let cost = rekh_pack::tokens::count(c) + 1;
         if used + cost > budget && !lines.is_empty() {
             let remaining = changes.len() - lines.len();
             lines.push(format!("... {remaining} more difference(s) omitted"));
@@ -274,7 +274,7 @@ fn format_value_preview(path: &str, val: &Value, redact: bool) -> String {
         Value::String(_) if redact && is_sensitive_path(path) => "\"<redacted>\"".to_string(),
         Value::String(s) => {
             let s = if redact {
-                scout_pack::redactor::redact_secrets(s)
+                rekh_pack::redactor::redact_secrets(s)
             } else {
                 s.clone()
             };

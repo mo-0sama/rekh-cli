@@ -1,4 +1,4 @@
-//! Hybrid code retrieval for Scout.
+//! Hybrid code retrieval for Rekh.
 //!
 //! Combines Tantivy lexical BM25 search with identifier splitting, ripgrep exact matching,
 //! Reciprocal Rank Fusion, and MMR diversity reranking.
@@ -15,8 +15,8 @@ pub use lexical::{ChunkHit, LexicalIndex};
 pub use tokenizer::{split_identifier, CodeTokenizer};
 
 use anyhow::Result;
-use scout_core::Item;
-use scout_store::Store;
+use rekh_core::Item;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -86,21 +86,21 @@ pub fn search_with_params(
         scope,
         file_filter,
     } = *params;
-    let trace = scout_core::paths::env_var("SCOUT_TRACE").is_ok();
+    let trace = rekh_core::paths::env_var("REKH_TRACE").is_ok();
     let started = Instant::now();
     let mut hit_lists = Vec::new();
     let mut lex_files = Vec::new();
 
     let (resolved_prefix, _) = if let Some(sc) = scope {
-        scout_code::resolve_scope(root, sc)
+        rekh_code::resolve_scope(root, sc)
     } else {
         (String::new(), None)
     };
 
-    // Load .scoutignore and scout.toml [index] ignore patterns
-    let config = scout_core::ScoutConfig::load(root);
+    // Load .rekhignore and rekh.toml [index] ignore patterns
+    let config = rekh_core::RekhConfig::load(root);
     let mut builder_ig = ignore::gitignore::GitignoreBuilder::new(root);
-    for name in [".scoutignore", ".rekhignore"] {
+    for name in [".rekhignore", ".rekhignore"] {
         let p = root.join(name);
         if p.exists() {
             let _ = builder_ig.add(&p);
@@ -120,7 +120,7 @@ pub fn search_with_params(
     };
     if let Ok(mut lex_hits) = lexical.search(query, fetch_limit) {
         if let Some(sc) = scope {
-            lex_hits.retain(|h| scout_code::matches_scope(&h.path, sc, Some(&resolved_prefix)));
+            lex_hits.retain(|h| rekh_code::matches_scope(&h.path, sc, Some(&resolved_prefix)));
         }
         if let Some(filter) = file_filter {
             lex_hits.retain(|h| {
@@ -161,7 +161,7 @@ pub fn search_with_params(
         ) {
             if let Some(sc) = scope {
                 exact_hits
-                    .retain(|h| scout_code::matches_scope(&h.path, sc, Some(&resolved_prefix)));
+                    .retain(|h| rekh_code::matches_scope(&h.path, sc, Some(&resolved_prefix)));
             }
             if let Some(filter) = file_filter {
                 exact_hits.retain(|h| {
@@ -190,7 +190,7 @@ pub fn search_with_params(
     let t_fuse = Instant::now();
     let mut fused = fuse_and_rerank(&hit_lists, limit, 0.7);
     if let Some(sc) = scope {
-        fused.retain(|c| scout_code::matches_scope(&c.hit.path, sc, Some(&resolved_prefix)));
+        fused.retain(|c| rekh_code::matches_scope(&c.hit.path, sc, Some(&resolved_prefix)));
     }
     if let Some(filter) = file_filter {
         fused.retain(|c| {
@@ -231,17 +231,17 @@ pub fn search_with_params(
 
     // 5. Budget packing
     let t_pack = Instant::now();
-    let candidates: Vec<scout_pack::budget::Candidate> = items
+    let candidates: Vec<rekh_pack::budget::Candidate> = items
         .iter()
-        .map(|it| scout_pack::budget::Candidate {
-            tokens: scout_pack::tokens::count(&it.text),
+        .map(|it| rekh_pack::budget::Candidate {
+            tokens: rekh_pack::tokens::count(&it.text),
             score: it.score,
             pinned: it.pinned,
         })
         .collect();
     let raw_tokens: usize = candidates.iter().map(|c| c.tokens).sum();
     let texts: Vec<&str> = items.iter().map(|it| it.text.as_str()).collect();
-    let keep = scout_pack::select_diverse(&candidates, &texts, budget);
+    let keep = rekh_pack::select_diverse(&candidates, &texts, budget);
     let packed_tokens: usize = candidates
         .iter()
         .zip(keep.iter())
@@ -309,7 +309,7 @@ pub fn search_filtered(
             });
         }
     }
-    let trace = scout_core::paths::env_var("SCOUT_TRACE").is_ok();
+    let trace = rekh_core::paths::env_var("REKH_TRACE").is_ok();
     let t0 = Instant::now();
     let store = Store::open(root)?;
     if trace {

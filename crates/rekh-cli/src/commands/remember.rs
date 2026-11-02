@@ -17,12 +17,12 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         unreachable!("dispatched by variant");
     };
     let mem_store = if scope == "global" {
-        scout_memory::MemoryStore::open_global()?
+        rekh_memory::MemoryStore::open_global()?
     } else {
-        scout_memory::MemoryStore::open_workspace(&root)?
+        rekh_memory::MemoryStore::open_workspace(&root)?
     };
 
-    let mem = mem_store.remember(scout_memory::RememberOptions {
+    let mem = mem_store.remember(rekh_memory::RememberOptions {
         scope,
         kind,
         key,

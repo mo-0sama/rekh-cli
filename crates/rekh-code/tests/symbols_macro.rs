@@ -1,5 +1,5 @@
-use scout_code::symbols::extract_symbols;
-use scout_core::Lang;
+use rekh_code::symbols::extract_symbols;
+use rekh_core::Lang;
 
 #[test]
 fn calls_inside_rust_macro_arguments_are_references() {

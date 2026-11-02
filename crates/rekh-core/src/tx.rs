@@ -1,7 +1,7 @@
-//! Transactional execution types for the Scout patch-heal-test pipeline.
+//! Transactional execution types for the Rekh patch-heal-test pipeline.
 //!
-//! Defined in `scout-core::tx` to allow atomic transaction requests and receipts
-//! to cross between `scout-shell`, `scout-code`, `scout-mcp`, and `scout-cli`.
+//! Defined in `rekh-core::tx` to allow atomic transaction requests and receipts
+//! to cross between `rekh-shell`, `rekh-code`, `rekh-mcp`, and `rekh-cli`.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -194,7 +194,7 @@ pub struct TxRequest {
     /// Whether to run deterministic language formatters after patching (default: true).
     #[serde(default = "default_true")]
     pub auto_format: bool,
-    /// Whether to run `scout heal` automatically if compilation fails (default: true).
+    /// Whether to run `rekh heal` automatically if compilation fails (default: true).
     #[serde(default = "default_true")]
     pub auto_heal: bool,
     /// Whether to discover and execute impacted unit tests (default: true).
@@ -276,7 +276,7 @@ impl TxOutcome {
     }
 }
 
-/// Final execution receipt emitted by `scout tx`.
+/// Final execution receipt emitted by `rekh tx`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TxReceipt {
     pub outcome: TxOutcome,

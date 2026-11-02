@@ -1,12 +1,12 @@
 [package]
-name = "scout-pack"
+name = "rekh-pack"
 description = "Token reduction: exact token counts, Drain log templating, SimHash dedup, budget packing"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-scout-core.workspace = true
+rekh-core.workspace = true
 aho-corasick.workspace = true
 anyhow.workspace = true
 regex.workspace = true

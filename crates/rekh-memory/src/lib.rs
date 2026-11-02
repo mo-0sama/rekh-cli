@@ -6,8 +6,8 @@ pub use runbooks::{
 
 use anyhow::Result;
 use rusqlite::{params, Connection};
-use scout_pack::simhash::{distance, simhash};
-use scout_pack::tokens::count as count_tokens;
+use rekh_pack::simhash::{distance, simhash};
+use rekh_pack::tokens::count as count_tokens;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs;
@@ -96,14 +96,14 @@ fn now_epoch_secs() -> i64 {
 
 impl MemoryStore {
     pub fn open_workspace(root: &Path) -> Result<Self> {
-        let scout_dir = scout_store::resolve_store_dir(root);
-        fs::create_dir_all(&scout_dir)?;
-        Self::open_path(&scout_dir.join("store.db"))
+        let rekh_dir = rekh_store::resolve_store_dir(root);
+        fs::create_dir_all(&rekh_dir)?;
+        Self::open_path(&rekh_dir.join("store.db"))
     }
 
     pub fn open_global() -> Result<Self> {
         let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE"))?;
-        let global_dir = scout_core::paths::home_state_dir(&PathBuf::from(home));
+        let global_dir = rekh_core::paths::home_state_dir(&PathBuf::from(home));
         fs::create_dir_all(&global_dir)?;
         Self::open_path(&global_dir.join("global.db"))
     }

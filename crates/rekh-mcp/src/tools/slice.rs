@@ -33,7 +33,7 @@ impl McpServer {
             .map_err(|_| anyhow!("invalid line number"))?;
         let full_path = self.root.join(path_str);
 
-        let slice_res = scout_code::backward_slice_file(&full_path, line_num, var)?;
+        let slice_res = rekh_code::backward_slice_file(&full_path, line_num, var)?;
         let json_val = serde_json::to_value(&slice_res)?;
         let text = format!(
             "### Sliced Function `{}` (lines {}-{} -> {} kept)\n```{}\n{}\n```",
@@ -41,7 +41,7 @@ impl McpServer {
             line_num,
             line_num,
             slice_res.kept_lines_count,
-            scout_core::Lang::from_path(&full_path),
+            rekh_core::Lang::from_path(&full_path),
             slice_res.sliced_text
         );
         Ok((text, json_val))

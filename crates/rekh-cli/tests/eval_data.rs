@@ -1,8 +1,8 @@
 //! Reproducible token-reduction benchmark for the data/read/changes features.
-//! Run with `cargo test -p scout-cli --test eval_data -- --nocapture` to print the table.
+//! Run with `cargo test -p rekh-cli --test eval_data -- --nocapture` to print the table.
 
-use scout_pack::tokens::count;
-use scout_read::{read_path, ReadOptions};
+use rekh_pack::tokens::count;
+use rekh_read::{read_path, ReadOptions};
 use std::fs;
 use std::path::Path;
 
@@ -11,7 +11,7 @@ struct Case {
     raw: usize,
     out: usize,
     fact: bool,
-    /// The same budget through the old line-based compressor (`scout pack` before this work).
+    /// The same budget through the old line-based compressor (`rekh pack` before this work).
     baseline_fact: bool,
 }
 
@@ -28,11 +28,11 @@ fn case(
         raw: count(raw),
         out: out_tokens,
         fact: pred(out_text),
-        baseline_fact: pred(&scout_pack::compress::compress(raw, budget).text),
+        baseline_fact: pred(&rekh_pack::compress::compress(raw, budget).text),
     }
 }
 
-fn read(root: &Path, file: &str, budget: usize) -> scout_read::Read {
+fn read(root: &Path, file: &str, budget: usize) -> rekh_read::Read {
     read_path(
         Path::new(file),
         root,
@@ -159,7 +159,7 @@ fn data_read_benchmark() {
         "# دليل المشروع\n\nأداة للبحث في الشيفرة دون اتصال بالإنترنت. تعمل على الأجهزة المحلية.\n",
     );
     for i in 0..80 {
-        md.push_str(&format!("\n## القسم {i}\n\nهذه فقرة طويلة توضح تفاصيل القسم رقم {i} وكيفية استخدام الميزات المتاحة فيه بشكل كامل. تحتوي الفقرة على شرح إضافي وأمثلة عملية متعددة.\n\n```sh\nscout run {i}\n```\n"));
+        md.push_str(&format!("\n## القسم {i}\n\nهذه فقرة طويلة توضح تفاصيل القسم رقم {i} وكيفية استخدام الميزات المتاحة فيه بشكل كامل. تحتوي الفقرة على شرح إضافي وأمثلة عملية متعددة.\n\n```sh\nrekh run {i}\n```\n"));
     }
     fs::write(r.join("README.ar.md"), &md).unwrap();
     let out = read(r, "README.ar.md", 400);
@@ -195,9 +195,9 @@ fn data_read_benchmark() {
     ));
 
     // 8. plain `rekh data --shape` on the API response
-    let shape = scout_data::process(
+    let shape = rekh_data::process(
         &api,
-        &scout_data::Options {
+        &rekh_data::Options {
             budget: 400,
             shape: true,
             ..Default::default()
@@ -213,7 +213,7 @@ fn data_read_benchmark() {
         &|t| t.contains("status: string") && t.contains("latency_ms"),
     ));
 
-    println!("\n| case | raw tokens | scout tokens | reduction | key fact kept | old line compressor keeps it |\n|---|---:|---:|---:|---|---|");
+    println!("\n| case | raw tokens | rekh tokens | reduction | key fact kept | old line compressor keeps it |\n|---|---:|---:|---:|---|---|");
     let mut reductions = Vec::new();
     for c in &cases {
         let red = 100.0 * (1.0 - c.out as f64 / c.raw as f64);

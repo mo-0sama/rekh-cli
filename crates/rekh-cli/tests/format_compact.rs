@@ -1,12 +1,12 @@
 use std::process::Command;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
 #[test]
 fn test_format_flag_markdown_vs_compact() {
-    let output_md = Command::new(scout_bin())
+    let output_md = Command::new(rekh_bin())
         .arg("--format")
         .arg("markdown")
         .arg("brief")
@@ -20,7 +20,7 @@ fn test_format_flag_markdown_vs_compact() {
     assert!(stdout_md.contains("## "));
     assert!(stdout_md.contains("> rekh ·"));
 
-    let output_compact = Command::new(scout_bin())
+    let output_compact = Command::new(rekh_bin())
         .arg("--format")
         .arg("compact")
         .arg("brief")
@@ -39,7 +39,7 @@ fn test_format_flag_markdown_vs_compact() {
 
 #[test]
 fn test_format_compact_run_diagnostics() {
-    let output = Command::new(scout_bin())
+    let output = Command::new(rekh_bin())
         .arg("--format")
         .arg("compact")
         .arg("run")

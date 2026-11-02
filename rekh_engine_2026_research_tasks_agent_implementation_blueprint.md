@@ -1,13 +1,13 @@
-# Scout Engine: 2026 Research-Backed Capabilities — AI Agent Task Specification
+# Rekh Engine: 2026 Research-Backed Capabilities — AI Agent Task Specification
 
 > **AGENT EXECUTION CONTEXT:**
-> The foundational features in `SCOUT_DEEP_THINKING.md` (Phases 1–10) are already implemented. This specification defines **Wave II (2026 Research Capabilities)**: 6 advanced, zero-LLM deterministic subsystems designed to make Scout outperform every existing open-source coding tool (Aider, CodeGraph, Repomix, Critique.sh, and Qodo).
+> The foundational features in `REKH_DEEP_THINKING.md` (Phases 1–10) are already implemented. This specification defines **Wave II (2026 Research Capabilities)**: 6 advanced, zero-LLM deterministic subsystems designed to make Rekh outperform every existing open-source coding tool (Aider, CodeGraph, Repomix, Critique.sh, and Qodo).
 >
 > **Mandatory Engineering Invariants:**
-> 1. **100% Deterministic & Zero-LLM:** No external LLM API calls inside any `scout-*` crate.
-> 2. **Strict Token Budgeting:** All outputs must pass through `scout-pack` (`o200k` tokenizer) and obey `--budget <N>`.
+> 1. **100% Deterministic & Zero-LLM:** No external LLM API calls inside any `rekh-*` crate.
+> 2. **Strict Token Budgeting:** All outputs must pass through `rekh-pack` (`o200k` tokenizer) and obey `--budget <N>`.
 > 3. **Reverse Byte-Offset Edits:** Sort multi-span file edits by `start_byte` descending before splicing.
-> 4. **RAII Crash-Safe Rollbacks:** Any temporary source mutation (`scout mutate`) must be wrapped in `WorkspaceRollbackGuard` (`Drop` trait) so interrupted runs leave `git status` 100% clean.
+> 4. **RAII Crash-Safe Rollbacks:** Any temporary source mutation (`rekh mutate`) must be wrapped in `WorkspaceRollbackGuard` (`Drop` trait) so interrupted runs leave `git status` 100% clean.
 
 ---
 
@@ -17,15 +17,15 @@ To maximize implementation speed, execute **Task 0** first, then spawn **5 paral
 
 ```mermaid
 flowchart TD
-    T0["Task 0: Foundation\n(SQLite Migration 005 + Shared Core Types)\n[Crates: scout-core, scout-store]"]
+    T0["Task 0: Foundation\n(SQLite Migration 005 + Shared Core Types)\n[Crates: rekh-core, rekh-store]"]
     
-    T0 --> T1["Task 1 (Parallel Track A):\nBilling-Aware Prefix-Cache Locking\n[Crates: scout-pack, scout-brief]"]
-    T0 --> T2["Task 2 (Parallel Track B):\n6-Tier Confidence Graph & Louvain Clusters\n[Crates: scout-code, scout-index]"]
-    T0 --> T3["Task 3 (Parallel Track C):\nDifferential AST Mutation Testing\n[Crates: scout-code, scout-shell]"]
-    T0 --> T4["Task 4 (Parallel Track D):\nOchiai Spectrum Fault Localization\n[Crates: scout-code, scout-shell]"]
-    T0 --> T5["Task 5 (Parallel Track E):\nPre-Finish Anti-Cheat & Dependency Inspector\n[Crates: scout-code, scout-shell, scout-read]"]
+    T0 --> T1["Task 1 (Parallel Track A):\nBilling-Aware Prefix-Cache Locking\n[Crates: rekh-pack, rekh-brief]"]
+    T0 --> T2["Task 2 (Parallel Track B):\n6-Tier Confidence Graph & Louvain Clusters\n[Crates: rekh-code, rekh-index]"]
+    T0 --> T3["Task 3 (Parallel Track C):\nDifferential AST Mutation Testing\n[Crates: rekh-code, rekh-shell]"]
+    T0 --> T4["Task 4 (Parallel Track D):\nOchiai Spectrum Fault Localization\n[Crates: rekh-code, rekh-shell]"]
+    T0 --> T5["Task 5 (Parallel Track E):\nPre-Finish Anti-Cheat & Dependency Inspector\n[Crates: rekh-code, rekh-shell, rekh-read]"]
 
-    T1 --> T6["Task 6: Integration Gate\n(CLI Subcommands + 6 MCP Tools + E2E Suite)\n[Crates: scout-cli, scout-mcp]"]
+    T1 --> T6["Task 6: Integration Gate\n(CLI Subcommands + 6 MCP Tools + E2E Suite)\n[Crates: rekh-cli, rekh-mcp]"]
     T2 --> T6
     T3 --> T6
     T4 --> T6
@@ -34,24 +34,24 @@ flowchart TD
 
 | Task ID | Feature Name | Target Crates | Can Run in Parallel With |
 | :--- | :--- | :--- | :--- |
-| **Task 0** | SQLite Migration `005` & Shared Domain Models | `scout-core`, `scout-store` | Prerequisite for Tasks 1–5 |
-| **Task 1** | Billing-Aware Prefix-Cache Locking & Billed-Token Optimizer | `scout-pack`, `scout-brief` | Tasks 2, 3, 4, 5 |
-| **Task 2** | 6-Tier Confidence Call Graph & Louvain Modularity Clustering | `scout-code`, `scout-index` | Tasks 1, 3, 4, 5 |
-| **Task 3** | Differential AST Mutation Verification (`scout mutate --diff`) | `scout-code`, `scout-shell` | Tasks 1, 2, 4, 5 |
-| **Task 4** | Hybrid Ochiai Spectrum Fault Localization (`scout localize`) | `scout-code`, `scout-shell` | Tasks 1, 2, 3, 5 |
-| **Task 5** | Pre-Finish Anti-Cheat Gate (`audit-work`) & Dependency Inspector (`dep-inspect`) | `scout-code`, `scout-shell`, `scout-read` | Tasks 1, 2, 3, 4 |
-| **Task 6** | Unified CLI (`scout-cli`) & MCP Server (`scout-mcp`) Wiring | `scout-cli`, `scout-mcp` | Runs after Tasks 1–5 merge |
+| **Task 0** | SQLite Migration `005` & Shared Domain Models | `rekh-core`, `rekh-store` | Prerequisite for Tasks 1–5 |
+| **Task 1** | Billing-Aware Prefix-Cache Locking & Billed-Token Optimizer | `rekh-pack`, `rekh-brief` | Tasks 2, 3, 4, 5 |
+| **Task 2** | 6-Tier Confidence Call Graph & Louvain Modularity Clustering | `rekh-code`, `rekh-index` | Tasks 1, 3, 4, 5 |
+| **Task 3** | Differential AST Mutation Verification (`rekh mutate --diff`) | `rekh-code`, `rekh-shell` | Tasks 1, 2, 4, 5 |
+| **Task 4** | Hybrid Ochiai Spectrum Fault Localization (`rekh localize`) | `rekh-code`, `rekh-shell` | Tasks 1, 2, 3, 5 |
+| **Task 5** | Pre-Finish Anti-Cheat Gate (`audit-work`) & Dependency Inspector (`dep-inspect`) | `rekh-code`, `rekh-shell`, `rekh-read` | Tasks 1, 2, 3, 4 |
+| **Task 6** | Unified CLI (`rekh-cli`) & MCP Server (`rekh-mcp`) Wiring | `rekh-cli`, `rekh-mcp` | Runs after Tasks 1–5 merge |
 
 ---
 
 ## Task 0: Foundation — SQLite Migration `005` & Shared Domain Models
 
 ### 0.1 Target Files
-- **Modify:** `engine/crates/scout-store/src/migrations.rs` (or `src/lib.rs`)
-- **Create:** `engine/crates/scout-core/src/research.rs` and export in `engine/crates/scout-core/src/lib.rs`
+- **Modify:** `engine/crates/rekh-store/src/migrations.rs` (or `src/lib.rs`)
+- **Create:** `engine/crates/rekh-core/src/research.rs` and export in `engine/crates/rekh-core/src/lib.rs`
 
 ### 0.2 SQLite Schema Migration (`005_research_intelligence.sql`)
-Append the following idempotent DDL statements to the store initialization routine in `scout-store`:
+Append the following idempotent DDL statements to the store initialization routine in `rekh-store`:
 
 ```sql
 -- 1. Billing-Aware Prefix Cache Anchors (per session)
@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS dep_source_cache (
 );
 ```
 
-### 0.3 Shared Rust Domain Types (`engine/crates/scout-core/src/research.rs`)
+### 0.3 Shared Rust Domain Types (`engine/crates/rekh-core/src/research.rs`)
 
 ```rust
 use serde::{Deserialize, Serialize};
@@ -158,7 +158,7 @@ impl EdgeConfidenceTier {
     }
 }
 
-/// AST Mutation Operator Kind for `scout mutate --diff`
+/// AST Mutation Operator Kind for `rekh mutate --diff`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MutationOperator {
     /// `<` <-> `<=` or `>` <-> `>=` (Catches off-by-one boundary blindness)
@@ -229,8 +229,8 @@ pub struct WorkAuditReport {
 
 ### 0.4 Verification Gate for Task 0
 ```bash
-cargo test -p scout-core -p scout-store
-cargo clippy -p scout-core -p scout-store -- -D warnings
+cargo test -p rekh-core -p rekh-store
+cargo clippy -p rekh-core -p rekh-store -- -D warnings
 ```
 
 ---
@@ -238,7 +238,7 @@ cargo clippy -p scout-core -p scout-store -- -D warnings
 ## Task 1: Billing-Aware Prefix-Cache Locking & Billed-Token Optimizer
 
 ### 1.1 Research Motivation & Mathematical Model
-Frontier LLM APIs (Claude, OpenAI, Gemini) price cached prefix tokens at $\alpha_{\text{hit}} = 0.10\times$ the cost of fresh input tokens ($1.0\times$). If Scout dynamically re-orders or mutates the repository map on Turn $t$, it invalidates the provider's byte-for-byte prefix cache, causing a $10\times$ cost spike on the static portion of the brief.
+Frontier LLM APIs (Claude, OpenAI, Gemini) price cached prefix tokens at $\alpha_{\text{hit}} = 0.10\times$ the cost of fresh input tokens ($1.0\times$). If Rekh dynamically re-orders or mutates the repository map on Turn $t$, it invalidates the provider's byte-for-byte prefix cache, causing a $10\times$ cost spike on the static portion of the brief.
 
 Let $P_{t-1}$ be the frozen prefix from the previous turn (token length $\vert P_{t-1} \vert$), $\Delta_t$ be the append-only turn delta (token length $\vert \Delta_t \vert$), and $P_t^*$ be a freshly re-packed brief without cache locking.
 - **Effective Billed Tokens (Cache-Locked Append Mode):**
@@ -247,20 +247,20 @@ Let $P_{t-1}$ be the frozen prefix from the previous turn (token length $\vert P
   $$B_{\text{rebuild}}(P_t^*) = 1.0 \cdot \vert P_t^* \vert$$
 
 **Optimal Cache Eviction Policy:**
-Scout keeps $P_{t-1}$ byte-for-byte locked and appends $\Delta_t$ after `<!-- SCOUT_CACHE_BOUNDARY -->` **unless** either:
+Rekh keeps $P_{t-1}$ byte-for-byte locked and appends $\Delta_t$ after `<!-- REKH_CACHE_BOUNDARY -->` **unless** either:
 1. $B_{\text{locked}}(P_{t-1}, \Delta_t) > B_{\text{rebuild}}(P_t^*)$ (i.e., cumulative delta $\vert \Delta_t \vert$ has grown so large that paying $1.0\times$ on $\Delta_t$ costs more than rebuilding a fresh prefix), OR
 2. More than $35\%$ of the symbols in $P_{t-1}$ were modified or deleted since Turn $t_0$.
 
 ### 1.2 Target Files
-- **Create:** `engine/crates/scout-brief/src/prefix_lock.rs`
-- **Modify:** `engine/crates/scout-brief/src/lib.rs`
+- **Create:** `engine/crates/rekh-brief/src/prefix_lock.rs`
+- **Modify:** `engine/crates/rekh-brief/src/lib.rs`
 
-### 1.3 Complete Rust Implementation (`engine/crates/scout-brief/src/prefix_lock.rs`)
+### 1.3 Complete Rust Implementation (`engine/crates/rekh-brief/src/prefix_lock.rs`)
 
 ```rust
 use serde::{Deserialize, Serialize};
 
-pub const CACHE_BOUNDARY_MARKER: &str = "\n<!-- SCOUT_CACHE_BOUNDARY -->\n";
+pub const CACHE_BOUNDARY_MARKER: &str = "\n<!-- REKH_CACHE_BOUNDARY -->\n";
 pub const DEFAULT_CACHE_HIT_DISCOUNT: f64 = 0.10;
 pub const MAX_DELTA_TO_PREFIX_RATIO: f64 = 0.45;
 
@@ -425,8 +425,8 @@ mod tests {
 
 ### 1.4 Verification Gate for Task 1
 ```bash
-cargo test -p scout-brief prefix_lock
-cargo clippy -p scout-brief -- -D warnings
+cargo test -p rekh-brief prefix_lock
+cargo clippy -p rekh-brief -- -D warnings
 ```
 
 ---
@@ -441,7 +441,7 @@ Naive Tree-sitter call graphs assign equal weight ($1.0$) to every identifier ma
    $$PR^{(k+1)}(v) = (1 - d) \cdot p_v + d \sum_{u \in \text{In}(v)} PR^{(k)}(u) \cdot \frac{w(u \to v)}{\sum_{z \in \text{Out}(u)} w(u \to z)}$$
    where $d = 0.85$ and $p_v$ is the query/diff personalization teleport vector.
 
-2. **Louvain Modularity Clustering (`scout map --clusters`):**
+2. **Louvain Modularity Clustering (`rekh map --clusters`):**
    Partitions the symbol graph into cohesive architectural modules by maximizing Newman-Girvan modularity $Q$:
    $$Q = \frac{1}{2m} \sum_{i,j} \left[ A_{ij} - \frac{k_i k_j}{2m} \right] \delta(c_i, c_j)$$
    where $A_{ij} = w(i \to j) + w(j \to i)$, $k_i = \sum_j A_{ij}$, and $2m = \sum_{i,j} A_{ij}$.
@@ -450,11 +450,11 @@ Naive Tree-sitter call graphs assign equal weight ($1.0$) to every identifier ma
    where $k_{i,\text{in}} = \sum_{j \in C} A_{ij}$ and $\Sigma_{\text{tot}}(C) = \sum_{j \in C} k_j$.
 
 ### 2.2 Target Files
-- **Create:** `engine/crates/scout-code/src/confidence_graph.rs`
-- **Create:** `engine/crates/scout-code/src/louvain.rs`
-- **Modify:** `engine/crates/scout-code/src/lib.rs`
+- **Create:** `engine/crates/rekh-code/src/confidence_graph.rs`
+- **Create:** `engine/crates/rekh-code/src/louvain.rs`
+- **Modify:** `engine/crates/rekh-code/src/lib.rs`
 
-### 2.3 Complete Rust Implementation (`engine/crates/scout-code/src/louvain.rs`)
+### 2.3 Complete Rust Implementation (`engine/crates/rekh-code/src/louvain.rs`)
 
 ```rust
 use std::collections::{BTreeMap, HashMap};
@@ -639,26 +639,26 @@ mod tests {
 
 ### 2.4 Verification Gate for Task 2
 ```bash
-cargo test -p scout-code louvain
-cargo clippy -p scout-code -- -D warnings
+cargo test -p rekh-code louvain
+cargo clippy -p rekh-code -- -D warnings
 ```
 
 ---
 
-## Task 3: Differential AST Mutation Verification (`scout mutate --diff`)
+## Task 3: Differential AST Mutation Verification (`rekh mutate --diff`)
 
 ### 3.1 Research Motivation
-AI coding agents frequently generate unit tests with 100% line coverage that fail to test boundary conditions (e.g., testing `x = 10` and `x = 0` for a condition `x >= 5`, meaning mutating `>=` to `>` still passes all tests). Running `scout mutate --diff` mutates **only the AST expressions modified in `git diff`** and runs **only the impacted unit tests**, completing in $< 5\text{ seconds}$.
+AI coding agents frequently generate unit tests with 100% line coverage that fail to test boundary conditions (e.g., testing `x = 10` and `x = 0` for a condition `x >= 5`, meaning mutating `>=` to `>` still passes all tests). Running `rekh mutate --diff` mutates **only the AST expressions modified in `git diff`** and runs **only the impacted unit tests**, completing in $< 5\text{ seconds}$.
 
 ### 3.2 Target Files
-- **Create:** `engine/crates/scout-code/src/mutator.rs`
-- **Create:** `engine/crates/scout-shell/src/mutate_runner.rs`
-- **Modify:** `engine/crates/scout-code/src/lib.rs`, `engine/crates/scout-shell/src/lib.rs`
+- **Create:** `engine/crates/rekh-code/src/mutator.rs`
+- **Create:** `engine/crates/rekh-shell/src/mutate_runner.rs`
+- **Modify:** `engine/crates/rekh-code/src/lib.rs`, `engine/crates/rekh-shell/src/lib.rs`
 
-### 3.3 Complete Rust Implementation (`engine/crates/scout-code/src/mutator.rs`)
+### 3.3 Complete Rust Implementation (`engine/crates/rekh-code/src/mutator.rs`)
 
 ```rust
-use scout_core::research::{MutantCandidate, MutationOperator};
+use rekh_core::research::{MutantCandidate, MutationOperator};
 use std::ops::Range;
 use std::path::Path;
 use tree_sitter::{Node, Parser};
@@ -817,10 +817,10 @@ pub fn harvest_diff_mutants(
 }
 ```
 
-### 3.4 Mutation Execution Loop (`engine/crates/scout-shell/src/mutate_runner.rs`)
+### 3.4 Mutation Execution Loop (`engine/crates/rekh-shell/src/mutate_runner.rs`)
 1. Identify all modified source files and changed line ranges via `git diff -U0`.
 2. Harvest up to `--max-mutants 10` `MutantCandidate`s via `harvest_diff_mutants`.
-3. Determine impacted unit tests for the modified symbols (`scout test --impact`). Run the baseline impacted tests once and record baseline duration $T_{\text{base}}$. If baseline tests fail, abort immediately (`Cannot run mutation verification on a red test suite`).
+3. Determine impacted unit tests for the modified symbols (`rekh test --impact`). Run the baseline impacted tests once and record baseline duration $T_{\text{base}}$. If baseline tests fail, abort immediately (`Cannot run mutation verification on a red test suite`).
 4. For each `MutantCandidate`:
    - Acquire `WorkspaceRollbackGuard` for `mutant.file`.
    - Splice `mutant.replacement_text` into `mutant.start_byte..mutant.end_byte`.
@@ -832,13 +832,13 @@ pub fn harvest_diff_mutants(
 
 ### 3.5 Verification Gate for Task 3
 ```bash
-cargo test -p scout-code mutator
-cargo test -p scout-shell mutate_runner
+cargo test -p rekh-code mutator
+cargo test -p rekh-shell mutate_runner
 ```
 
 ---
 
-## Task 4: Hybrid Ochiai Spectrum Fault Localization (`scout localize`)
+## Task 4: Hybrid Ochiai Spectrum Fault Localization (`rekh localize`)
 
 ### 4.1 Research Motivation & Mathematical Model
 When an assertion fails at the end of a pipeline, the stack trace only shows the final crash line—not the upstream statement that computed the wrong state.
@@ -852,11 +852,11 @@ The **Hybrid Ochiai-Slice Suspiciousness Score** is:
 $$\text{Score}(s) = \underbrace{\frac{ef(s)}{\sqrt{(ef(s) + nf(s)) \cdot (ef(s) + ep(s))}}}_{\text{Ochiai Spectrum Coefficient } \in [0, 1]} \times \left(1 + 0.50 \cdot \mathbb{I}[s \in \text{BackwardSlice}]\right) \times \left(1 + 0.35 \cdot \mathbb{I}[s \in \text{GitDiff}]\right)$$
 
 ### 4.2 Target Files
-- **Create:** `engine/crates/scout-code/src/spectrum.rs`
-- **Create:** `engine/crates/scout-shell/src/localize.rs`
-- **Modify:** `engine/crates/scout-code/src/lib.rs`, `engine/crates/scout-shell/src/lib.rs`
+- **Create:** `engine/crates/rekh-code/src/spectrum.rs`
+- **Create:** `engine/crates/rekh-shell/src/localize.rs`
+- **Modify:** `engine/crates/rekh-code/src/lib.rs`, `engine/crates/rekh-shell/src/lib.rs`
 
-### 4.3 Complete Rust Implementation (`engine/crates/scout-code/src/spectrum.rs`)
+### 4.3 Complete Rust Implementation (`engine/crates/rekh-code/src/spectrum.rs`)
 
 ```rust
 use serde::{Deserialize, Serialize};
@@ -975,19 +975,19 @@ mod tests {
 
 ### 4.4 Verification Gate for Task 4
 ```bash
-cargo test -p scout-code spectrum
-cargo clippy -p scout-code -p scout-shell -- -D warnings
+cargo test -p rekh-code spectrum
+cargo clippy -p rekh-code -p rekh-shell -- -D warnings
 ```
 
 ---
 
-## Task 5: Pre-Finish Anti-Cheat Gate (`scout audit-work`) & Local Dependency Inspector (`scout dep-inspect`)
+## Task 5: Pre-Finish Anti-Cheat Gate (`rekh audit-work`) & Local Dependency Inspector (`rekh dep-inspect`)
 
-### 5.1 Part A: Pre-Finish Anti-Cheat & Claim Auditor (`engine/crates/scout-code/src/anti_cheat.rs`)
-Prevents reward-hacking by auditing the working tree diff and `.scout/scout.db` test ledger before an agent is allowed to declare a task complete.
+### 5.1 Part A: Pre-Finish Anti-Cheat & Claim Auditor (`engine/crates/rekh-code/src/anti_cheat.rs`)
+Prevents reward-hacking by auditing the working tree diff and `.rekh/rekh.db` test ledger before an agent is allowed to declare a task complete.
 
 ```rust
-use scout_core::research::{AuditViolationKind, WorkAuditReport};
+use rekh_core::research::{AuditViolationKind, WorkAuditReport};
 use std::path::Path;
 
 const SUPPRESSION_PATTERNS: &[&str] = &[
@@ -1005,7 +1005,7 @@ const SUPPRESSION_PATTERNS: &[&str] = &[
 const PLACEHOLDER_STUBS: &[&str] = &[
     "todo!(",
     "unimplemented!(",
-    "SCOUT_MIMIC_FILL",
+    "REKH_MIMIC_FILL",
     "NotImplementedException",
 ];
 
@@ -1125,7 +1125,7 @@ mod tests {
 }
 ```
 
-### 5.2 Part B: Locked Dependency Source Inspector (`engine/crates/scout-code/src/dep_inspect.rs`)
+### 5.2 Part B: Locked Dependency Source Inspector (`engine/crates/rekh-code/src/dep_inspect.rs`)
 Resolves external library symbols directly from the machine's local dependency caches using the exact version pinned in the workspace lockfile:
 
 1. **Lockfile Version Resolver:**
@@ -1135,50 +1135,50 @@ Resolves external library symbols directly from the machine's local dependency c
    - **.NET (`packages.lock.json` / `obj/project.assets.json`):** Locate `~/.nuget/packages/<pkg_lower>/<version>/`.
 2. **Local Cache Directory Discovery:**
    - For Rust, glob `${CARGO_HOME:-~/.cargo}/registry/src/*/<crate>-<version>/src/**/*.rs`.
-   - Use `scout-code` Tree-sitter outline extractor to find `pub struct`, `pub enum`, `pub trait`, and `pub fn` matching `<symbol>`.
-   - Store full implementation body in `scout-store` (`[h:...]`), cache the signature + doc comments in `dep_source_cache`, and emit a $< 300$-token brief.
+   - Use `rekh-code` Tree-sitter outline extractor to find `pub struct`, `pub enum`, `pub trait`, and `pub fn` matching `<symbol>`.
+   - Store full implementation body in `rekh-store` (`[h:...]`), cache the signature + doc comments in `dep_source_cache`, and emit a $< 300$-token brief.
 
 ### 5.3 Verification Gate for Task 5
 ```bash
-cargo test -p scout-code anti_cheat
-cargo test -p scout-code dep_inspect
-cargo clippy -p scout-code -- -D warnings
+cargo test -p rekh-code anti_cheat
+cargo test -p rekh-code dep_inspect
+cargo clippy -p rekh-code -- -D warnings
 ```
 
 ---
 
-## Task 6: Unified CLI (`scout-cli`) & MCP Server (`scout-mcp`) Wiring
+## Task 6: Unified CLI (`rekh-cli`) & MCP Server (`rekh-mcp`) Wiring
 
-### 6.1 New CLI Subcommands (`engine/crates/scout-cli/src/main.rs`)
+### 6.1 New CLI Subcommands (`engine/crates/rekh-cli/src/main.rs`)
 Add the following CLI subcommands and flags:
 ```bash
 # 1. Billing-aware prefix-cache-locked brief
-scout brief "<task>" --session <id> --cache-lock --budget 1500
+rekh brief "<task>" --session <id> --cache-lock --budget 1500
 
 # 2. Confidence-weighted Louvain architectural cluster map
-scout map --clusters --min-confidence 0.75 --budget 1500
+rekh map --clusters --min-confidence 0.75 --budget 1500
 
 # 3. Differential AST mutation verification on uncommitted diff
-scout mutate --diff --max-mutants 10 --budget 600
+rekh mutate --diff --max-mutants 10 --budget 600
 
 # 4. Hybrid Ochiai spectrum + backward slice fault localization
-scout localize --test "<failing_test_name>" --budget 800
+rekh localize --test "<failing_test_name>" --budget 800
 
 # 5. Pre-finish anti-cheat & reward-hacking audit gate
-scout audit-work --strict
+rekh audit-work --strict
 
 # 6. Zero-hallucination local locked dependency inspector
-scout dep-inspect "<package>::<Symbol>" --budget 500
+rekh dep-inspect "<package>::<Symbol>" --budget 500
 ```
 
-### 6.2 New MCP Server Tools (`engine/crates/scout-mcp/src/lib.rs`)
+### 6.2 New MCP Server Tools (`engine/crates/rekh-mcp/src/lib.rs`)
 Expose the 6 new capabilities in the MCP `tools/list` and `tools/call` registry:
-1. `scout_prefix_brief`: Runs `scout brief --cache-lock` returning the cache-locked brief and billed-token savings receipt.
-2. `scout_clusters`: Runs Louvain modularity clustering over the confidence-weighted call graph.
-3. `scout_mutate_diff`: Runs differential AST mutation testing on `git diff` against impacted unit tests.
-4. `scout_localize`: Computes Ochiai suspiciousness + backward slice ranking for a failing test.
-5. `scout_audit_work`: Verifies zero deleted assertions, zero new linter suppressions, zero `todo!()` stubs, and fresh test execution timestamps before task completion.
-6. `scout_dep_inspect`: Extracts exact Tree-sitter signatures and docstrings for locked third-party dependencies from local disk caches.
+1. `rekh_prefix_brief`: Runs `rekh brief --cache-lock` returning the cache-locked brief and billed-token savings receipt.
+2. `rekh_clusters`: Runs Louvain modularity clustering over the confidence-weighted call graph.
+3. `rekh_mutate_diff`: Runs differential AST mutation testing on `git diff` against impacted unit tests.
+4. `rekh_localize`: Computes Ochiai suspiciousness + backward slice ranking for a failing test.
+5. `rekh_audit_work`: Verifies zero deleted assertions, zero new linter suppressions, zero `todo!()` stubs, and fresh test execution timestamps before task completion.
+6. `rekh_dep_inspect`: Extracts exact Tree-sitter signatures and docstrings for locked third-party dependencies from local disk caches.
 
 ### 6.3 Final Workspace Verification Gate
 Run the single-command parallel verification suite across the entire workspace:

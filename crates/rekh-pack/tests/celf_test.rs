@@ -1,4 +1,4 @@
-use scout_pack::{pack_submodular_celf, pack_submodular_celf_default, PackCandidate};
+use rekh_pack::{pack_submodular_celf, pack_submodular_celf_default, PackCandidate};
 use std::collections::HashSet;
 
 #[test]

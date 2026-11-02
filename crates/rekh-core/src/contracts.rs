@@ -1,7 +1,7 @@
 //! Symbolic contract, guard clause, and side-effect models.
 //!
-//! Synthesized by AST analysis in `scout-code::contracts` and embedded into
-//! folded code views in `scout-code::folding`, `scout-brief`, and `scout-mcp`.
+//! Synthesized by AST analysis in `rekh-code::contracts` and embedded into
+//! folded code views in `rekh-code::folding`, `rekh-brief`, and `rekh-mcp`.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

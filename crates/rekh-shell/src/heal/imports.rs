@@ -1,7 +1,7 @@
 use super::*;
 
 // =========================================================================
-// Channel 2: Auto-Import Resolution via `scout-index`
+// Channel 2: Auto-Import Resolution via `rekh-index`
 // =========================================================================
 
 pub fn harvest_channel_2_imports(

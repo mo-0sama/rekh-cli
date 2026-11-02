@@ -1,25 +1,25 @@
-//! 9-stage atomic transactional execution pipeline (`scout tx`).
+//! 9-stage atomic transactional execution pipeline (`rekh tx`).
 //!
 //! Collapses the multi-turn patch -> format -> typecheck -> heal -> test -> trace loop
 //! into a single native atomic transaction protected by `WorkspaceRollbackGuard`.
 //!
 //! Stages:
 //! 1. Snapshot candidate files -> Arm WorkspaceRollbackGuard
-//! 2. Apply semantic AST morphs (`scout-code::morph`)
+//! 2. Apply semantic AST morphs (`rekh-code::morph`)
 //! 3. Apply patch operations (unified diff, span replace, file write, file delete)
 //! 4. Fast-path in-memory Tree-sitter AST syntax & scope validation (<10ms)
 //! 5. Code formatting (best-effort: rustfmt, gofmt, prettier, dotnet format)
-//! 6. Incremental compilation + Closed-loop auto-heal (`scout-shell::heal`)
-//! 7. Impact test minimization (`scout-code::impact`)
-//! 8. Ephemeral runtime tracing on test failure (`scout-shell::trace_runner`)
+//! 6. Incremental compilation + Closed-loop auto-heal (`rekh-shell::heal`)
+//! 7. Impact test minimization (`rekh-code::impact`)
+//! 8. Ephemeral runtime tracing on test failure (`rekh-shell::trace_runner`)
 //! 9. Disarm guard on full success and return `TxOutcome::Success` + `TxReceipt`
 
 use anyhow::{Context, Result};
-use scout_core::heal::{DiagnosticChannel, HealRequest};
-use scout_core::tx::{MorphOp, PatchOp, TxOutcome, TxReceipt, TxRequest};
-use scout_core::Lang;
-use scout_store::snapshot::WorkspaceRollbackGuard;
-use scout_store::Store;
+use rekh_core::heal::{DiagnosticChannel, HealRequest};
+use rekh_core::tx::{MorphOp, PatchOp, TxOutcome, TxReceipt, TxRequest};
+use rekh_core::Lang;
+use rekh_store::snapshot::WorkspaceRollbackGuard;
+use rekh_store::Store;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
@@ -29,7 +29,7 @@ use tree_sitter::Parser;
 /// Primary entry point: executes the 9-stage atomic transaction in the current working directory.
 pub fn execute_tx(req: TxRequest) -> Result<TxOutcome> {
     let current_dir = std::env::current_dir().context("Getting current directory")?;
-    let db_path = scout_core::paths::db_path(&current_dir);
+    let db_path = rekh_core::paths::db_path(&current_dir);
     let store = if db_path.exists() {
         Store::open(&current_dir).ok()
     } else {
@@ -45,7 +45,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
     let start_time = Instant::now();
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
 
-    // Concurrency Safety: acquire non-blocking file lock on .scout/tx.lock
+    // Concurrency Safety: acquire non-blocking file lock on .rekh/tx.lock
     let _lock_file = acquire_tx_lock(&root)?;
 
     // =========================================================================
@@ -132,7 +132,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
     let mut applied_patches = 0;
 
     // =========================================================================
-    // Stage 2: Morph Operations (`scout-code::morph`)
+    // Stage 2: Morph Operations (`rekh-code::morph`)
     // =========================================================================
     if !req.morph_ops.is_empty() {
         let temp_conn;
@@ -163,7 +163,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
         };
 
         for morph in &req.morph_ops {
-            match scout_code::morph::run_morph(conn_ref, &root, morph) {
+            match rekh_code::morph::run_morph(conn_ref, &root, morph) {
                 Ok(res) => {
                     if !res.success {
                         let _ = guard.rollback_now();
@@ -240,7 +240,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
                     ));
                 }
 
-                match scout_code::patch::apply_and_validate_patch(&full_path, diff, true, *force) {
+                match rekh_code::patch::apply_and_validate_patch(&full_path, diff, true, *force) {
                     Ok(rep) => {
                         if !rep.validation.valid {
                             let _ = guard.rollback_now();
@@ -458,7 +458,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
 
         // 2. Tree-sitter parse error check
         let lang = Lang::from_path(file);
-        if let Some(ts_lang) = scout_code::get_language(lang) {
+        if let Some(ts_lang) = rekh_code::get_language(lang) {
             let mut parser = Parser::new();
             if parser.set_language(&ts_lang).is_ok() {
                 if let Some(tree) = parser.parse(&content, None) {
@@ -536,7 +536,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
             let count = warm
                 .diagnostics
                 .iter()
-                .filter(|d| d.severity == scout_core::Severity::Error)
+                .filter(|d| d.severity == rekh_core::Severity::Error)
                 .count();
             let items: Vec<crate::heal::CompilerDiagnosticItem> =
                 warm.diagnostics.into_iter().map(From::from).collect();
@@ -552,7 +552,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
             );
             let c = d
                 .iter()
-                .filter(|x| x.severity == scout_core::Severity::Error)
+                .filter(|x| x.severity == rekh_core::Severity::Error)
                 .count();
             (d, c)
         };
@@ -586,7 +586,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
                     );
                     error_count = diags
                         .iter()
-                        .filter(|d| d.severity == scout_core::Severity::Error)
+                        .filter(|d| d.severity == rekh_core::Severity::Error)
                         .count();
                 }
             }
@@ -606,7 +606,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
                     if let Ok(content) = fs::read_to_string(&diag.file) {
                         let lang = Lang::from_path(&diag.file);
                         if let Ok(slice) =
-                            scout_code::slice::backward_slice(&content, lang, line, None)
+                            rekh_code::slice::backward_slice(&content, lang, line, None)
                         {
                             brief_lines.push(format!("  Slice at line {line}:"));
                             for l in slice.sliced_text.lines().take(5) {
@@ -649,7 +649,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
                     .unwrap_or(file)
                     .to_string_lossy()
                     .to_string();
-                if let Ok(impact) = scout_code::impact::analyze_impact(
+                if let Ok(impact) = rekh_code::impact::analyze_impact(
                     conn,
                     &rel,
                     req.impact_config.max_depth,
@@ -686,7 +686,7 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
                 .unwrap_or_else(|| detect_test_command(&root));
 
             let impact_cmd =
-                scout_code::impact::build_impact_test_command(&base_test_cmd, &test_list);
+                rekh_code::impact::build_impact_test_command(&base_test_cmd, &test_list);
             let timeout =
                 std::time::Duration::from_secs(req.impact_config.timeout_secs.unwrap_or(30));
             let test_out = crate::runner::run(&impact_cmd, &root, timeout)?;
@@ -776,8 +776,8 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
 }
 
 fn acquire_tx_lock(root: &Path) -> Result<Option<fs::File>> {
-    let _ = fs::create_dir_all(scout_core::paths::state_dir(root));
-    let lock_path = scout_core::paths::tx_lock_path(root);
+    let _ = fs::create_dir_all(rekh_core::paths::state_dir(root));
+    let lock_path = rekh_core::paths::tx_lock_path(root);
 
     let file = fs::OpenOptions::new()
         .read(true)

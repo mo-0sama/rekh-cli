@@ -3,11 +3,11 @@
 //! - Closed-loop auto-healer (`rekh heal`)
 //! - Ephemeral runtime tracer (`rekh trace`)
 //! - Call-graph regression bisector (`rekh bisect`)
-//! - Synthetic test & mock generators (`rekh test-gen`, `scout mock-gen`)
+//! - Synthetic test & mock generators (`rekh test-gen`, `rekh mock-gen`)
 //! - Boundary adversarial smoke fuzzer (`rekh fuzz-smoke`)
 //! - AST codemods (`rekh morph`, `rekh mimic`)
 //! - Quality audits (`rekh quality` - perf, semver, dead)
-//! - Evolutionary hotspot radar & DB/env tools (`rekh hotspot`, `scout db-env`)
+//! - Evolutionary hotspot radar & DB/env tools (`rekh hotspot`, `rekh db-env`)
 //! - Vision token optimization & regression diffing (`rekh vision`)
 
 pub mod api;
@@ -52,9 +52,9 @@ pub mod web;
 
 use anyhow::Result;
 use clap::{Args, Subcommand};
-use scout_core::heal::HealRequest;
-use scout_core::tx::{MorphOp, ParamPosition, TxRequest};
-use scout_store::Store;
+use rekh_core::heal::HealRequest;
+use rekh_core::tx::{MorphOp, ParamPosition, TxRequest};
+use rekh_store::Store;
 use std::path::{Path, PathBuf};
 
 // ==========================================
@@ -93,14 +93,14 @@ pub fn run_tx(root: &Path, args: &TxArgs) -> Result<String> {
         auto_format: args.auto_format,
         auto_heal: args.auto_heal,
         run_impacted_tests: args.test,
-        impact_config: scout_core::tx::ImpactTestConfig::default(),
+        impact_config: rekh_core::tx::ImpactTestConfig::default(),
         auto_trace_on_test_failure: args.auto_trace,
         budget: args.budget,
         session_id: args.session.clone(),
     };
 
     let store = Store::open(root).ok();
-    let receipt = scout_shell::tx::execute_tx_in(root, store.as_ref(), req)?;
+    let receipt = rekh_shell::tx::execute_tx_in(root, store.as_ref(), req)?;
     let summary = format!(
         "### Transaction Receipt\n- Outcome: {:?}\n- Applied patches: {}\n- Healed diagnostics: {}\n- Rolled back: {}\n- Duration: {}ms\n\n{}",
         receipt.outcome,
@@ -143,10 +143,10 @@ pub fn run_heal(root: &Path, args: &HealArgs) -> Result<String> {
     let req = HealRequest {
         targets: args.targets.clone(),
         enabled_channels: vec![
-            scout_core::heal::DiagnosticChannel::CompilerSuggestion,
-            scout_core::heal::DiagnosticChannel::MissingImport,
-            scout_core::heal::DiagnosticChannel::MemberTypo,
-            scout_core::heal::DiagnosticChannel::Formatter,
+            rekh_core::heal::DiagnosticChannel::CompilerSuggestion,
+            rekh_core::heal::DiagnosticChannel::MissingImport,
+            rekh_core::heal::DiagnosticChannel::MemberTypo,
+            rekh_core::heal::DiagnosticChannel::Formatter,
         ],
         max_iterations: args.max_iterations,
         dry_run: args.dry_run,
@@ -154,7 +154,7 @@ pub fn run_heal(root: &Path, args: &HealArgs) -> Result<String> {
         session_id: args.session.clone(),
     };
 
-    let report = scout_shell::heal::execute_heal_in(root, req, None)?;
+    let report = rekh_shell::heal::execute_heal_in(root, req, None)?;
     let summary = format!(
         "### Auto-Heal Report\n- Initial errors: {}\n- Final errors: {}\n- Applied fixes: {}\n- Rolled back: {}\n- Elapsed: {}ms",
         report.initial_error_count,
@@ -183,13 +183,13 @@ pub struct TraceArgs {
 }
 
 pub fn run_trace(root: &Path, args: &TraceArgs) -> Result<String> {
-    let opts = scout_shell::trace_runner::TraceOptions {
+    let opts = rekh_shell::trace_runner::TraceOptions {
         cwd: root.to_path_buf(),
         timeout: std::time::Duration::from_secs(args.timeout),
-        max_events: scout_shell::trace_runner::MAX_TRACE_EVENTS,
+        max_events: rekh_shell::trace_runner::MAX_TRACE_EVENTS,
     };
     let timeline =
-        scout_shell::trace_runner::TraceRunner::run_trace(&args.target, &args.test, &opts)?;
+        rekh_shell::trace_runner::TraceRunner::run_trace(&args.target, &args.test, &opts)?;
     Ok(timeline.to_markdown_table())
 }
 
@@ -213,14 +213,14 @@ pub struct BisectArgs {
 }
 
 pub fn run_bisect(root: &Path, args: &BisectArgs) -> Result<String> {
-    let opts = scout_shell::bisect::BisectOptions {
+    let opts = rekh_shell::bisect::BisectOptions {
         cwd: root.to_path_buf(),
         good_rev: args.good.clone(),
         bad_rev: Some(args.bad.clone()),
         test_cmd: args.test_cmd.clone(),
         ..Default::default()
     };
-    let report = scout_shell::bisect::run_bisect(&args.test, &opts)?;
+    let report = rekh_shell::bisect::run_bisect(&args.test, &opts)?;
     Ok(report.to_markdown())
 }
 
@@ -241,7 +241,7 @@ pub struct TestGenArgs {
 }
 
 pub fn run_test_gen(args: &TestGenArgs) -> Result<String> {
-    let res = scout_code::test_gen::generate_tests(&args.target, args.golden, args.write)?;
+    let res = rekh_code::test_gen::generate_tests(&args.target, args.golden, args.write)?;
     let summary = format!(
         "### Generated Unit Tests for {}\n- Boundary Test Cases: {}\n- Written to disk: {}\n\n```rust\n{}\n```",
         res.function_name,
@@ -265,7 +265,7 @@ pub struct MockGenArgs {
 }
 
 pub fn run_mock_gen(args: &MockGenArgs) -> Result<String> {
-    let res = scout_code::mock_gen::generate_fake(
+    let res = rekh_code::mock_gen::generate_fake(
         &args.symbol,
         args.source.as_deref(),
         args.out.as_deref(),
@@ -291,7 +291,7 @@ pub struct FuzzSmokeArgs {
 }
 
 pub fn run_fuzz_smoke(args: &FuzzSmokeArgs) -> Result<String> {
-    let report = scout_shell::fuzz_smoke::execute_fuzz_smoke(&args.target)?;
+    let report = rekh_shell::fuzz_smoke::execute_fuzz_smoke(&args.target)?;
     Ok(report.to_markdown())
 }
 
@@ -360,7 +360,7 @@ pub fn run_morph(root: &Path, cmd: &MorphCmd) -> Result<String> {
     };
 
     let store = Store::open(root)?;
-    let res = scout_code::morph::run_morph(store.conn(), root, &op)?;
+    let res = rekh_code::morph::run_morph(store.conn(), root, &op)?;
     Ok(format!(
         "### Morph Result: Success\n- Modified files: {}\n- Edits count: {}\n- Message: {}\n\nDiff:\n```\n{}\n```",
         res.modified_files.len(),
@@ -383,7 +383,7 @@ pub struct MimicArgs {
 
 pub fn run_mimic(root: &Path, args: &MimicArgs) -> Result<String> {
     let scope_path = root.join(&args.scope);
-    let res = scout_code::mimic::clone_pattern(&args.from, &args.to, &scope_path)?;
+    let res = rekh_code::mimic::clone_pattern(&args.from, &args.to, &scope_path)?;
     Ok(format!(
         "### Mimic Pattern Cloning: {} -> {}\n- Files created: {}\n- Stubs to fill: {}\n- Summary: {}",
         args.from,
@@ -426,18 +426,18 @@ pub enum QualityCmd {
 pub fn run_quality(root: &Path, cmd: &QualityCmd) -> Result<String> {
     match cmd {
         QualityCmd::PerfCheck { changed, budget } => {
-            let report = scout_code::perf_check::check_workspace(root, *changed)?;
+            let report = rekh_code::perf_check::check_workspace(root, *changed)?;
             Ok(report.render(*budget))
         }
         QualityCmd::Semver { since, budget } => {
-            let report = scout_code::semver::check_semver(root, since.as_deref())?;
+            let report = rekh_code::semver::check_semver(root, since.as_deref())?;
             Ok(report.render(*budget))
         }
         QualityCmd::Dead { clean, budget } => {
             let report = if *clean {
-                scout_code::dead::clean_dead_code(root)?
+                rekh_code::dead::clean_dead_code(root)?
             } else {
-                scout_code::dead::scan_dead_code(root)?
+                rekh_code::dead::scan_dead_code(root)?
             };
             Ok(report.render(*budget))
         }
@@ -457,10 +457,10 @@ pub struct HotspotArgs {
 }
 
 pub fn run_hotspot(root: &Path, args: &HotspotArgs) -> Result<String> {
-    let hotspots = scout_data::hotspot::compute_hotspots(root, args.limit)?;
-    let report = scout_data::hotspot::HotspotReport {
+    let hotspots = rekh_data::hotspot::compute_hotspots(root, args.limit)?;
+    let report = rekh_data::hotspot::HotspotReport {
         top_hotspots: hotspots,
-        coupling_alerts: scout_data::hotspot::working_tree_coupling_alerts(root)
+        coupling_alerts: rekh_data::hotspot::working_tree_coupling_alerts(root)
             .unwrap_or_default(),
     };
     Ok(report.render(args.budget))
@@ -493,20 +493,20 @@ pub enum DbEnvCmd {
 pub fn run_db_env(root: &Path, cmd: &DbEnvCmd) -> Result<String> {
     match cmd {
         DbEnvCmd::DbSchema { budget } => {
-            let tables = scout_data::db::introspect_schema(root)?;
-            Ok(scout_data::db::render_schema(&tables, *budget))
+            let tables = rekh_data::db::introspect_schema(root)?;
+            Ok(rekh_data::db::render_schema(&tables, *budget))
         }
         DbEnvCmd::DbAudit { budget } => {
-            let audit = scout_data::db::audit_database(root)?;
+            let audit = rekh_data::db::audit_database(root)?;
             Ok(audit.render(*budget))
         }
         DbEnvCmd::Env { budget } => {
-            let report = scout_data::env::check_env_drift(root)?;
+            let report = rekh_data::env::check_env_drift(root)?;
             Ok(report.render(*budget))
         }
         DbEnvCmd::Bridge { budget } => {
             let mut store = Store::open(root)?;
-            let report = scout_code::bridge::scan_workspace_bridges(root, &mut store)?;
+            let report = rekh_code::bridge::scan_workspace_bridges(root, &mut store)?;
             let text = format!(
                 "### Polyglot Bridge Analysis\n- Matched pairs: {}\n- Unmatched backend routes: {}\n- Unmatched frontend calls: {}\n- DTO warnings: {}",
                 report.matched_bridges.len(),
@@ -514,7 +514,7 @@ pub fn run_db_env(root: &Path, cmd: &DbEnvCmd) -> Result<String> {
                 report.unmatched_frontend_calls.len(),
                 report.dto_drift_warnings.len()
             );
-            Ok(scout_pack::compress::compress(&text, *budget).text)
+            Ok(rekh_pack::compress::compress(&text, *budget).text)
         }
     }
 }
@@ -586,9 +586,9 @@ pub fn run_gif(root: &Path, cmd: &GifCmd) -> Result<String> {
             output,
         } => {
             let p = root.join(image);
-            let frames = scout_vision::decode_frames(&p)?;
-            let kfs = scout_vision::extract_keyframes(&frames, *max_frames);
-            let sheet = scout_vision::create_filmstrip(&kfs);
+            let frames = rekh_vision::decode_frames(&p)?;
+            let kfs = rekh_vision::extract_keyframes(&frames, *max_frames);
+            let sheet = rekh_vision::create_filmstrip(&kfs);
             let out = output.clone().unwrap_or_else(|| {
                 let mut s = image.clone().into_os_string();
                 s.push(".filmstrip.png");
@@ -611,7 +611,7 @@ pub fn run_vision(root: &Path, cmd: &VisionCmd) -> Result<String> {
         VisionCmd::Dhash { image } => {
             let p = root.join(image);
             let img = image::open(&p)?;
-            let hash = scout_vision::compute_dhash(&img);
+            let hash = rekh_vision::compute_dhash(&img);
             Ok(format!(
                 "### 64-bit dHash\n- Image: {}\n- Hash: `0x{:016x}`",
                 image.display(),
@@ -622,11 +622,11 @@ pub fn run_vision(root: &Path, cmd: &VisionCmd) -> Result<String> {
             let p = root.join(image);
             let img = image::open(&p)?;
             let prov = match provider.as_str() {
-                "anthropic" => scout_vision::VisionProvider::Anthropic,
-                "gemini" => scout_vision::VisionProvider::Gemini,
-                _ => scout_vision::VisionProvider::OpenAi,
+                "anthropic" => rekh_vision::VisionProvider::Anthropic,
+                "gemini" => rekh_vision::VisionProvider::Gemini,
+                _ => rekh_vision::VisionProvider::OpenAi,
             };
-            let (_fitted, report) = scout_vision::snap_to_provider_grid(&img, prov, 2);
+            let (_fitted, report) = rekh_vision::snap_to_provider_grid(&img, prov, 2);
             Ok(format!(
                 "### Vision Tile Snapping ({})\n- Original: {}x{}\n- Fitted: {}x{}\n- Tokens Before: {}\n- Tokens After: {}\n- Savings: {:.1}%",
                 provider,
@@ -650,7 +650,7 @@ pub fn run_vision(root: &Path, cmd: &VisionCmd) -> Result<String> {
             let p2 = root.join(actual);
             let img1 = image::open(&p1)?;
             let img2 = image::open(&p2)?;
-            let (diff_img, stats) = scout_vision::visual_diff(&img1, &img2, !no_crop);
+            let (diff_img, stats) = rekh_vision::visual_diff(&img1, &img2, !no_crop);
             let written = match output {
                 Some(out) => {
                     diff_img.save(root.join(out))?;
@@ -665,8 +665,8 @@ pub fn run_vision(root: &Path, cmd: &VisionCmd) -> Result<String> {
         }
         VisionCmd::Keyframes { image, max_frames } => {
             let p = root.join(image);
-            let frames = scout_vision::decode_frames(&p)?;
-            let kfs = scout_vision::extract_keyframes(&frames, *max_frames);
+            let frames = rekh_vision::decode_frames(&p)?;
+            let kfs = rekh_vision::extract_keyframes(&frames, *max_frames);
             Ok(format!(
                 "### Keyframes Extraction\n- Source: {}\n- Frames decoded: {}\n- Extracted keyframes: {}",
                 image.display(),

@@ -1,7 +1,7 @@
 use anyhow::{anyhow, bail, Result};
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderValue, IF_MODIFIED_SINCE, IF_NONE_MATCH, USER_AGENT};
-use scout_store::Store;
+use rekh_store::Store;
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::Mutex;
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use url::Url;
 
 const MAX_BODY_BYTES: u64 = 5 * 1024 * 1024; // 5 MB cap
-const USER_AGENT_STRING: &str = "scout/0.1.0";
+const USER_AGENT_STRING: &str = "rekh/0.1.0";
 const RATE_LIMIT_INTERVAL: Duration = Duration::from_millis(1000); // 1 req/sec per host
 
 pub struct WebFetcher {
@@ -218,7 +218,7 @@ fn parse_robots_txt(text: &str) -> RobotsRules {
         let val = parts[1].trim();
 
         if key == "user-agent" {
-            active = val == "*" || val.to_lowercase() == "scout";
+            active = val == "*" || val.to_lowercase() == "rekh";
         } else if active && key == "disallow" && !val.is_empty() {
             disallowed.push(val.to_string());
         }

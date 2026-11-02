@@ -18,7 +18,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     else {
         unreachable!("dispatched by variant");
     };
-    let budget = scout_core::resolve_budget(budget, "run", config, 800);
+    let budget = rekh_core::resolve_budget(budget, "run", config, 800);
     let store = Store::open(&root)?;
     let cmd_str = command.join(" ");
     let mut effective_cmd = cmd_str.clone();
@@ -38,7 +38,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                     .collect();
                 let mut affected_tests = std::collections::HashSet::new();
                 for cf in changed_files {
-                    if let Ok(rep) = scout_code::analyze_impact(store.conn(), cf, 2, 0.1) {
+                    if let Ok(rep) = rekh_code::analyze_impact(store.conn(), cf, 2, 0.1) {
                         for t in rep.affected_tests {
                             affected_tests.insert(t);
                         }
@@ -52,7 +52,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                         tests_vec.len(),
                         tests_vec.join(", ")
                     );
-                    effective_cmd = scout_code::build_impact_test_command(&cmd_str, &tests_vec);
+                    effective_cmd = rekh_code::build_impact_test_command(&cmd_str, &tests_vec);
                 } else {
                     eprintln!("rekh impact: no affected tests mapped from git diff; falling back to full suite");
                 }
@@ -62,11 +62,11 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
 
     let started = Instant::now();
     let mut report = execute(Some(&store), &effective_cmd, &exec.options(cwd, budget / 2))?;
-    scout_shell::workflows::record_green_if_test_run(&store, &root, &effective_cmd, &report);
+    rekh_shell::workflows::record_green_if_test_run(&store, &root, &effective_cmd, &report);
 
-    let session_id = session.or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok());
+    let session_id = session.or_else(|| rekh_core::paths::env_var("REKH_SESSION").ok());
     if let Some(ref sid) = session_id {
-        let _ = scout_shell::compute_and_record_run_delta(&store, sid, &cmd_str, &mut report);
+        let _ = rekh_shell::compute_and_record_run_delta(&store, sid, &cmd_str, &mut report);
         if !full
             && (report.excerpt.is_some()
                 || (report.diagnostics.is_empty() && report.failing_tests.is_empty()))
@@ -85,7 +85,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                 });
             let turn = store.get_session_turn(sid).unwrap_or(1);
             if let Ok(dd) =
-                scout_shell::compute_and_record_drain_delta(&store, sid, &cmd_str, &raw_text, turn)
+                rekh_shell::compute_and_record_drain_delta(&store, sid, &cmd_str, &raw_text, turn)
             {
                 report.drain_delta = dd;
             }
@@ -102,8 +102,8 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         for t in &report.failing_tests {
             text_lines.push(format!("test {} failed", t.name));
         }
-        let sigs = scout_memory::extract_diagnostic_signatures(&text_lines);
-        let _ = scout_memory::auto_harvest_runbook(store.conn(), &root, sid, exit_code, &sigs);
+        let sigs = rekh_memory::extract_diagnostic_signatures(&text_lines);
+        let _ = rekh_memory::auto_harvest_runbook(store.conn(), &root, sid, exit_code, &sigs);
     }
 
     let brief = assemble(
@@ -114,7 +114,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         ms(started),
     );
     let rendered = render_brief(&brief, cli.format);
-    let out_tokens = scout_pack::tokens::count(&rendered);
+    let out_tokens = rekh_pack::tokens::count(&rendered);
     let _ = store.record_telemetry(session_id.as_deref(), "run", report.raw_tokens, out_tokens);
 
     if cli.json {

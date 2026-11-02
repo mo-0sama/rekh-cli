@@ -58,7 +58,7 @@ fn bpe() -> &'static CoreBPE {
         match init_bpe_fast() {
             Ok(b) => b,
             Err(e) => {
-                if scout_core::paths::env_var("SCOUT_TRACE").is_ok() {
+                if rekh_core::paths::env_var("REKH_TRACE").is_ok() {
                     eprintln!("[REKH_TRACE] Fast BPE tokenizer init failed: {e:#}; falling back to tiktoken_rs");
                 }
                 tiktoken_rs::o200k_base().expect("embedded o200k vocabulary")

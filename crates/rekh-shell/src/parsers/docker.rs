@@ -1,5 +1,5 @@
 use super::{invokes, Parsed};
-use scout_core::{Diagnostic, Severity};
+use rekh_core::{Diagnostic, Severity};
 
 pub(super) fn detect(command: &str, output: &str) -> bool {
     let is_docker_cmd = (invokes(command, "docker") || invokes(command, "podman"))

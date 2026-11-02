@@ -35,7 +35,7 @@ impl McpServer {
         let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
 
         let full_path = self.root.join(file);
-        let report = scout_code::apply_and_validate_patch(&full_path, diff, validate_ast, force)?;
+        let report = rekh_code::apply_and_validate_patch(&full_path, diff, validate_ast, force)?;
         let status_text = if report.validation.valid {
             format!("Patch successfully verified and applied to `{file}`")
         } else {

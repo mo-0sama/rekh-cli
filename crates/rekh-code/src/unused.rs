@@ -1,6 +1,6 @@
 use anyhow::Result;
 use rusqlite::params;
-use scout_store::Store;
+use rekh_store::Store;
 use serde::Serialize;
 use std::path::Path;
 
@@ -34,7 +34,7 @@ impl UnusedReport {
         let mut current_budget = budget.saturating_sub(25);
         for s in &self.candidates {
             let line = format!("  {}:{} {} {}", s.path, s.line, s.kind, s.name);
-            let cost = scout_pack::tokens::count(&line) + 1;
+            let cost = rekh_pack::tokens::count(&line) + 1;
             if cost > current_budget {
                 out.push("  ... remaining candidates omitted".to_string());
                 break;
@@ -49,7 +49,7 @@ impl UnusedReport {
 
 pub fn find_unused_symbols(root: &Path, store: &Store) -> Result<UnusedReport> {
     // Ensure files and code symbols are indexed
-    if let Ok(index) = scout_index::Index::open(root) {
+    if let Ok(index) = rekh_index::Index::open(root) {
         let _ = index.refresh();
     }
     let _ = crate::index_code(store, root);

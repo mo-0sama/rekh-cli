@@ -17,7 +17,7 @@ fn run(root: &Path, args: &[&str]) -> Output {
         .current_dir(root)
         .env("NO_COLOR", "1")
         .output()
-        .expect("spawn scout")
+        .expect("spawn rekh")
 }
 
 fn out(o: &Output) -> String {

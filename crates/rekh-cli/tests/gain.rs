@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -31,7 +31,7 @@ pub fn calculate_diff(a: i32, b: i32) -> i32 {
     let session = "gain-test-session";
 
     // Command 1: rekh data
-    let out1 = Command::new(scout_bin())
+    let out1 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -43,7 +43,7 @@ pub fn calculate_diff(a: i32, b: i32) -> i32 {
     assert!(out1.status.success());
 
     // Command 2: rekh read
-    let out2 = Command::new(scout_bin())
+    let out2 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -57,7 +57,7 @@ pub fn calculate_diff(a: i32, b: i32) -> i32 {
     assert!(out2.status.success());
 
     // Command 3: rekh read again (dedup unchanged)
-    let out3 = Command::new(scout_bin())
+    let out3 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -70,8 +70,8 @@ pub fn calculate_diff(a: i32, b: i32) -> i32 {
         .expect("read 2 failed");
     assert!(out3.status.success());
 
-    // Call scout gain
-    let out_gain = Command::new(scout_bin())
+    // Call rekh gain
+    let out_gain = Command::new(rekh_bin())
         .args(["--root", root.to_str().unwrap(), "gain", "--json"])
         .output()
         .expect("gain failed");
@@ -100,7 +100,7 @@ pub fn calculate_diff(a: i32, b: i32) -> i32 {
     };
 
     // Also call plain text gain to check tabular output
-    let out_gain_text = Command::new(scout_bin())
+    let out_gain_text = Command::new(rekh_bin())
         .args(["--root", root.to_str().unwrap(), "gain"])
         .output()
         .expect("gain text failed");

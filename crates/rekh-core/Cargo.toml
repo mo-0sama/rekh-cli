@@ -1,6 +1,6 @@
 [package]
-name = "scout-core"
-description = "Shared types for Scout: briefs, sections, provenance and diagnostics"
+name = "rekh-core"
+description = "Shared types for Rekh: briefs, sections, provenance and diagnostics"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

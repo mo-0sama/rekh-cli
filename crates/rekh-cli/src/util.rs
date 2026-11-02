@@ -15,16 +15,16 @@ pub(crate) fn json_out<T: serde::Serialize>(v: &T) -> serde_json::Result<String>
     }
 }
 
-pub fn render_brief(b: &scout_core::Brief, format: OutputFormat) -> String {
-    let stable = scout_core::paths::env_var("SCOUT_CACHE_STABLE")
+pub fn render_brief(b: &rekh_core::Brief, format: OutputFormat) -> String {
+    let stable = rekh_core::paths::env_var("REKH_CACHE_STABLE")
         .map(|v| v == "1" || v == "true")
         .unwrap_or(false);
     if stable {
         let mut cloned = b.clone();
-        scout_brief::apply_cache_stable(&mut cloned);
+        rekh_brief::apply_cache_stable(&mut cloned);
         match format {
-            OutputFormat::Markdown => scout_brief::render_markdown_stable(&cloned),
-            OutputFormat::Compact => scout_brief::render_compact_stable(&cloned),
+            OutputFormat::Markdown => rekh_brief::render_markdown_stable(&cloned),
+            OutputFormat::Compact => rekh_brief::render_compact_stable(&cloned),
         }
     } else {
         match format {
@@ -60,7 +60,7 @@ pub(crate) fn ms(started: Instant) -> u64 {
     started.elapsed().as_millis() as u64
 }
 
-pub(crate) fn print_brief_json(brief: &scout_core::Brief, fields: &str) -> anyhow::Result<()> {
+pub(crate) fn print_brief_json(brief: &rekh_core::Brief, fields: &str) -> anyhow::Result<()> {
     let requested: std::collections::HashSet<&str> = fields.split(',').map(|s| s.trim()).collect();
     if requested.contains("all") || requested.is_empty() {
         println!("{}", json_out(brief)?);
@@ -104,7 +104,7 @@ pub(crate) fn json_fit(
 ) -> serde_json::Result<String> {
     for k in (1..=n).rev() {
         let s = json_out(&build(k))?;
-        if scout_pack::tokens::count(&s) <= budget {
+        if rekh_pack::tokens::count(&s) <= budget {
             return Ok(s);
         }
     }

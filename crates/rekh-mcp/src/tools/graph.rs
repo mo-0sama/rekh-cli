@@ -22,7 +22,7 @@ impl McpServer {
             .and_then(|v| v.as_str())
             .unwrap_or("cycles");
         let store = Store::open(&self.root)?;
-        let scc_report = scout_code::analyze_scc(store.conn())?;
+        let scc_report = rekh_code::analyze_scc(store.conn())?;
 
         let text = match action {
             "scc" => format!(

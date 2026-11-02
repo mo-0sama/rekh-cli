@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -25,7 +25,7 @@ fn test_symbol_level_delta_read() {
     let session_id = "test-session-delta-read";
 
     // 2. Read turn 1
-    let out1 = Command::new(scout_bin())
+    let out1 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -39,7 +39,7 @@ fn test_symbol_level_delta_read() {
 
     assert!(out1.status.success());
     let text1 = String::from_utf8(out1.stdout).unwrap();
-    let tok1 = scout_pack::tokens::count(&text1);
+    let tok1 = rekh_pack::tokens::count(&text1);
 
     // 3. Edit exactly one function (func_15)
     let mut fns_v2 = Vec::new();
@@ -58,7 +58,7 @@ fn test_symbol_level_delta_read() {
     fs::write(&file_path, &code_v2).unwrap();
 
     // 4. Read turn 2
-    let out2 = Command::new(scout_bin())
+    let out2 = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -72,7 +72,7 @@ fn test_symbol_level_delta_read() {
 
     assert!(out2.status.success());
     let text2 = String::from_utf8(out2.stdout).unwrap();
-    let tok2 = scout_pack::tokens::count(&text2);
+    let tok2 = rekh_pack::tokens::count(&text2);
 
     // Verify acceptance criteria:
     // a. Output token count under 25% of full read

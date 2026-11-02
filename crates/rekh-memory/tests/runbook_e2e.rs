@@ -42,17 +42,17 @@ fn test_runbook_auto_harvesting_end_to_end() {
     run_cmd("git", &["add", "."]);
     run_cmd("git", &["commit", "-m", "initial commit with broken main"]);
 
-    // Locate release or debug scout binary
+    // Locate release or debug rekh binary
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let scout_bin = std::path::Path::new(&manifest_dir)
+    let rekh_bin = std::path::Path::new(&manifest_dir)
         .parent()
         .unwrap()
         .parent()
         .unwrap()
         .join("target/release/rekh");
 
-    let scout_bin_path = if scout_bin.exists() {
-        scout_bin
+    let rekh_bin_path = if rekh_bin.exists() {
+        rekh_bin
     } else {
         std::path::Path::new(&manifest_dir)
             .parent()
@@ -65,7 +65,7 @@ fn test_runbook_auto_harvesting_end_to_end() {
     let sid = "runbook_e2e_session_test";
 
     // Turn 1: Failing Brief
-    let out1 = Command::new(&scout_bin_path)
+    let out1 = Command::new(&rekh_bin_path)
         .args(["brief", "fix the build", "--session", sid])
         .current_dir(td)
         .output()
@@ -82,7 +82,7 @@ fn test_runbook_auto_harvesting_end_to_end() {
         "fn missing_helper() {}\nfn main() {\n    missing_helper();\n}\n",
     )
     .unwrap();
-    let out2 = Command::new(&scout_bin_path)
+    let out2 = Command::new(&rekh_bin_path)
         .args(["brief", "fix the build", "--session", sid])
         .current_dir(td)
         .output()
@@ -95,7 +95,7 @@ fn test_runbook_auto_harvesting_end_to_end() {
         "fn main() {\n    missing_helper();\n}\n",
     )
     .unwrap();
-    let out3 = Command::new(&scout_bin_path)
+    let out3 = Command::new(&rekh_bin_path)
         .args(["brief", "fix the build", "--session", sid])
         .current_dir(td)
         .output()

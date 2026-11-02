@@ -1,7 +1,7 @@
-use scout_code::index_code;
-use scout_index::Index;
-use scout_search::LexicalIndex;
-use scout_store::Store;
+use rekh_code::index_code;
+use rekh_index::Index;
+use rekh_search::LexicalIndex;
+use rekh_store::Store;
 use std::fs;
 
 fn build() -> (tempfile::TempDir, LexicalIndex) {

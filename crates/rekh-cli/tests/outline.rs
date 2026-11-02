@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -30,7 +30,7 @@ impl Calculator {
 "#;
     fs::write(&sample_rs, code).unwrap();
 
-    let output = Command::new(scout_bin())
+    let output = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -55,7 +55,7 @@ impl Calculator {
     let handle = &stdout[h_start..h_end];
 
     // Expand the handle
-    let expand_output = Command::new(scout_bin())
+    let expand_output = Command::new(rekh_bin())
         .args(["--root", root.to_str().unwrap(), "expand", handle])
         .output()
         .expect("rekh expand failed");
@@ -83,7 +83,7 @@ class PaymentProcessor:
 "#;
     fs::write(&sample_py, code).unwrap();
 
-    let output = Command::new(scout_bin())
+    let output = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -118,7 +118,7 @@ fn test_cli_outline_directory_mode() {
     )
     .unwrap();
 
-    let output = Command::new(scout_bin())
+    let output = Command::new(rekh_bin())
         .args([
             "--root",
             root.to_str().unwrap(),

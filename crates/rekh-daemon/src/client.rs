@@ -1,10 +1,10 @@
 use crate::service::EngineService;
 use crate::socket_path;
 use anyhow::{anyhow, Result};
-use scout_code::{ExpandedContent, RepoMap};
-use scout_core::Brief;
-use scout_index::RefreshStats;
-use scout_search::SearchResult;
+use rekh_code::{ExpandedContent, RepoMap};
+use rekh_core::Brief;
+use rekh_index::RefreshStats;
+use rekh_search::SearchResult;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -103,11 +103,11 @@ impl DaemonClient {
     pub fn get_warm_diagnostics(
         &self,
         ttl_secs: u64,
-    ) -> Result<Option<Vec<scout_core::Diagnostic>>> {
+    ) -> Result<Option<Vec<rekh_core::Diagnostic>>> {
         let res = self.rpc_call("shadow.warm_diagnostics", json!({ "ttl_secs": ttl_secs }))?;
         if let Some(diags_val) = res.get("diagnostics") {
             if !diags_val.is_null() {
-                let diags: Vec<scout_core::Diagnostic> = serde_json::from_value(diags_val.clone())?;
+                let diags: Vec<rekh_core::Diagnostic> = serde_json::from_value(diags_val.clone())?;
                 return Ok(Some(diags));
             }
         }

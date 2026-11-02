@@ -9,9 +9,9 @@ pub use route::{mask_entities, route_intent, route_intent_with_entities, RouteDe
 pub use schema::{load_all_recipes, load_builtin_recipes, Recipe, Step};
 
 use anyhow::{anyhow, Result};
-use scout_brief::assemble;
-use scout_core::{Brief, Item, Section};
-use scout_store::Store;
+use rekh_brief::assemble;
+use rekh_core::{Brief, Item, Section};
+use rekh_store::Store;
 use std::path::Path;
 use std::time::Duration;
 
@@ -41,7 +41,7 @@ pub fn run_recipe_or_route_with_index_budget(
 
     let (incomplete_index, store) = if read_only {
         let budget_dur = Duration::from_millis(index_budget_ms.unwrap_or(3000));
-        if let Ok(index) = scout_index::Index::open(root) {
+        if let Ok(index) = rekh_index::Index::open(root) {
             if let Ok(stats) = index.refresh_budgeted(Some(budget_dur)) {
                 let note = if stats.incomplete {
                     Some(format!(
@@ -54,7 +54,7 @@ pub fn run_recipe_or_route_with_index_budget(
                 let store = Store::open(root).ok();
                 if let Some(ref s) = store {
                     if stats.added > 0 || stats.changed > 0 {
-                        let _ = scout_code::index_code(s, root);
+                        let _ = rekh_code::index_code(s, root);
                     }
                 }
                 (note, store)
@@ -173,13 +173,13 @@ pub fn run_recipe_or_route_with_index_budget(
         // If query has no identifiers, add a small explore map (budget ≈ 25% of the total)
         if !has_id {
             if let Some(ref s) = fallback_ctx.store {
-                if let Ok(graph) = scout_code::RefGraph::build(s.conn()) {
+                if let Ok(graph) = rekh_code::RefGraph::build(s.conn()) {
                     let map_budget = (budget / 4).max(150);
-                    if let Ok(map) = scout_code::build_repo_map(s.conn(), &graph, map_budget, None)
+                    if let Ok(map) = rekh_code::build_repo_map(s.conn(), &graph, map_budget, None)
                     {
                         let sec_item = Item::new(map.text, 1.0);
                         let sec_toks =
-                            scout_pack::tokens::count(&scout_brief::render_item(&sec_item));
+                            rekh_pack::tokens::count(&rekh_brief::render_item(&sec_item));
                         extra_raw += map.raw_tokens.saturating_sub(sec_toks);
                         all_sections.push(Section {
                             title: format!("Code Map ({} files)", map.files_included),
@@ -194,7 +194,7 @@ pub fn run_recipe_or_route_with_index_budget(
         }
 
         let elapsed = started.elapsed().as_millis() as u64;
-        let unreduced = scout_brief::unreduced_tokens(task, &all_sections, budget, elapsed);
+        let unreduced = rekh_brief::unreduced_tokens(task, &all_sections, budget, elapsed);
         let raw_tokens = unreduced + extra_raw;
         let mut brief = assemble(task, all_sections, raw_tokens, budget, elapsed);
         brief.evidence = brief.stats.raw_tokens > 0
@@ -291,7 +291,7 @@ fn has_identifiers(query: &str) -> bool {
             chars.iter().any(|c| c.is_lowercase())
                 && chars.iter().filter(|c| c.is_uppercase()).count() >= 2
         };
-        // snake_case of 2+ parts (e.g. scout_store, raw_tokens)
+        // snake_case of 2+ parts (e.g. rekh_store, raw_tokens)
         let is_snake =
             clean.contains('_') && clean.split('_').filter(|p| !p.is_empty()).count() >= 2;
         // Dotted symbol (e.g. SystemConstants.Providers)
@@ -357,7 +357,7 @@ pub fn record_and_apply_markov_inlining(
         }
     }
 
-    let mut cur_tokens = scout_pack::tokens::count(&scout_brief::render_markdown(brief));
+    let mut cur_tokens = rekh_pack::tokens::count(&rekh_brief::render_markdown(brief));
 
     // Pass 1: Record emits and decide inlines
     let mut inlines_section: Vec<(usize, String)> = Vec::new();
@@ -370,7 +370,7 @@ pub fn record_and_apply_markov_inlining(
                 if p >= 0.75 {
                     if let Ok(Some((_meta, data))) = s.get(h) {
                         let text = String::from_utf8_lossy(&data).to_string();
-                        let text_tokens = scout_pack::tokens::count(&text);
+                        let text_tokens = rekh_pack::tokens::count(&text);
                         if cur_tokens + text_tokens <= budget {
                             inlines_section.push((sec_idx, text));
                             cur_tokens += text_tokens;
@@ -394,7 +394,7 @@ pub fn record_and_apply_markov_inlining(
                                 if p >= 0.75 {
                                     if let Ok(Some((_meta, data))) = s.get(h) {
                                         let blob_text = String::from_utf8_lossy(&data).to_string();
-                                        let blob_tokens = scout_pack::tokens::count(&blob_text);
+                                        let blob_tokens = rekh_pack::tokens::count(&blob_text);
                                         if cur_tokens + blob_tokens <= budget {
                                             inlines_items.push((
                                                 sec_idx,

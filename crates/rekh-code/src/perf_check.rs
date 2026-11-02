@@ -6,7 +6,7 @@
 use crate::get_language;
 use anyhow::{anyhow, Result};
 use ignore::WalkBuilder;
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -86,7 +86,7 @@ impl PerfReport {
                 f.snippet,
                 f.suggestion
             );
-            let cost = scout_pack::tokens::count(&item) + 2;
+            let cost = rekh_pack::tokens::count(&item) + 2;
             if cost > rem_budget {
                 lines.push("  ... [additional findings truncated to fit budget]".to_string());
                 break;
@@ -139,7 +139,7 @@ pub fn check_workspace(root: &Path, changed_only: bool) -> Result<PerfReport> {
             .output();
         if let Ok(out) = output {
             let diff_str = String::from_utf8_lossy(&out.stdout);
-            let parsed = scout_core::diff::parse_git_diff_text(&diff_str);
+            let parsed = rekh_core::diff::parse_git_diff_text(&diff_str);
             Some(parsed)
         } else {
             None

@@ -1,5 +1,5 @@
 use super::{count_summary, invokes, Parsed};
-use scout_core::{Diagnostic, Severity};
+use rekh_core::{Diagnostic, Severity};
 
 pub(super) fn detect(command: &str, output: &str) -> bool {
     invokes(command, "terraform")
@@ -138,7 +138,7 @@ mod tests {
             .message
             .contains("The argument \"bucket\" is required"));
 
-        assert_eq!(p.diagnostics[1].severity, scout_core::Severity::Warning);
+        assert_eq!(p.diagnostics[1].severity, rekh_core::Severity::Warning);
         assert_eq!(p.diagnostics[1].file.as_deref(), Some("variables.tf"));
         assert_eq!(p.diagnostics[1].line, Some(3));
         assert!(p.diagnostics[1].message.contains("Use t3.micro"));

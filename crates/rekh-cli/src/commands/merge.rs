@@ -44,13 +44,13 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
             } else {
                 full_o.clone()
             };
-            scout_code::merge_3way_files(&full_b, &full_o, &full_t, full_out.as_deref())?
+            rekh_code::merge_3way_files(&full_b, &full_o, &full_t, full_out.as_deref())?
         } else if let Some(f) = &file {
             let o_str = o.to_string_lossy();
             let t_str = t.to_string_lossy();
-            scout_code::merge_branches(f, &o_str, &t_str, full_out.as_deref(), &root)?
+            rekh_code::merge_branches(f, &o_str, &t_str, full_out.as_deref(), &root)?
         } else {
-            anyhow::bail!("missing file path for branch merge: specify scout merge <file> --ours <branch> --theirs <branch>");
+            anyhow::bail!("missing file path for branch merge: specify rekh merge <file> --ours <branch> --theirs <branch>");
         }
     } else if let Some(f) = file {
         let full_f = if f.is_absolute() {
@@ -58,7 +58,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         } else {
             root.join(f)
         };
-        scout_code::merge_conflicted_file(&full_f)?
+        rekh_code::merge_conflicted_file(&full_f)?
     } else {
         let status_out = std::process::Command::new("git")
             .args(["diff", "--name-only", "--diff-filter=U"])
@@ -80,7 +80,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         let mut total_resolved = 0;
         let mut total_remaining = 0;
         for cf in &conflicted_files {
-            if let Ok(rep) = scout_code::merge_conflicted_file(cf) {
+            if let Ok(rep) = rekh_code::merge_conflicted_file(cf) {
                 total_resolved += rep.conflicts_resolved;
                 total_remaining += rep.conflicts_remaining;
             }

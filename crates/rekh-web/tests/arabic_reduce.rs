@@ -1,4 +1,4 @@
-use scout_web::reduce::reduce_markdown;
+use rekh_web::reduce::reduce_markdown;
 
 #[test]
 fn arabic_text_is_split_into_sentences_and_ranked_by_query() {

@@ -23,7 +23,7 @@ pub struct RegressionReport {
     pub top_suspect_summary: Option<String>,
 }
 
-pub use scout_core::diff::{parse_git_diff_text, DiffFileChange};
+pub use rekh_core::diff::{parse_git_diff_text, DiffFileChange};
 
 /// Correlate failure locations against pre-parsed git diff changes.
 pub fn correlate_regression_with_diff(

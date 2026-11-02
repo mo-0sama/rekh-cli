@@ -35,20 +35,20 @@ impl McpServer {
             .get("ecosystem")
             .and_then(|v| v.as_str())
             .map(|e| {
-                scout_code::dep_inspect::Ecosystem::parse(e)
+                rekh_code::dep_inspect::Ecosystem::parse(e)
                     .ok_or_else(|| anyhow!("unknown ecosystem `{e}` (cargo, npm, python, nuget)"))
             })
             .transpose()?;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(500) as usize;
 
         let store = Store::open(&self.root)?;
-        let mut env = scout_code::dep_inspect::DepEnv::from_env();
+        let mut env = rekh_code::dep_inspect::DepEnv::from_env();
         if let Some(home) = args.get("cargo_home").and_then(|v| v.as_str()) {
             env.cargo_home = PathBuf::from(home);
         }
         let mut res =
-            scout_code::dep_inspect::dep_inspect(&self.root, &env, &store, eco, package, symbol)?;
-        let text = scout_code::dep_inspect::render_dep_inspect(&res, budget);
+            rekh_code::dep_inspect::dep_inspect(&self.root, &env, &store, eco, package, symbol)?;
+        let text = rekh_code::dep_inspect::render_dep_inspect(&res, budget);
         res.skeleton = text.clone();
         let json_val = serde_json::to_value(&res)?;
         Ok((text, json_val))

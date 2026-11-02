@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -34,7 +34,7 @@ fn main() {
 
     let session_id = "test-delta-session-crate";
 
-    let out1 = Command::new(scout_bin())
+    let out1 = Command::new(rekh_bin())
         .current_dir(root)
         .args([
             "--root",
@@ -50,7 +50,7 @@ fn main() {
         .expect("run 1 failed to execute");
 
     let stdout1 = String::from_utf8(out1.stdout).unwrap();
-    let tokens1 = scout_pack::tokens::count(&stdout1);
+    let tokens1 = rekh_pack::tokens::count(&stdout1);
 
     assert!(
         stdout1.contains("type_error_string") || stdout1.contains("mismatched"),
@@ -72,7 +72,7 @@ fn main() {
     fs::write(src.join("main.rs"), code_v2).unwrap();
 
     // Run 2: Re-run same command in same session
-    let out2 = Command::new(scout_bin())
+    let out2 = Command::new(rekh_bin())
         .current_dir(root)
         .args([
             "--root",
@@ -88,7 +88,7 @@ fn main() {
         .expect("run 2 failed to execute");
 
     let stdout2 = String::from_utf8(out2.stdout).unwrap();
-    let tokens2 = scout_pack::tokens::count(&stdout2);
+    let tokens2 = rekh_pack::tokens::count(&stdout2);
 
     // Verify correct groups are shown
     assert!(
@@ -138,7 +138,7 @@ fn main() {
     let session_id = "test-delta-json-sess";
 
     // Run 1
-    let _ = Command::new(scout_bin())
+    let _ = Command::new(rekh_bin())
         .current_dir(root)
         .args([
             "--root",
@@ -164,7 +164,7 @@ fn main() {
     fs::write(src.join("main.rs"), code_v2).unwrap();
 
     // Run 2 with --json
-    let out2 = Command::new(scout_bin())
+    let out2 = Command::new(rekh_bin())
         .current_dir(root)
         .args([
             "--root",

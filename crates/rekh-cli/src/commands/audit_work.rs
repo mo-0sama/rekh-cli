@@ -9,10 +9,10 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     let Cmd::AuditWork { strict, budget } = cmd else {
         unreachable!("dispatched by variant");
     };
-    let budget = scout_core::resolve_budget(budget, "audit-work", config, 600);
+    let budget = rekh_core::resolve_budget(budget, "audit-work", config, 600);
     let store = Store::open(&root)?;
-    let report = scout_code::anti_cheat::audit_work(&root, &store)?;
-    let passes = scout_code::anti_cheat::gate_passes(&report, strict);
+    let report = rekh_code::anti_cheat::audit_work(&root, &store)?;
+    let passes = rekh_code::anti_cheat::gate_passes(&report, strict);
     if cli.json {
         println!(
             "{}",
@@ -30,7 +30,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     } else {
         print!(
             "{}",
-            scout_code::anti_cheat::render_audit(&report, strict, budget)
+            rekh_code::anti_cheat::render_audit(&report, strict, budget)
         );
     }
     Ok(if passes {

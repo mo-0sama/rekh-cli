@@ -1,12 +1,12 @@
 use crate::service::EngineService;
 use anyhow::Result;
-use scout_brief::{assemble, run_section, workspace_section};
-use scout_code::{expand_target, index_code, ExpandedContent, RefGraph, RepoMap};
-use scout_core::Brief;
-use scout_index::{Index, RefreshStats};
-use scout_search::{LexicalIndex, SearchResult};
-use scout_shell::{execute, ExecOptions};
-use scout_store::Store;
+use rekh_brief::{assemble, run_section, workspace_section};
+use rekh_code::{expand_target, index_code, ExpandedContent, RefGraph, RepoMap};
+use rekh_core::Brief;
+use rekh_index::{Index, RefreshStats};
+use rekh_search::{LexicalIndex, SearchResult};
+use rekh_shell::{execute, ExecOptions};
+use rekh_store::Store;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -29,7 +29,7 @@ impl EngineService for LocalEngineService {
         regex: bool,
         scope: Option<&str>,
     ) -> Result<SearchResult> {
-        scout_search::search_scoped(&self.root, query, limit, budget, regex, scope)
+        rekh_search::search_scoped(&self.root, query, limit, budget, regex, scope)
     }
 
     fn search_filtered(
@@ -41,7 +41,7 @@ impl EngineService for LocalEngineService {
         scope: Option<&str>,
         file_filter: Option<&std::collections::HashSet<std::path::PathBuf>>,
     ) -> Result<SearchResult> {
-        scout_search::search_filtered(&self.root, query, limit, budget, regex, scope, file_filter)
+        rekh_search::search_filtered(&self.root, query, limit, budget, regex, scope, file_filter)
     }
 
     fn map_scoped(
@@ -53,11 +53,11 @@ impl EngineService for LocalEngineService {
     ) -> Result<RepoMap> {
         let store = Store::open(&self.root)?;
         let graph = RefGraph::build(store.conn())?;
-        scout_code::build_repo_map_scoped(
+        rekh_code::build_repo_map_scoped(
             store.conn(),
             &graph,
             budget,
-            &scout_code::MapOptions {
+            &rekh_code::MapOptions {
                 focus,
                 churn: None,
                 contracts,

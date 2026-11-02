@@ -19,7 +19,7 @@ expected_recipe = "diagnose-build"
 
 [[task]]
 id = "heldout-build-4"
-query = "rustc complains about lifetimes in scout-store"
+query = "rustc complains about lifetimes in rekh-store"
 expected_recipe = "diagnose-build"
 
 [[task]]

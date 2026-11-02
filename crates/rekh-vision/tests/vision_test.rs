@@ -1,5 +1,5 @@
 use image::{DynamicImage, GenericImageView, ImageBuffer, Rgb, RgbImage, Rgba};
-use scout_vision::{
+use rekh_vision::{
     compute_dhash, compute_frame_delta, create_filmstrip, dhash, estimate_vision_tokens,
     extract_keyframes, hamming_distance, snap_to_tile_grid, visual_diff, BoundingBox, DiffStats,
     VisionProvider,

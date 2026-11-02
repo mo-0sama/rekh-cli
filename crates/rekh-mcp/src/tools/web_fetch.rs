@@ -28,7 +28,7 @@ impl McpServer {
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1200) as usize;
 
         let store = Store::open(&self.root).ok();
-        let res = scout_web::fetch_and_extract(url, query, budget, store.as_ref())?;
+        let res = rekh_web::fetch_and_extract(url, query, budget, store.as_ref())?;
 
         let handle_str = res.blob_handle.as_deref().unwrap_or("none");
         let header = format!(

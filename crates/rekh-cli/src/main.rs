@@ -2,13 +2,13 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
 use rustyline::error::ReadlineError;
 use rustyline::DefaultEditor;
-use scout_brief::{
+use rekh_brief::{
     apply_delta, assemble, render_compact, render_markdown, run_section, workspace_section,
     BriefSnapshot,
 };
-use scout_daemon::EngineService;
-use scout_shell::{execute, ExecOptions, RunReport};
-use scout_store::Store;
+use rekh_daemon::EngineService;
+use rekh_shell::{execute, ExecOptions, RunReport};
+use rekh_store::Store;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -42,7 +42,7 @@ pub(crate) use util::*;
 pub(crate) struct Ctx {
     pub(crate) root: PathBuf,
     pub(crate) cwd: PathBuf,
-    pub(crate) config: scout_core::ScoutConfig,
+    pub(crate) config: rekh_core::RekhConfig,
     pub(crate) global: Global,
 }
 
@@ -69,8 +69,8 @@ fn real_main() -> Result<ExitCode> {
     let root = global
         .root
         .clone()
-        .unwrap_or_else(|| scout_core::find_root(&cwd));
-    let config = scout_core::ScoutConfig::load(&root);
+        .unwrap_or_else(|| rekh_core::find_root(&cwd));
+    let config = rekh_core::RekhConfig::load(&root);
     let ctx = Ctx {
         root: root.clone(),
         cwd: cwd.clone(),
@@ -86,7 +86,7 @@ fn real_main() -> Result<ExitCode> {
         cmd @ Cmd::Brief { .. } => commands::brief::run(&ctx, cmd),
         cmd @ Cmd::Pack { .. } => commands::pack::run(&ctx, cmd),
         Cmd::Tokens { file } => {
-            let n = scout_pack::tokens::count(&read_input(file)?);
+            let n = rekh_pack::tokens::count(&read_input(file)?);
             if cli.json {
                 println!("{}", serde_json::json!({ "tokens": n }));
             } else {
@@ -105,8 +105,8 @@ fn real_main() -> Result<ExitCode> {
             scope,
             ..
         } => {
-            let budget = scout_core::resolve_budget(budget, "map", config, 2000);
-            let service = scout_daemon::get_service(&root);
+            let budget = rekh_core::resolve_budget(budget, "map", config, 2000);
+            let service = rekh_daemon::get_service(&root);
             let map = service.map_scoped(budget, focus.as_deref(), contracts, scope.as_deref())?;
             if cli.json {
                 println!("{}", json_out(&map)?);
@@ -117,7 +117,7 @@ fn real_main() -> Result<ExitCode> {
         }
         cmd @ Cmd::Projects => commands::projects::run(&ctx, cmd),
         Cmd::Mcp => {
-            let server = scout_mcp::McpServer::new(root);
+            let server = rekh_mcp::McpServer::new(root);
             server.run_stdio()?;
             Ok(ExitCode::SUCCESS)
         }
@@ -128,7 +128,7 @@ fn real_main() -> Result<ExitCode> {
         cmd @ Cmd::Web { .. } => commands::web::run(&ctx, cmd),
         cmd @ Cmd::Recipe { .. } => commands::recipe::run(&ctx, cmd),
         Cmd::Repl { budget, session } => {
-            let budget = scout_core::resolve_budget(budget, "repl", config, 4000);
+            let budget = rekh_core::resolve_budget(budget, "repl", config, 4000);
             run_repl(&root, budget, session, cli.format)?;
             Ok(ExitCode::SUCCESS)
         }
@@ -149,9 +149,9 @@ fn real_main() -> Result<ExitCode> {
         cmd @ Cmd::Data { .. } => commands::data::run(&ctx, cmd),
         cmd @ Cmd::Read { .. } => commands::read::run(&ctx, cmd),
         Cmd::Ask { question, budget } => {
-            let budget = scout_core::resolve_budget(budget, "ask", config, 1200);
+            let budget = rekh_core::resolve_budget(budget, "ask", config, 1200);
             let store = Store::open(&root).ok();
-            let res = scout_read::ask::ask(&root, store.as_ref(), &question.join(" "), budget)?;
+            let res = rekh_read::ask::ask(&root, store.as_ref(), &question.join(" "), budget)?;
             if cli.json {
                 println!("{}", json_out(&res)?);
             } else {
@@ -164,8 +164,8 @@ fn real_main() -> Result<ExitCode> {
         cmd @ Cmd::Gain { .. } => commands::gain::run(&ctx, cmd),
         cmd @ Cmd::Api { .. } => commands::api::run(&ctx, cmd),
         Cmd::Dupes { budget } => {
-            let budget = scout_core::resolve_budget(budget, "dupes", config, 1500);
-            let rep = scout_code::find_duplicates(&root)?;
+            let budget = rekh_core::resolve_budget(budget, "dupes", config, 1500);
+            let rep = rekh_code::find_duplicates(&root)?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&rep)?);
             } else {
@@ -174,9 +174,9 @@ fn real_main() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Unused { budget } => {
-            let budget = scout_core::resolve_budget(budget, "unused", config, 1500);
+            let budget = rekh_core::resolve_budget(budget, "unused", config, 1500);
             let store = Store::open(&root)?;
-            let rep = scout_code::find_unused_symbols(&root, &store)?;
+            let rep = rekh_code::find_unused_symbols(&root, &store)?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&rep)?);
             } else {

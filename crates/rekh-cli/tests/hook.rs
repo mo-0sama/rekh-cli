@@ -4,13 +4,13 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
 /// Run `rekh hook rewrite <args>` with `input` on stdin; returns (exit success, stdout).
 fn rewrite(args: &[&str], input: &str) -> (bool, String) {
-    let mut child = Command::new(scout_bin())
+    let mut child = Command::new(rekh_bin())
         .args(["hook", "rewrite"])
         .args(args)
         .stdin(Stdio::piped())
@@ -40,7 +40,7 @@ fn bash_payload(command: &str) -> String {
 }
 
 fn run_hook_cmd(action: &str, settings: &Path, extra: &[&str]) {
-    let out = Command::new(scout_bin())
+    let out = Command::new(rekh_bin())
         .args(["hook", action, "--settings", settings.to_str().unwrap()])
         .args(extra)
         .output()
@@ -154,7 +154,7 @@ fn test_hook_install_uninstall_absent_file() {
     run_hook_cmd("uninstall", &settings_path, &[]);
     assert!(
         !settings_path.exists(),
-        "file scout created should be removed"
+        "file rekh created should be removed"
     );
 }
 
@@ -223,7 +223,7 @@ fn test_hook_install_refuses_to_overwrite_unparseable_settings() {
     let original = "{ // a comment\n  \"theme\": \"dark\"\n}\n";
     fs::write(&settings_path, original).unwrap();
 
-    let out = Command::new(scout_bin())
+    let out = Command::new(rekh_bin())
         .args([
             "hook",
             "install",
@@ -247,7 +247,7 @@ fn cat_payload(command: &str, cwd: &Path) -> String {
 }
 
 #[test]
-fn test_hook_offers_scout_read_for_large_data_files_but_only_asks() {
+fn test_hook_offers_rekh_read_for_large_data_files_but_only_asks() {
     let d = tempdir().unwrap();
     let rows: Vec<String> = (0..2000).map(|i| format!("{{\"id\":{i}}}")).collect();
     fs::write(d.path().join("big.json"), format!("[{}]", rows.join(","))).unwrap();

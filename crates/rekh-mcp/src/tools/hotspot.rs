@@ -21,8 +21,8 @@ impl McpServer {
         let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(600) as usize;
 
-        let hotspots = scout_data::hotspot::compute_hotspots(&self.root, limit)?;
-        let report = scout_data::hotspot::HotspotReport {
+        let hotspots = rekh_data::hotspot::compute_hotspots(&self.root, limit)?;
+        let report = rekh_data::hotspot::HotspotReport {
             top_hotspots: hotspots,
             coupling_alerts: Vec::new(),
         };

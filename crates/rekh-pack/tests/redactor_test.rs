@@ -1,4 +1,4 @@
-use scout_pack::{redact_secrets, AhoRedactor, RedactorConfig};
+use rekh_pack::{redact_secrets, AhoRedactor, RedactorConfig};
 
 #[test]
 fn test_redact_aws_access_key() {

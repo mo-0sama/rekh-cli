@@ -2,8 +2,8 @@
 //! and UTF-8 edge case combinations, testing for panics, crashes, and unwinds.
 
 use anyhow::{bail, Result};
-use scout_core::Lang;
-use scout_store::snapshot::WorkspaceRollbackGuard;
+use rekh_core::Lang;
+use rekh_store::snapshot::WorkspaceRollbackGuard;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ pub struct FuzzFailure {
     pub location: Option<String>,
 }
 
-/// Comprehensive report emitted by `scout fuzz-smoke`.
+/// Comprehensive report emitted by `rekh fuzz-smoke`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SmokeFuzzReport {
     pub target: String,
@@ -125,7 +125,7 @@ pub fn run_smoke_fuzz(target_spec: &str, options: &FuzzOptions) -> Result<SmokeF
     fs::write(&file_path, test_harness)?;
 
     // 3. Execute injected harness via runner
-    let test_cmd = format!("cargo test -- __scout_fuzz_{} --nocapture", fn_name);
+    let test_cmd = format!("cargo test -- __rekh_fuzz_{} --nocapture", fn_name);
     let run_res = crate::runner::run(&test_cmd, &options.cwd, options.overall_timeout);
 
     // Guard drops immediately to restore original source file byte-for-byte
@@ -586,11 +586,11 @@ fn generate_test_harness(
         r#"
 
 #[cfg(test)]
-mod __scout_fuzz_harness {{
+mod __rekh_fuzz_harness {{
     use super::*;
 
     #[test]
-    fn __scout_fuzz_{fn_name}() {{
+    fn __rekh_fuzz_{fn_name}() {{
         let cases: &[&str] = &[
 {cases_formatted}
         ];
@@ -613,13 +613,13 @@ mod __scout_fuzz_harness {{
                     }} else {{
                         "panic".to_string()
                     }};
-                    eprintln!("[SCOUT_FUZZ_FAIL] idx={{}} input={{:?}} kind=\"panic\" msg={{:?}}", idx, input, msg);
+                    eprintln!("[REKH_FUZZ_FAIL] idx={{}} input={{:?}} kind=\"panic\" msg={{:?}}", idx, input, msg);
                 }}
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {{
-                    eprintln!("[SCOUT_FUZZ_FAIL] idx={{}} input={{:?}} kind=\"timeout\" msg=\"Execution timed out (>{per_case_ms}ms)\"", idx, input);
+                    eprintln!("[REKH_FUZZ_FAIL] idx={{}} input={{:?}} kind=\"timeout\" msg=\"Execution timed out (>{per_case_ms}ms)\"", idx, input);
                 }}
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {{
-                    eprintln!("[SCOUT_FUZZ_FAIL] idx={{}} input={{:?}} kind=\"crash\" msg=\"Worker thread disconnected unexpectedly\"", idx, input);
+                    eprintln!("[REKH_FUZZ_FAIL] idx={{}} input={{:?}} kind=\"crash\" msg=\"Worker thread disconnected unexpectedly\"", idx, input);
                 }}
             }}
         }}
@@ -636,7 +636,7 @@ fn parse_fuzz_failures(stderr: &str, stdout: &str) -> Vec<FuzzFailure> {
     let mut failures = Vec::new();
     for stream in [stderr, stdout] {
         for line in stream.lines() {
-            if let Some(pos) = line.find("[SCOUT_FUZZ_FAIL]") {
+            if let Some(pos) = line.find("[REKH_FUZZ_FAIL]") {
                 let rest = line[pos + 17..].trim();
 
                 // 1. Try structured JSON first if rest contains '{' and '}'
@@ -857,7 +857,7 @@ mod tests {
 
     #[test]
     fn test_parse_field_handles_multi_word_unquoted_and_quoted() {
-        let line = "[SCOUT_FUZZ_FAIL] idx=4 input=\"foo bar\" kind=panic msg=byte index 1 is not a char boundary";
+        let line = "[REKH_FUZZ_FAIL] idx=4 input=\"foo bar\" kind=panic msg=byte index 1 is not a char boundary";
         assert_eq!(parse_field(line, "idx="), Some("4".into()));
         assert_eq!(parse_field(line, "input="), Some("foo bar".into()));
         assert_eq!(parse_field(line, "kind="), Some("panic".into()));
@@ -866,7 +866,7 @@ mod tests {
             Some("byte index 1 is not a char boundary".into())
         );
 
-        let quoted_msg_line = "[SCOUT_FUZZ_FAIL] idx=4 input=\"test\" kind=\"panic\" msg=\"byte index 1 is not a char boundary\"";
+        let quoted_msg_line = "[REKH_FUZZ_FAIL] idx=4 input=\"test\" kind=\"panic\" msg=\"byte index 1 is not a char boundary\"";
         assert_eq!(
             parse_field(quoted_msg_line, "msg="),
             Some("byte index 1 is not a char boundary".into())

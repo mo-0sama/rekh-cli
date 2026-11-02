@@ -26,7 +26,7 @@ pub fn extract_candidate_types(text: &str) -> Vec<String> {
 /// Extract symbols that are already resolved/present in brief sections by verifying against indexed symbols.
 pub fn extract_resolved_symbols_from_sections(
     conn: &Connection,
-    sections: &[scout_core::Section],
+    sections: &[rekh_core::Section],
 ) -> Vec<String> {
     let mut stmt = match conn.prepare(
         "SELECT 1 FROM symbols
@@ -157,10 +157,10 @@ pub struct OrderItem {
         let section = crate::build_type_shapes_section(
             &conn,
             root,
-            &[scout_core::Section {
+            &[rekh_core::Section {
                 title: "Diagnose".to_string(),
                 stable: false,
-                items: vec![scout_core::Item::new(
+                items: vec![rekh_core::Item::new(
                     "found unmatched Order struct in handler",
                     1.0,
                 )],
@@ -176,7 +176,7 @@ pub struct OrderItem {
         let content = &section.items[0].text;
         assert!(content.contains("pub struct Order"));
         assert!(content.contains("pub struct OrderItem"));
-        let count = scout_pack::tokens::count(content);
+        let count = rekh_pack::tokens::count(content);
         assert!(count <= 500, "Must be under budget (count={count})");
     }
 }

@@ -8,14 +8,14 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     let Cmd::Gain { session, since } = cmd else {
         unreachable!("dispatched by variant");
     };
-    let session_id = session.or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok());
+    let session_id = session.or_else(|| rekh_core::paths::env_var("REKH_SESSION").ok());
     let store = Store::open(&root)?;
     let rows = store.query_telemetry(session_id.as_deref(), since)?;
     if rows.is_empty() {
-        println!("No telemetry recorded in the last {since} days. Run scout commands first.");
+        println!("No telemetry recorded in the last {since} days. Run rekh commands first.");
         return Ok(ExitCode::SUCCESS);
     }
-    let mut lines = vec![format!("# Scout token savings (last {since} days)\n")];
+    let mut lines = vec![format!("# Rekh token savings (last {since} days)\n")];
     lines.push(format!(
         "{:<12} {:>6} {:>10} {:>10} {:>8}",
         "command", "calls", "raw_tok", "out_tok", "saved%"

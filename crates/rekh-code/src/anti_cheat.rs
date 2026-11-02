@@ -7,9 +7,9 @@
 
 use anyhow::{Context, Result};
 use rusqlite::{params, OptionalExtension};
-use scout_core::research::{AuditViolationKind, WorkAuditReport};
-use scout_core::Lang;
-use scout_store::Store;
+use rekh_core::research::{AuditViolationKind, WorkAuditReport};
+use rekh_core::Lang;
+use rekh_store::Store;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,7 +30,7 @@ const SUPPRESSION_PATTERNS: &[&str] = &[
 const PLACEHOLDER_STUBS: &[&str] = &[
     "todo!(",
     "unimplemented!(",
-    "SCOUT_MIMIC_FILL",
+    "REKH_MIMIC_FILL",
     "REKH_MIMIC_FILL",
     "NotImplementedException",
 ];
@@ -807,7 +807,7 @@ pub fn render_audit(report: &WorkAuditReport, strict: bool, budget: usize) -> St
         };
         lines.push(format!("- [{tag}] {}", describe_violation(v)));
     }
-    scout_pack::budget::fit_lines(&lines, budget)
+    rekh_pack::budget::fit_lines(&lines, budget)
 }
 
 #[cfg(test)]

@@ -28,11 +28,11 @@ impl McpServer {
             .get("test_command")
             .and_then(|v| v.as_str())
             .map(String::from)
-            .unwrap_or_else(|| scout_recipes::default_test_command(&self.root));
+            .unwrap_or_else(|| rekh_recipes::default_test_command(&self.root));
 
-        scout_daemon::get_service(&self.root).refresh()?;
+        rekh_daemon::get_service(&self.root).refresh()?;
         let store = Store::open(&self.root)?;
-        let out = scout_shell::workflows::run_mutate_diff(
+        let out = rekh_shell::workflows::run_mutate_diff(
             &store,
             &self.root,
             &base,
@@ -50,7 +50,7 @@ impl McpServer {
             out.run_id
         )];
         lines.extend(out.markdown.lines().map(str::to_string));
-        let text = scout_pack::budget::fit_lines(&lines, budget);
+        let text = rekh_pack::budget::fit_lines(&lines, budget);
         let json_val = json!({
             "run_id": out.run_id,
             "git_diff_hash": out.git_diff_hash,

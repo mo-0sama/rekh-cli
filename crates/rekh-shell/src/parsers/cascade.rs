@@ -1,4 +1,4 @@
-use scout_core::{Diagnostic, Severity};
+use rekh_core::{Diagnostic, Severity};
 use std::collections::HashMap;
 
 /// Classifies diagnostics into root cause diagnostics vs cascaded secondary diagnostics.

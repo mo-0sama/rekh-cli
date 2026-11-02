@@ -3,8 +3,8 @@
 //! Stage B: Intra-commit AST hunk isolation with clean RAII workspace rollback.
 
 use anyhow::{bail, Context, Result};
-use scout_core::diff::parse_git_diff_text;
-use scout_store::snapshot::WorkspaceRollbackGuard;
+use rekh_core::diff::parse_git_diff_text;
+use rekh_store::snapshot::WorkspaceRollbackGuard;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -57,7 +57,7 @@ pub struct IsolatedHunk {
     pub explanation: String,
 }
 
-/// Final report returned by `scout bisect`.
+/// Final report returned by `rekh bisect`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BisectReport {
     pub test_name: String,
@@ -309,10 +309,10 @@ where
 
 fn get_call_graph_files(test_name: &str, cwd: &Path) -> HashSet<String> {
     let mut files = HashSet::new();
-    let db_path = scout_core::paths::db_path(cwd);
+    let db_path = rekh_core::paths::db_path(cwd);
     if db_path.exists() {
         if let Ok(conn) = rusqlite::Connection::open(&db_path) {
-            if let Ok(report) = scout_code::impact::analyze_impact(&conn, test_name, 3, 0.1) {
+            if let Ok(report) = rekh_code::impact::analyze_impact(&conn, test_name, 3, 0.1) {
                 if let Some(tp) = report.target_path {
                     files.insert(tp);
                 }
@@ -498,8 +498,8 @@ pub fn revert_single_hunk(path: &Path, hunk_text: &str) -> Result<String> {
 
 pub fn resolve_hunk_symbol(path: &Path, line: u32) -> Option<String> {
     if let Ok(content) = fs::read_to_string(path) {
-        let lang = scout_core::Lang::from_path(path);
-        if let Some(language) = scout_code::get_language(lang) {
+        let lang = rekh_core::Lang::from_path(path);
+        if let Some(language) = rekh_code::get_language(lang) {
             let mut parser = Parser::new();
             if parser.set_language(&language).is_ok() {
                 if let Some(tree) = parser.parse(&content, None) {

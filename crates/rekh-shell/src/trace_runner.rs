@@ -2,19 +2,19 @@
 //! 250-event capped timeline collection, anomaly detection, and RAII rollback.
 
 use anyhow::{bail, Context, Result};
-use scout_core::trace::{AnomalyFlag, AnomalyKind, TraceEvent, TraceEventKind, TraceTimeline};
-use scout_core::Lang;
-use scout_store::snapshot::WorkspaceRollbackGuard;
+use rekh_core::trace::{AnomalyFlag, AnomalyKind, TraceEvent, TraceEventKind, TraceTimeline};
+use rekh_core::Lang;
+use rekh_store::snapshot::WorkspaceRollbackGuard;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Maximum number of trace events collected per execution to protect token budgets.
-pub const MAX_TRACE_EVENTS: usize = scout_code::trace_instrument::DEFAULT_TRACE_CAP;
+pub const MAX_TRACE_EVENTS: usize = rekh_code::trace_instrument::DEFAULT_TRACE_CAP;
 
 /// Re-exported so existing callers keep using `trace_runner::inject_ast_probes`.
-pub use scout_code::trace_instrument::inject_ast_probes;
+pub use rekh_code::trace_instrument::inject_ast_probes;
 
 /// Configuration options for executing runtime tracing.
 #[derive(Debug, Clone)]
@@ -190,12 +190,12 @@ pub(crate) fn wrap_command_env(command: &str, trace_file: &Path, cap: usize) -> 
     format!("REKH_TRACE_FILE='{quoted}' REKH_TRACE_CAP={cap} {command}")
 }
 
-/// Parses stderr and stdout for `[REKH_TRACE] {json}` (or legacy `[SCOUT_TRACE]`) entries.
+/// Parses stderr and stdout for `[REKH_TRACE] {json}` (or legacy `[REKH_TRACE]`) entries.
 pub fn parse_probe_events(stderr: &str, stdout: &str) -> Vec<TraceEvent> {
     let mut events = Vec::new();
     for stream in [stderr, stdout] {
         for line in stream.lines() {
-            let marker = ["[REKH_TRACE]", "[SCOUT_TRACE]"]
+            let marker = ["[REKH_TRACE]", "[REKH_TRACE]"]
                 .iter()
                 .find_map(|m| line.find(m).map(|p| p + m.len()));
             if let Some(start) = marker {
@@ -376,7 +376,7 @@ fn calculate_ratio(num: f64, denom: f64) -> f64 {
         let mut stderr = String::new();
         for i in 1..=300 {
             stderr.push_str(&format!(
-                "[SCOUT_TRACE] {{\"line\": {}, \"kind\": \"loop\", \"variable\": null, \"value\": null, \"iteration\": {}}}\n",
+                "[REKH_TRACE] {{\"line\": {}, \"kind\": \"loop\", \"variable\": null, \"value\": null, \"iteration\": {}}}\n",
                 10, i
             ));
         }

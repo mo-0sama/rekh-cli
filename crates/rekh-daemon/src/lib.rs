@@ -1,4 +1,4 @@
-//! In-memory Scout Daemon and client for sub-15ms queries.
+//! In-memory Rekh Daemon and client for sub-15ms queries.
 
 pub mod client;
 pub mod local;
@@ -16,7 +16,7 @@ pub use shadow::ShadowRunner;
 use std::path::{Path, PathBuf};
 
 pub fn socket_path(root: &Path) -> PathBuf {
-    scout_store::resolve_store_dir(root).join("daemon.sock")
+    rekh_store::resolve_store_dir(root).join("daemon.sock")
 }
 
 /// Helper to get an EngineService: first tries daemon with 20ms timeout, falls back to local.

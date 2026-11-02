@@ -40,12 +40,12 @@ impl McpServer {
             .unwrap_or(false);
         let since = args.get("since").and_then(|v| v.as_str());
         let file_filter = if changed || since.is_some() {
-            Some(scout_search::git_changed_files(&self.root, changed, since)?)
+            Some(rekh_search::git_changed_files(&self.root, changed, since)?)
         } else {
             None
         };
 
-        let res = scout_search::search_filtered(
+        let res = rekh_search::search_filtered(
             &self.root,
             query,
             limit,

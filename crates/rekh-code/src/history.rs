@@ -2,7 +2,7 @@
 
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection};
-use scout_core::{Item, Provenance, Section};
+use rekh_core::{Item, Provenance, Section};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::Command;
@@ -74,7 +74,7 @@ fn resolve_target(root: &Path, conn: Option<&Connection>, target: &str) -> Resul
         }
     }
 
-    let conn = conn.context("symbol lookup needs the index; run `scout index` first")?;
+    let conn = conn.context("symbol lookup needs the index; run `rekh index` first")?;
     let mut stmt = conn.prepare(
         "SELECT path, line_start, line_end FROM symbols WHERE name = ?1 ORDER BY path, line_start",
     )?;
@@ -82,7 +82,7 @@ fn resolve_target(root: &Path, conn: Option<&Connection>, target: &str) -> Resul
         .query_map(params![target], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<std::result::Result<_, _>>()?;
     let Some((path, start, end)) = rows.first().cloned() else {
-        bail!("symbol `{target}` not found in the index (try `scout index`, or pass file:line)");
+        bail!("symbol `{target}` not found in the index (try `rekh index`, or pass file:line)");
     };
     Ok(Resolved {
         path,
@@ -251,6 +251,6 @@ mod tests {
     #[test]
     fn test_unknown_symbol_without_index_is_a_clear_error() {
         let err = resolve_target(Path::new("."), None, "nope").err().unwrap();
-        assert!(err.to_string().contains("scout index"), "{err}");
+        assert!(err.to_string().contains("rekh index"), "{err}");
     }
 }

@@ -1,4 +1,4 @@
-//! The per-workspace `.scout/` store.
+//! The per-workspace `.rekh/` store.
 //!
 //! - **Blobs**: full, unreduced content (raw command output, whole files, pages), zstd
 //!   compressed and addressed by content hash. The short hash is the *expand handle*
@@ -21,36 +21,36 @@ pub use migrations::{
 };
 pub use snapshot::{SnapshotMode, WorkspaceRollbackGuard, DEFAULT_DISK_SPILL_THRESHOLD};
 
-pub const DIR: &str = scout_core::paths::STATE_DIR;
+pub const DIR: &str = rekh_core::paths::STATE_DIR;
 
-/// Resolves the state directory (`.rekh`, legacy `.scout`) for a given workspace root.
-/// If `SCOUT_STORE` is set in the environment, returns that path directly.
-/// If `SCOUT_HOME` is set, uses `<SCOUT_HOME>/.scout` (or SCOUT_HOME if already ending in `.scout`).
-/// If `workspace_root` is a git worktree (`git-common-dir` != `git-dir`), resolves to `<common-dir>/../.scout`.
-/// Otherwise defaults to `<workspace_root>/.scout`.
+/// Resolves the state directory (`.rekh`, legacy `.rekh`) for a given workspace root.
+/// If `REKH_STORE` is set in the environment, returns that path directly.
+/// If `REKH_HOME` is set, uses `<REKH_HOME>/.rekh` (or REKH_HOME if already ending in `.rekh`).
+/// If `workspace_root` is a git worktree (`git-common-dir` != `git-dir`), resolves to `<common-dir>/../.rekh`.
+/// Otherwise defaults to `<workspace_root>/.rekh`.
 pub fn resolve_store_dir(workspace_root: &Path) -> PathBuf {
-    if let Ok(store) = scout_core::paths::env_var("SCOUT_STORE") {
+    if let Ok(store) = rekh_core::paths::env_var("REKH_STORE") {
         if !store.trim().is_empty() {
             return PathBuf::from(store);
         }
     }
-    if let Ok(home) = scout_core::paths::env_var("SCOUT_HOME") {
+    if let Ok(home) = rekh_core::paths::env_var("REKH_HOME") {
         if !home.trim().is_empty() {
             let p = PathBuf::from(home);
-            let legacy = scout_core::paths::LEGACY_STATE_DIR;
+            let legacy = rekh_core::paths::LEGACY_STATE_DIR;
             return if p.ends_with(DIR) || p.ends_with(legacy) {
                 p
             } else {
-                scout_core::paths::state_dir(&p)
+                rekh_core::paths::state_dir(&p)
             };
         }
     }
 
     if let Some(main_root) = find_git_worktree_main_root(workspace_root) {
-        return scout_core::paths::state_dir(&main_root);
+        return rekh_core::paths::state_dir(&main_root);
     }
 
-    scout_core::paths::state_dir(workspace_root)
+    rekh_core::paths::state_dir(workspace_root)
 }
 
 /// Identifies if `workspace_root` is a git worktree and returns the main repo root path if so.
@@ -123,7 +123,7 @@ impl Store {
             fs::write(&ignore, "*\n")?;
         }
 
-        let conn = Connection::open(dir.join("scout.db"))?;
+        let conn = Connection::open(dir.join("rekh.db"))?;
         // Parallel commands each hold a connection; writers wait their turn instead of failing.
         conn.busy_timeout(Duration::from_secs(10))?;
         let _ = conn.pragma_update(None, "journal_mode", "WAL");
@@ -710,7 +710,7 @@ impl Store {
         Ok(result)
     }
 
-    /// Record one invocation of a scout sub-command with its token counts.
+    /// Record one invocation of a rekh sub-command with its token counts.
     /// `cmd` is the sub-command name (e.g. "run", "read", "brief").
     /// `raw_tokens` = tokens consumed from the workspace / tool output.
     /// `out_tokens` = tokens in the structured report returned to the LLM.

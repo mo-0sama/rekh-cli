@@ -1,7 +1,7 @@
 //! TypeScript compiler, ESLint (stylish formatter) and Jest/Vitest.
 
 use super::{count_summary, invokes, next_text, Parsed};
-use scout_core::{Diagnostic, FailingTest, Severity};
+use rekh_core::{Diagnostic, FailingTest, Severity};
 
 pub(super) fn detect_tsc(command: &str, output: &str) -> bool {
     invokes(command, "tsc") || output.contains(": error TS") || output.contains(" - error TS")

@@ -1,8 +1,8 @@
-use scout_daemon::client::DaemonClient;
-use scout_daemon::local::LocalEngineService;
-use scout_daemon::server::DaemonServer;
-use scout_daemon::service::EngineService;
-use scout_index::Index;
+use rekh_daemon::client::DaemonClient;
+use rekh_daemon::local::LocalEngineService;
+use rekh_daemon::server::DaemonServer;
+use rekh_daemon::service::EngineService;
+use rekh_index::Index;
 use std::fs;
 use std::sync::Arc;
 use std::thread;
@@ -112,8 +112,8 @@ fn test_daemon_server_and_client_roundtrip() {
     assert!(map.files_included > 0);
 
     // Warm diagnostics & shadow runner test
-    let diag = scout_core::Diagnostic {
-        severity: scout_core::Severity::Error,
+    let diag = rekh_core::Diagnostic {
+        severity: rekh_core::Severity::Error,
         code: Some("E0308".to_string()),
         file: Some("src/main.rs".to_string()),
         line: Some(10),

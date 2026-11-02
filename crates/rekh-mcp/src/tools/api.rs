@@ -31,8 +31,8 @@ impl McpServer {
             .map(|b| b as usize)
             .unwrap_or(1500);
 
-        let opts = scout_read::api::ApiLookupOptions { lang, budget };
-        let res = scout_read::api::lookup_api(&self.root, name, &opts)?;
+        let opts = rekh_read::api::ApiLookupOptions { lang, budget };
+        let res = rekh_read::api::lookup_api(&self.root, name, &opts)?;
         let text = res.render(budget);
         let val = serde_json::to_value(&res)?;
         Ok((text, val))

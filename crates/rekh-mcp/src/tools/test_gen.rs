@@ -33,7 +33,7 @@ impl McpServer {
             .and_then(Value::as_bool)
             .unwrap_or(false);
 
-        let res = scout_code::test_gen::generate_tests(target_spec, capture_golden, write_to_disk)?;
+        let res = rekh_code::test_gen::generate_tests(target_spec, capture_golden, write_to_disk)?;
         let summary = format!(
             "### Generated Unit Tests for {}\n- Boundary Test Cases: {}\n- Written to disk: {}\n\n```rust\n{}\n```",
             res.function_name,

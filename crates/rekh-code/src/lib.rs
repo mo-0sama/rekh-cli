@@ -1,4 +1,4 @@
-//! Code intelligence for Scout: tree-sitter symbols, references, skeletons, and reference graph.
+//! Code intelligence for Rekh: tree-sitter symbols, references, skeletons, and reference graph.
 
 pub mod anti_cheat;
 pub mod bridge;
@@ -116,8 +116,8 @@ pub use unused::{find_unused_symbols, UnusedReport, UnusedSymbol};
 use anyhow::Result;
 use rayon::prelude::*;
 use rusqlite::params;
-use scout_core::Lang;
-use scout_store::Store;
+use rekh_core::Lang;
+use rekh_store::Store;
 use std::collections::HashSet;
 use std::path::Path;
 use std::str::FromStr;

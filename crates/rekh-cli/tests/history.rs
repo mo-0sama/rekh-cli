@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -25,13 +25,13 @@ fn commit(root: &Path, msg: &str) {
     git(root, &["commit", "-q", "-m", msg]);
 }
 
-fn scout(root: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(scout_bin())
+fn rekh(root: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(rekh_bin())
         .args(["--root", root.to_str().unwrap()])
         .args(args)
-        .env("SCOUT_STORE", root.join(".scout"))
+        .env("REKH_STORE", root.join(".rekh"))
         .output()
-        .expect("scout")
+        .expect("rekh")
 }
 
 fn lib_rs(alpha: &str, beta: &str) -> String {
@@ -60,14 +60,14 @@ fn setup() -> tempfile::TempDir {
     fs::write(&f, lib_rs("3", "20")).unwrap();
     commit(root, "beta: bump to twenty");
 
-    assert!(scout(root, &["index"]).status.success());
+    assert!(rekh(root, &["index"]).status.success());
     dir
 }
 
 #[test]
 fn test_history_lists_only_commits_touching_the_symbol() {
     let dir = setup();
-    let out = scout(dir.path(), &["--json", "history", "alpha"]);
+    let out = rekh(dir.path(), &["--json", "history", "alpha"]);
     assert!(
         out.status.success(),
         "{}",
@@ -101,7 +101,7 @@ fn test_history_lists_only_commits_touching_the_symbol() {
 #[test]
 fn test_history_of_other_symbol_excludes_alpha_commits() {
     let dir = setup();
-    let out = scout(dir.path(), &["--json", "history", "beta"]);
+    let out = rekh(dir.path(), &["--json", "history", "beta"]);
     assert!(
         out.status.success(),
         "{}",
@@ -122,7 +122,7 @@ fn test_history_of_other_symbol_excludes_alpha_commits() {
 fn test_history_file_line_resolves_to_enclosing_symbol_and_honors_max_commits() {
     let dir = setup();
     // line 2 is inside alpha's body
-    let out = scout(
+    let out = rekh(
         dir.path(),
         &["--json", "history", "src/lib.rs:2", "--max-commits", "2"],
     );
@@ -140,7 +140,7 @@ fn test_history_file_line_resolves_to_enclosing_symbol_and_honors_max_commits() 
 #[test]
 fn test_history_text_output_is_a_budgeted_brief() {
     let dir = setup();
-    let out = scout(dir.path(), &["history", "alpha", "--budget", "400"]);
+    let out = rekh(dir.path(), &["history", "alpha", "--budget", "400"]);
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("alpha: bump to three"), "{text}");
@@ -149,7 +149,7 @@ fn test_history_text_output_is_a_budgeted_brief() {
 #[test]
 fn test_history_unknown_symbol_errors_clearly() {
     let dir = setup();
-    let out = scout(dir.path(), &["history", "does_not_exist"]);
+    let out = rekh(dir.path(), &["history", "does_not_exist"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("not found"));
 }

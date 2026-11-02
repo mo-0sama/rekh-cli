@@ -25,7 +25,7 @@ pub struct DiagnosticSignature {
 /// Extract diagnostic signatures (Drain template + error code) from raw diagnostic lines or Diagnostic objects.
 pub fn extract_diagnostic_signatures(text_lines: &[String]) -> Vec<DiagnosticSignature> {
     let mut signatures = Vec::new();
-    let mut drain = scout_pack::drain::Drain::new(0.5);
+    let mut drain = rekh_pack::drain::Drain::new(0.5);
 
     for line in text_lines {
         let trimmed = line.trim();
@@ -121,12 +121,12 @@ pub fn record_verified_runbook(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    let language = scout_store::migrations::language_for_error_code(error_code);
+    let language = rekh_store::migrations::language_for_error_code(error_code);
     let id = format!(
         "{language}:{error_code}:{:016x}",
         xxhash_rust::xxh3::xxh3_64(error_template.as_bytes())
     );
-    let rec = scout_store::FixRunbookRecord {
+    let rec = rekh_store::FixRunbookRecord {
         id: id.clone(),
         language: language.to_string(),
         error_code: error_code.to_string(),
@@ -136,7 +136,7 @@ pub fn record_verified_runbook(
         success_count: 1,
         last_verified_ms: now_ms,
     };
-    scout_store::migrations::save_fix_runbook(conn, &rec)?;
+    rekh_store::migrations::save_fix_runbook(conn, &rec)?;
     Ok(id)
 }
 
@@ -323,7 +323,7 @@ pub fn find_matching_runbook(
     error_code: &str,
     error_message: &str,
 ) -> Result<Option<Runbook>> {
-    let rows = scout_store::migrations::find_fix_runbooks_any_language(conn, error_code, 5)?
+    let rows = rekh_store::migrations::find_fix_runbooks_any_language(conn, error_code, 5)?
         .into_iter()
         .map(|r| Runbook {
             id: r.id,
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn test_record_and_find_runbook() {
         let conn = Connection::open_in_memory().unwrap();
-        scout_store::migrations::apply_migrations(&conn).unwrap();
+        rekh_store::migrations::apply_migrations(&conn).unwrap();
 
         let id = record_verified_runbook(
             &conn,
@@ -433,7 +433,7 @@ mod tests {
              );",
         )
         .unwrap();
-        scout_store::migrations::apply_migrations(&conn).unwrap();
+        rekh_store::migrations::apply_migrations(&conn).unwrap();
 
         let dir = tempdir().unwrap();
         let sid = "sess_harvest_test";

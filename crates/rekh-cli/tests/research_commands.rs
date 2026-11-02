@@ -64,7 +64,7 @@ fn fixture() -> tempfile::TempDir {
         "[package]\nname = \"fx\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
     )
     .unwrap();
-    std::fs::write(r.join(".gitignore"), "target\n.scout\n.rekh\nCargo.lock\n").unwrap();
+    std::fs::write(r.join(".gitignore"), "target\n.rekh\n.rekh\nCargo.lock\n").unwrap();
     std::fs::write(r.join("src/lib.rs"), LIB).unwrap();
     std::fs::write(r.join("tests/basic.rs"), TESTS).unwrap();
     git(r, &["init", "-q"]);
@@ -74,7 +74,7 @@ fn fixture() -> tempfile::TempDir {
 }
 
 fn tokens(s: &str) -> usize {
-    scout_pack::tokens::count(s)
+    rekh_pack::tokens::count(s)
 }
 
 #[test]
@@ -414,7 +414,7 @@ fn brief_cache_lock_locks_prefix_on_second_turn() {
     assert!(first.status.success(), "{}", all(&first));
     let t1 = text(&first);
     assert!(t1.contains("cache-lock: rebuilt"), "{t1}");
-    assert!(t1.contains("SCOUT_CACHE_BOUNDARY"), "{t1}");
+    assert!(t1.contains("REKH_CACHE_BOUNDARY"), "{t1}");
     assert!(tokens(&t1) <= 1500);
 
     let second = run(r, &args);

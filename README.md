@@ -12,7 +12,7 @@ server (`rekh mcp`).
 
 ```bash
 cargo build --release          # binary: target/release/rekh
-cargo install --path crates/scout-cli   # or install `rekh` onto your PATH
+cargo install --path crates/rekh-cli   # or install `rekh` onto your PATH
 ```
 
 ### Optional features
@@ -24,7 +24,7 @@ cargo install --path crates/scout-cli   # or install `rekh` onto your PATH
 | `lsp` | Exact callers in `rekh impact` from an installed language server | none when off |
 
 ```bash
-cargo build --release -p scout-cli --features cpp,kotlin,lsp
+cargo build --release -p rekh-cli --features cpp,kotlin,lsp
 ```
 
 Release binaries are built with `cpp,kotlin`. The default build is 37,011,744 bytes (measured on macOS arm64).
@@ -76,8 +76,8 @@ These work on every command:
 
 ## Where state lives
 
-> **Renamed from `scout`.** The binary is `rekh`; crates keep their `scout-*` names. Every
-> `REKH_*` variable falls back to the old `SCOUT_*` name, and an existing `.scout/` state
+> **Renamed from `rekh`.** The binary is `rekh`; crates keep their `rekh-*` names. Every
+> `REKH_*` variable falls back to the old `REKH_*` name, and an existing `.rekh/` state
 > directory (workspace or `~`) keeps being used until a `.rekh/` exists. No migration step is required.
 
 - **Store:** `.rekh/` in the workspace root holds the file index, cached command
@@ -92,11 +92,11 @@ These work on every command:
 
 ## Configuration and ignore files
 
-- **`rekh.toml`** (legacy `scout.toml` still read): placed in the workspace root. Supports:
+- **`rekh.toml`** (legacy `rekh.toml` still read): placed in the workspace root. Supports:
   - `[budgets]`: per-command token budgets (`run`, `test`, `brief`, `pack`, `search`, `map`, `recall`, `repl`, `eval`, `impact`).
   - `[recipes] dirs = [...]`: additional directories containing custom recipe `.toml` files.
   - `[index] ignore = [...]`: patterns to ignore during file indexing and code search.
-- **`.rekhignore`** (legacy `.scoutignore` still honoured): uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
+- **`.rekhignore`** (legacy `.rekhignore` still honoured): uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
 - **Precedence**: CLI flag > environment variable (`REKH_BUDGET_<CMD>` or `REKH_BUDGET`) > `rekh.toml` > built-in default.
 
 ## Supported languages
@@ -177,7 +177,7 @@ token-budgeted Brief for an LLM.
 
 **`rekh brief <task> --session <ID> --cache-lock`** keeps the session's previous brief byte-identical
 (a frozen prefix a provider's prompt cache bills at about 0.10x) and appends only a delta ledger after a
-`<!-- SCOUT_CACHE_BOUNDARY -->` marker: modified symbols, new errors, next focus. The prefix is reused
+`<!-- REKH_CACHE_BOUNDARY -->` marker: modified symbols, new errors, next focus. The prefix is reused
 only while the cumulative delta stays under 45% of it, fewer than 35% of its symbols (index symbols
 named in the prefix) were modified or removed in the uncommitted diff, and the locked form is cheaper than
 a rebuild; otherwise the prefix is rebuilt and becomes the new anchor (table `prefix_cache_anchors`).
@@ -483,7 +483,7 @@ tokens; `repomix` and `aider` are included when installed). Last run on this rep
 
 The repomix and aider baselines have not been measured. See `eval/RESULTS.md` for the evidence.
 
-Data and file reading (`cargo test -p scout-cli --test eval_data -- --nocapture`, deterministic fixtures,
+Data and file reading (`cargo test -p rekh-cli --test eval_data -- --nocapture`, deterministic fixtures,
 one planted fact per case, budgets of 300 to 1200 tokens). The last column runs the previous line-based
 compressor at the same budget with the same fact check:
 
@@ -569,11 +569,11 @@ rekh recall "runtime"
 
 ```bash
 cargo test --workspace                                   # default features
-cargo test -p scout-code --features cpp,kotlin,lsp       # optional grammars and LSP
-cargo run -p scout-cli -- --help
+cargo test -p rekh-code --features cpp,kotlin,lsp       # optional grammars and LSP
+cargo run -p rekh-cli -- --help
 ```
 
 The `lsp` tests use a fake language server written in Python and skip themselves without `python3`.
 
-The workspace has 14 crates under `crates/`. The CLI is `scout-cli`; the shell
-runner and error parsers are `scout-shell`.
+The workspace has 14 crates under `crates/`. The CLI is `rekh-cli`; the shell
+runner and error parsers are `rekh-shell`.

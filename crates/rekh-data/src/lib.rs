@@ -16,7 +16,7 @@ pub mod shape;
 pub mod toon;
 
 use anyhow::{anyhow, Result};
-use scout_pack::tokens::count;
+use rekh_pack::tokens::count;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -352,7 +352,7 @@ pub fn process(raw: &str, opts: &Options) -> Result<Output> {
     let raw_tokens = count(raw);
     let redacted;
     let text = if opts.redact {
-        redacted = scout_pack::redact_secrets(raw);
+        redacted = rekh_pack::redact_secrets(raw);
         redacted.as_str()
     } else {
         raw

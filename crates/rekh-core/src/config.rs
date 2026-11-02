@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ScoutConfig {
+pub struct RekhConfig {
     #[serde(default)]
     pub budgets: HashMap<String, usize>,
     #[serde(default)]
@@ -24,17 +24,17 @@ pub struct IndexConfig {
     pub ignore: Vec<String>,
 }
 
-impl ScoutConfig {
+impl RekhConfig {
     pub fn load(workspace_root: &Path) -> Self {
         let rekh = workspace_root.join("rekh.toml");
         let path = if rekh.is_file() {
             rekh
         } else {
-            workspace_root.join("scout.toml")
+            workspace_root.join("rekh.toml")
         };
         if path.is_file() {
             if let Ok(content) = std::fs::read_to_string(&path) {
-                if let Ok(cfg) = toml::from_str::<ScoutConfig>(&content) {
+                if let Ok(cfg) = toml::from_str::<RekhConfig>(&content) {
                     return cfg;
                 }
             }
@@ -45,13 +45,13 @@ impl ScoutConfig {
 
 /// Resolves a configuration budget following the precedence order:
 /// 1. CLI flag (highest priority)
-/// 2. Environment variable (SCOUT_BUDGET_<CMD> then SCOUT_BUDGET)
-/// 3. scout.toml ([budgets] <cmd>)
+/// 2. Environment variable (REKH_BUDGET_<CMD> then REKH_BUDGET)
+/// 3. rekh.toml ([budgets] <cmd>)
 /// 4. Built-in default (lowest priority)
 pub fn resolve_budget(
     cli_val: Option<usize>,
     cmd_name: &str,
-    config: &ScoutConfig,
+    config: &RekhConfig,
     builtin_default: usize,
 ) -> usize {
     if let Some(val) = cli_val {
@@ -59,7 +59,7 @@ pub fn resolve_budget(
     }
 
     let cmd_env = format!(
-        "SCOUT_BUDGET_{}",
+        "REKH_BUDGET_{}",
         cmd_name.to_ascii_uppercase().replace('-', "_")
     );
     if let Ok(val_str) = std::env::var(&cmd_env) {
@@ -68,7 +68,7 @@ pub fn resolve_budget(
         }
     }
 
-    if let Ok(val_str) = crate::paths::env_var("SCOUT_BUDGET") {
+    if let Ok(val_str) = crate::paths::env_var("REKH_BUDGET") {
         if let Ok(val) = val_str.parse::<usize>() {
             return val;
         }
@@ -87,22 +87,22 @@ mod tests {
 
     #[test]
     fn test_precedence_order() {
-        let mut config = ScoutConfig::default();
+        let mut config = RekhConfig::default();
         config.budgets.insert("run".into(), 650);
 
         // 1. Built-in default when nothing else set
         assert_eq!(resolve_budget(None, "other", &config, 800), 800);
 
-        // 2. scout.toml wins over built-in default
+        // 2. rekh.toml wins over built-in default
         assert_eq!(resolve_budget(None, "run", &config, 800), 650);
 
-        // 3. Env var wins over scout.toml
-        std::env::set_var("SCOUT_BUDGET_RUN", "720");
+        // 3. Env var wins over rekh.toml
+        std::env::set_var("REKH_BUDGET_RUN", "720");
         assert_eq!(resolve_budget(None, "run", &config, 800), 720);
 
         // 4. CLI flag wins over everything
         assert_eq!(resolve_budget(Some(500), "run", &config, 800), 500);
 
-        std::env::remove_var("SCOUT_BUDGET_RUN");
+        std::env::remove_var("REKH_BUDGET_RUN");
     }
 }

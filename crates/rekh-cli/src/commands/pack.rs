@@ -13,25 +13,25 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     else {
         unreachable!("dispatched by variant");
     };
-    let budget = scout_core::resolve_budget(budget, "pack", config, 1000);
+    let budget = rekh_core::resolve_budget(budget, "pack", config, 1000);
     let mut text = read_input(file)?;
     if redact_secrets {
-        text = scout_pack::redact_secrets(&text);
+        text = rekh_pack::redact_secrets(&text);
     }
-    let c = match scout_data::process(
+    let c = match rekh_data::process(
         &text,
-        &scout_data::Options {
+        &rekh_data::Options {
             budget,
             redact: false,
             ..Default::default()
         },
     ) {
-        Ok(d) => scout_pack::compress::Compressed {
+        Ok(d) => rekh_pack::compress::Compressed {
             text: d.text,
             raw_tokens: d.raw_tokens,
             tokens: d.tokens,
         },
-        Err(_) => scout_pack::compress::compress(&text, budget),
+        Err(_) => rekh_pack::compress::compress(&text, budget),
     };
     if cli.json {
         println!(

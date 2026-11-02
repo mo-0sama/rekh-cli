@@ -8,7 +8,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     let Cmd::Index = cmd else {
         unreachable!("dispatched by variant");
     };
-    let service = scout_daemon::get_service(&root);
+    let service = rekh_daemon::get_service(&root);
     let stats = service.refresh()?;
     if cli.json {
         println!("{}", json_out(&stats)?);

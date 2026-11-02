@@ -1,6 +1,6 @@
-//! Shared types for Scout.
+//! Shared types for Rekh.
 //!
-//! A [`Brief`] is the single artifact Scout hands to an LLM: ordered [`Section`]s of
+//! A [`Brief`] is the single artifact Rekh hands to an LLM: ordered [`Section`]s of
 //! scored [`Item`]s, each traceable to where it came from via [`Provenance`]. Anything
 //! cut to fit the token budget stays reachable through an expand handle.
 
@@ -19,7 +19,7 @@ pub mod text;
 pub mod trace;
 pub mod tx;
 
-pub use config::{resolve_budget, IndexConfig, RecipesConfig, ScoutConfig};
+pub use config::{resolve_budget, IndexConfig, RecipesConfig, RekhConfig};
 pub use contracts::{
     GuardClause, GuardKind, PanicCondition, PanicKind, SideEffect, SymbolicContract,
 };
@@ -289,7 +289,7 @@ impl Section {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Stats {
-    /// Tokens the LLM would have read without Scout.
+    /// Tokens the LLM would have read without Rekh.
     pub raw_tokens: usize,
     /// Tokens in the rendered Brief.
     pub packed_tokens: usize,

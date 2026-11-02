@@ -51,11 +51,11 @@ impl McpServer {
             .get("test_command")
             .and_then(|v| v.as_str())
             .map(String::from)
-            .unwrap_or_else(|| scout_recipes::default_test_command(&self.root));
+            .unwrap_or_else(|| rekh_recipes::default_test_command(&self.root));
 
-        scout_daemon::get_service(&self.root).refresh()?;
+        rekh_daemon::get_service(&self.root).refresh()?;
         let store = Store::open(&self.root)?;
-        let out = scout_shell::workflows::run_localize_test(
+        let out = rekh_shell::workflows::run_localize_test(
             &store,
             &self.root,
             &base,

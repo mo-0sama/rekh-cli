@@ -28,12 +28,12 @@ impl McpServer {
         let scope = args.get("scope").and_then(|v| v.as_str());
 
         let store = Store::open(&self.root)?;
-        let graph = scout_code::RefGraph::build(store.conn())?;
-        let map = scout_code::build_repo_map_scoped(
+        let graph = rekh_code::RefGraph::build(store.conn())?;
+        let map = rekh_code::build_repo_map_scoped(
             store.conn(),
             &graph,
             budget,
-            &scout_code::MapOptions {
+            &rekh_code::MapOptions {
                 focus,
                 churn: None,
                 contracts,

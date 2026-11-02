@@ -50,7 +50,7 @@ expected_recipe = "diagnose-tests"
 
 [[task]]
 id = "blind2-tests-5"
-query = "assert failed in scout-store cache test"
+query = "assert failed in rekh-store cache test"
 expected_recipe = "diagnose-tests"
 
 # research (4)

@@ -12,10 +12,10 @@
 
 use anyhow::{Context, Result};
 use rusqlite::Connection;
-use scout_core::heal::{AppliedFix, DiagnosticChannel, HealReport, HealRequest, HealStrategy};
-use scout_core::{Diagnostic, Severity};
-use scout_store::snapshot::WorkspaceRollbackGuard;
-use scout_store::Store;
+use rekh_core::heal::{AppliedFix, DiagnosticChannel, HealReport, HealRequest, HealStrategy};
+use rekh_core::{Diagnostic, Severity};
+use rekh_store::snapshot::WorkspaceRollbackGuard;
+use rekh_store::Store;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -84,7 +84,7 @@ pub enum SuggestionApplicability {
 /// Closed-loop deterministic auto-healer entry point adhering to PROJECT.md interface contract.
 pub fn execute_heal(req: HealRequest) -> Result<HealReport> {
     let current_dir = std::env::current_dir().context("Getting current directory")?;
-    let db_path = scout_core::paths::db_path(&current_dir);
+    let db_path = rekh_core::paths::db_path(&current_dir);
     if db_path.exists() {
         if let Ok(store) = Store::open(&current_dir) {
             return execute_heal_in(&current_dir, req, Some(&store));
@@ -195,7 +195,7 @@ pub fn execute_heal_in(root: &Path, req: HealRequest, store: Option<&Store>) -> 
         let top_error = error_codes.first().cloned();
 
         // Record turn state for historical circuit breaker tracking
-        let state_record = scout_store::migrations::SessionTurnStateRecord {
+        let state_record = rekh_store::migrations::SessionTurnStateRecord {
             session_id: session_id.clone(),
             turn_seq: turn,
             git_diff_hash: git_diff_hash.clone(),
@@ -207,10 +207,10 @@ pub fn execute_heal_in(root: &Path, req: HealRequest, store: Option<&Store>) -> 
                 .map(|d| d.as_millis() as i64)
                 .unwrap_or(0),
         };
-        let _ = scout_store::migrations::insert_turn_state(conn, &state_record);
+        let _ = rekh_store::migrations::insert_turn_state(conn, &state_record);
 
         // Check state oscillation (A -> B -> A)
-        if let Ok(Some(_prev_turn)) = scout_store::migrations::check_state_oscillation(
+        if let Ok(Some(_prev_turn)) = rekh_store::migrations::check_state_oscillation(
             conn,
             session_id,
             turn,
@@ -230,7 +230,7 @@ pub fn execute_heal_in(root: &Path, req: HealRequest, store: Option<&Store>) -> 
 
         // Check error stagnation (same code 2 turns in a row)
         if let Ok(Some(_)) =
-            scout_store::migrations::check_error_stagnation(conn, session_id, turn, 2)
+            rekh_store::migrations::check_error_stagnation(conn, session_id, turn, 2)
         {
             let _ = guard.rollback_now();
             return Ok(HealReport {
@@ -546,11 +546,11 @@ mod tests {
 
     #[test]
     fn test_extract_member_and_receiver() {
-        let msg1 = "no method named `exectue` found for struct `ScoutClient` in the current scope";
+        let msg1 = "no method named `exectue` found for struct `RekhClient` in the current scope";
         let res1 = extract_member_and_receiver(msg1);
         assert_eq!(
             res1,
-            Some(("exectue".to_string(), "ScoutClient".to_string()))
+            Some(("exectue".to_string(), "RekhClient".to_string()))
         );
 
         let msg2 = "no field `timout` on type `Config`";

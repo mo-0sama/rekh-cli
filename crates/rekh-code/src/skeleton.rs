@@ -1,5 +1,5 @@
 use crate::get_language;
-use scout_core::Lang;
+use rekh_core::Lang;
 use tree_sitter::{Node, Parser};
 
 /// Generate a skeleton for source code by replacing function and method bodies with `{ … }`.

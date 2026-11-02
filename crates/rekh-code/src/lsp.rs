@@ -7,15 +7,15 @@
 //!
 //! Every failure (no server, bad reply, crash, timeout) returns an error that callers treat as
 //! "keep the tree-sitter result". The whole exchange has one hard deadline, 2 s by default
-//! (`SCOUT_LSP_TIMEOUT_MS` overrides it).
+//! (`REKH_LSP_TIMEOUT_MS` overrides it).
 //!
-//! Environment: `SCOUT_LSP=0` disables the feature at runtime; `SCOUT_LSP_CMD` replaces the
+//! Environment: `REKH_LSP=0` disables the feature at runtime; `REKH_LSP_CMD` replaces the
 //! default server command (whitespace-separated program and arguments).
 
 use crate::impact::{blast_grade, DependentItem, ImpactReport};
 use anyhow::{anyhow, bail, Context, Result};
 use rusqlite::{params, Connection};
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -27,9 +27,9 @@ use std::time::{Duration, Instant};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// Default timeout, or `SCOUT_LSP_TIMEOUT_MS` when set.
+/// Default timeout, or `REKH_LSP_TIMEOUT_MS` when set.
 pub fn timeout_from_env() -> Duration {
-    scout_core::paths::env_var("SCOUT_LSP_TIMEOUT_MS")
+    rekh_core::paths::env_var("REKH_LSP_TIMEOUT_MS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .map(Duration::from_millis)
@@ -65,10 +65,10 @@ fn program_on_path(program: &str) -> bool {
 
 /// The server command to use for `lang`, or `None` when LSP is disabled or no server is installed.
 pub fn server_command(lang: Lang) -> Option<Vec<String>> {
-    if scout_core::paths::env_var("SCOUT_LSP").is_ok_and(|v| v == "0") {
+    if rekh_core::paths::env_var("REKH_LSP").is_ok_and(|v| v == "0") {
         return None;
     }
-    if let Ok(custom) = scout_core::paths::env_var("SCOUT_LSP_CMD") {
+    if let Ok(custom) = rekh_core::paths::env_var("REKH_LSP_CMD") {
         let cmd: Vec<String> = custom.split_whitespace().map(str::to_string).collect();
         return (!cmd.is_empty()).then_some(cmd);
     }

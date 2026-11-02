@@ -6,8 +6,8 @@
 use crate::get_language;
 use anyhow::{anyhow, bail, Result};
 use rusqlite::Connection;
-use scout_core::tx::{MorphOp, ParamPosition};
-use scout_core::Lang;
+use rekh_core::tx::{MorphOp, ParamPosition};
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -104,7 +104,7 @@ mod params;
 pub use extract::*;
 pub use params::*;
 
-/// Execute a MorphOp instruction from `scout-core::tx`.
+/// Execute a MorphOp instruction from `rekh-core::tx`.
 pub fn run_morph(conn: &Connection, root: &Path, op: &MorphOp) -> Result<MorphResult> {
     match op {
         MorphOp::AddParam {

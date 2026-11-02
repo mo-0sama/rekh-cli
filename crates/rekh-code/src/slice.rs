@@ -1,7 +1,7 @@
 use crate::get_language;
 use anyhow::{anyhow, Result};
 use rusqlite::Connection;
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::fs;

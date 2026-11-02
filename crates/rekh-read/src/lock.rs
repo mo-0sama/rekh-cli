@@ -1,6 +1,6 @@
 //! Lockfiles: package counts and the top-level picture instead of thousands of pinned lines.
 
-use scout_pack::tokens::count;
+use rekh_pack::tokens::count;
 use serde_json::Value;
 use std::collections::BTreeSet;
 

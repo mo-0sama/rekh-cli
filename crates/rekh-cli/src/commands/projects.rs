@@ -8,7 +8,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     let Cmd::Projects = cmd else {
         unreachable!("dispatched by variant");
     };
-    let subprojects = scout_code::detect_subprojects(&root);
+    let subprojects = rekh_code::detect_subprojects(&root);
     if cli.json {
         println!("{}", json_out(&subprojects)?);
     } else {

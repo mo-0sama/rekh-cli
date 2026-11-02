@@ -4,7 +4,7 @@
 //! applied by byte-range splicing in descending `start_byte` order so earlier offsets stay valid.
 
 use anyhow::{bail, Result};
-use scout_core::research::{MutantCandidate, MutationOperator};
+use rekh_core::research::{MutantCandidate, MutationOperator};
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -291,7 +291,7 @@ pub fn kill_hint(m: &MutantCandidate) -> String {
 mod tests {
     use super::*;
     use crate::get_language;
-    use scout_core::Lang;
+    use rekh_core::Lang;
 
     fn span(a: usize, b: usize) -> Vec<Range<usize>> {
         std::iter::once(a..b).collect()

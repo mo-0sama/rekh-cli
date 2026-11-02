@@ -9,8 +9,8 @@ use crate::extract_symbols;
 use anyhow::{anyhow, bail, Result};
 use regex::Regex;
 use rusqlite::{params, OptionalExtension};
-use scout_core::Lang;
-use scout_store::Store;
+use rekh_core::Lang;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -438,7 +438,7 @@ fn render_skeleton(header: &str, hits: &[Hit], with_docs: bool) -> (String, usiz
         }
         entry.push_str(&format!("{}  // {}:{}\n", h.signature, h.rel, h.line));
         let candidate = format!("{out}{entry}");
-        if scout_pack::tokens::count(&candidate) + 12 > SKELETON_TOKEN_BUDGET && shown > 0 {
+        if rekh_pack::tokens::count(&candidate) + 12 > SKELETON_TOKEN_BUDGET && shown > 0 {
             break;
         }
         out = candidate;
@@ -450,7 +450,7 @@ fn render_skeleton(header: &str, hits: &[Hit], with_docs: bool) -> (String, usiz
             hits.len() - shown
         ));
     }
-    let tokens = scout_pack::tokens::count(&out);
+    let tokens = rekh_pack::tokens::count(&out);
     (out, tokens)
 }
 
@@ -507,7 +507,7 @@ pub fn dep_inspect(
               handle: Option<String>,
               matches,
               cache_hit| {
-        let tokens = scout_pack::tokens::count(&skeleton);
+        let tokens = rekh_pack::tokens::count(&skeleton);
         DepInspectResult {
             ecosystem: eco,
             package: package.to_string(),
@@ -615,14 +615,14 @@ pub fn render_dep_inspect(r: &DepInspectResult, budget: usize) -> String {
     let mut lines: Vec<String> = r.skeleton.lines().map(str::to_string).collect();
     if let Some(h) = &r.expand_handle {
         let tail = format!("expand full source: [{h}]");
-        let tail_cost = scout_pack::tokens::count(&tail) + 1;
-        let body = scout_pack::budget::fit_lines(&lines, budget.saturating_sub(tail_cost));
+        let tail_cost = rekh_pack::tokens::count(&tail) + 1;
+        let body = rekh_pack::budget::fit_lines(&lines, budget.saturating_sub(tail_cost));
         return format!("{body}{tail}\n");
     }
     if lines.is_empty() {
         lines.push(format!("{} {}: no output", r.ecosystem.as_str(), r.package));
     }
-    scout_pack::budget::fit_lines(&lines, budget)
+    rekh_pack::budget::fit_lines(&lines, budget)
 }
 
 #[cfg(test)]

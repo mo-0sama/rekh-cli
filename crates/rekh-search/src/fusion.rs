@@ -1,7 +1,7 @@
 use crate::lexical::ChunkHit;
-use scout_core::{Item, Provenance};
-use scout_pack::simhash::{distance, simhash};
-use scout_store::Store;
+use rekh_core::{Item, Provenance};
+use rekh_pack::simhash::{distance, simhash};
+use rekh_store::Store;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
@@ -95,7 +95,7 @@ fn similarity(a: &FusedCandidate, b: &FusedCandidate) -> f64 {
     }
 }
 
-/// Format a FusedCandidate into a scored Scout Item with a <= 3-line snippet and handle.
+/// Format a FusedCandidate into a scored Rekh Item with a <= 3-line snippet and handle.
 pub fn format_candidate(cand: &FusedCandidate, query: &str, store: &Store) -> anyhow::Result<Item> {
     let hit = &cand.hit;
     let snippet = extract_snippet(&hit.chunk_text, hit.line_start, query);

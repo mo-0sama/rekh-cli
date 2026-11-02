@@ -31,7 +31,7 @@ impl McpServer {
         let scope_str = args.get("scope").and_then(Value::as_str).unwrap_or(".");
         let scope_path = self.root.join(scope_str);
 
-        let res = scout_code::mimic::clone_pattern(from, to, &scope_path)?;
+        let res = rekh_code::mimic::clone_pattern(from, to, &scope_path)?;
         let summary = format!(
             "### Mimic Pattern Cloning: {} -> {}\n- Files created: {}\n- Stubs to fill: {}\n- Summary: {}",
             from,

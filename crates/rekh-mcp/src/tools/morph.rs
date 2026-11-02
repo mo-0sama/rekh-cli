@@ -52,11 +52,11 @@ impl McpServer {
                     .and_then(Value::as_str)
                     .unwrap_or("Default::default()")
                     .to_string();
-                scout_core::tx::MorphOp::AddParam {
+                rekh_core::tx::MorphOp::AddParam {
                     symbol,
                     decl: format!("{}: {}", param_name, param_type),
                     call_arg: default_value,
-                    pos: scout_core::tx::ParamPosition::Last,
+                    pos: rekh_core::tx::ParamPosition::Last,
                 }
             }
             "remove_param" => {
@@ -70,7 +70,7 @@ impl McpServer {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string();
-                scout_core::tx::MorphOp::RmParam { symbol, param_name }
+                rekh_core::tx::MorphOp::RmParam { symbol, param_name }
             }
             "extract_fn" => {
                 let file_path =
@@ -83,7 +83,7 @@ impl McpServer {
                     .and_then(Value::as_str)
                     .unwrap_or("extracted_fn")
                     .to_string();
-                scout_core::tx::MorphOp::ExtractFn {
+                rekh_core::tx::MorphOp::ExtractFn {
                     path: file_path,
                     start_line,
                     end_line,
@@ -94,7 +94,7 @@ impl McpServer {
         };
 
         let store = Store::open(&self.root)?;
-        let res = scout_code::morph::run_morph(store.conn(), &self.root, &op)?;
+        let res = rekh_code::morph::run_morph(store.conn(), &self.root, &op)?;
         let summary = format!(
             "### Morph Result: Success\n- Modified files: {}\n- Edits count: {}\n- Message: {}",
             res.modified_files.len(),

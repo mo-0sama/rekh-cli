@@ -9,8 +9,8 @@ use clap::{Args, Subcommand};
 use flate2::read::GzDecoder;
 use regex::Regex;
 use regex_syntax::hir::{Hir, HirKind, Repetition};
-use scout_pack::redactor::redact_secrets;
-use scout_store::Store;
+use rekh_pack::redactor::redact_secrets;
+use rekh_store::Store;
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
@@ -215,11 +215,11 @@ pub fn execute_http(args: &HttpArgs, root: &Path) -> Result<String> {
     let shape_view = if args.shape {
         serde_json::from_str::<serde_json::Value>(&redacted_body)
             .ok()
-            .map(|v| scout_data::shape::render_shape(&v, args.budget))
+            .map(|v| rekh_data::shape::render_shape(&v, args.budget))
     } else {
         None
     };
-    let packed = scout_pack::compress::compress(&redacted_body, args.budget);
+    let packed = rekh_pack::compress::compress(&redacted_body, args.budget);
     match shape_view {
         Some(shape) => out.push_str(&shape),
         None => out.push_str(&packed.text),
@@ -464,7 +464,7 @@ pub fn execute_archive_list(path: &Path, budget: usize) -> Result<String> {
         }
     }
 
-    let packed = scout_pack::compress::compress(&out, budget);
+    let packed = rekh_pack::compress::compress(&out, budget);
     Ok(packed.text)
 }
 
@@ -522,7 +522,7 @@ pub fn execute_archive_read(path: &Path, inner_file: &str, budget: usize) -> Res
         file_name,
         content_bytes.len()
     );
-    let packed = scout_pack::compress::compress(&redacted, budget);
+    let packed = rekh_pack::compress::compress(&redacted, budget);
     header.push_str(&packed.text);
     Ok(header)
 }
@@ -596,7 +596,7 @@ pub fn execute_audit_licenses(root: &Path, args: &AuditLicensesArgs) -> Result<S
     out.push_str("⚠️ **Policy Violations Found:**\n\n");
     out.push_str("| Package | Version | License | Lockfile |\n");
     out.push_str("| :--- | :--- | :--- | :--- |\n");
-    let mut used = scout_pack::tokens::count(&out);
+    let mut used = rekh_pack::tokens::count(&out);
     for (i, (pkg, ver, lic, source)) in violations.iter().enumerate() {
         let row = format!(
             "| `{}` | {} | **{}** | `{}` |\n",
@@ -605,7 +605,7 @@ pub fn execute_audit_licenses(root: &Path, args: &AuditLicensesArgs) -> Result<S
             lic,
             source.file_name().unwrap_or_default().to_string_lossy()
         );
-        let cost = scout_pack::tokens::count(&row);
+        let cost = rekh_pack::tokens::count(&row);
         if used + cost > args.budget {
             out.push_str(&format!(
                 "| ... | {} more violations elided | | |\n",
@@ -803,7 +803,7 @@ fn parse_csproj_packages(root: &Path, out: &mut Vec<DepRow>) {
             if p.is_dir() {
                 if !matches!(
                     name.as_str(),
-                    ".git" | "node_modules" | "target" | "bin" | "obj" | ".rekh" | ".scout"
+                    ".git" | "node_modules" | "target" | "bin" | "obj" | ".rekh"
                 ) {
                     walk(&p, depth + 1, files);
                 }

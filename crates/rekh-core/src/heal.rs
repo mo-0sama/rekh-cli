@@ -1,7 +1,7 @@
 //! Domain types for deterministic closed-loop compiler and linter healing.
 //!
-//! Provides the core data structures shared between `scout-shell::heal`,
-//! `scout-shell::tx`, `scout-daemon`, `scout-mcp`, and `scout-cli`.
+//! Provides the core data structures shared between `rekh-shell::heal`,
+//! `rekh-shell::tx`, `rekh-daemon`, `rekh-mcp`, and `rekh-cli`.
 
 use crate::Diagnostic;
 use serde::{Deserialize, Serialize};

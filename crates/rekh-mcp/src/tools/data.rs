@@ -30,21 +30,21 @@ impl McpServer {
             args.get("path").and_then(|v| v.as_str()),
             args.get("diff_with").and_then(|v| v.as_str()),
         ) {
-            let resolved_a = scout_read::resolve_in_root(Path::new(path_a), &self.root)?;
-            let resolved_b = scout_read::resolve_in_root(Path::new(path_b), &self.root)?;
+            let resolved_a = rekh_read::resolve_in_root(Path::new(path_a), &self.root)?;
+            let resolved_b = rekh_read::resolve_in_root(Path::new(path_b), &self.root)?;
             let raw_a = std::fs::read_to_string(&resolved_a)
                 .map_err(|e| anyhow!("cannot read {path_a}: {e}"))?;
             let raw_b = std::fs::read_to_string(&resolved_b)
                 .map_err(|e| anyhow!("cannot read {path_b}: {e}"))?;
             let ext_a = resolved_a.extension().and_then(|e| e.to_str());
             let ext_b = resolved_b.extension().and_then(|e| e.to_str());
-            let val_a = scout_data::parse_with_hint(&raw_a, ext_a)
+            let val_a = rekh_data::parse_with_hint(&raw_a, ext_a)
                 .map(|p| p.value)
                 .unwrap_or(Value::Null);
-            let val_b = scout_data::parse_with_hint(&raw_b, ext_b)
+            let val_b = rekh_data::parse_with_hint(&raw_b, ext_b)
                 .map(|p| p.value)
                 .unwrap_or(Value::Null);
-            let diff = scout_data::diff_values(&val_a, &val_b, budget);
+            let diff = rekh_data::diff_values(&val_a, &val_b, budget);
             return Ok((
                 diff.text.clone(),
                 serde_json::json!({
@@ -61,12 +61,12 @@ impl McpServer {
         ) {
             (Some(t), _) => t.to_string(),
             (None, Some(p)) => {
-                let resolved = scout_read::resolve_in_root(Path::new(p), &self.root)?;
+                let resolved = rekh_read::resolve_in_root(Path::new(p), &self.root)?;
                 std::fs::read_to_string(&resolved).map_err(|e| anyhow!("cannot read {p}: {e}"))?
             }
             _ => return Err(anyhow!("provide either `path` or `text`")),
         };
-        let opts = scout_data::Options {
+        let opts = rekh_data::Options {
             budget: args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize,
             encoding: args
                 .get("encoding")
@@ -84,7 +84,7 @@ impl McpServer {
                 .map(|n| n as usize),
             redact: true,
         };
-        let out = scout_data::process(&raw, &opts)?;
+        let out = rekh_data::process(&raw, &opts)?;
         let data = serde_json::to_value(&out)?;
         Ok((out.text, data))
     }

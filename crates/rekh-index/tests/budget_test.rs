@@ -1,4 +1,4 @@
-use scout_index::Index;
+use rekh_index::Index;
 use std::fs;
 use std::time::Duration;
 use tempfile::tempdir;

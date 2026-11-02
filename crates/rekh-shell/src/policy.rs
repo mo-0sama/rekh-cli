@@ -1,5 +1,5 @@
 //! A last-line guard against obviously destructive commands. It is not a sandbox:
-//! callers that need isolation should run Scout inside one.
+//! callers that need isolation should run Rekh inside one.
 
 use anyhow::{bail, Result};
 use regex::RegexSet;
@@ -20,7 +20,7 @@ pub fn check(command: &str) -> Result<()> {
     static SET: OnceLock<RegexSet> = OnceLock::new();
     let set = SET.get_or_init(|| RegexSet::new(DENY).unwrap());
     if set.is_match(command) {
-        bail!("refused by scout policy: `{command}` looks destructive (pass --allow-unsafe to override)");
+        bail!("refused by rekh policy: `{command}` looks destructive (pass --allow-unsafe to override)");
     }
     Ok(())
 }

@@ -16,14 +16,14 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     else {
         unreachable!("dispatched by variant");
     };
-    let budget = scout_core::resolve_budget(budget, "recall", config, 500);
+    let budget = rekh_core::resolve_budget(budget, "recall", config, 500);
     let mem_store = if scope.as_deref() == Some("global") {
-        scout_memory::MemoryStore::open_global()?
+        rekh_memory::MemoryStore::open_global()?
     } else {
-        scout_memory::MemoryStore::open_workspace(&root)?
+        rekh_memory::MemoryStore::open_workspace(&root)?
     };
 
-    let memories = mem_store.recall(scout_memory::RecallOptions {
+    let memories = mem_store.recall(rekh_memory::RecallOptions {
         query,
         scope,
         kind,

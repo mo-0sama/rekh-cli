@@ -606,19 +606,19 @@ fn tokenize_bm25(text: &str) -> Vec<String> {
     // Arabic text is normalized first (diacritics, alef/yeh/teh-marbuta forms, digits); Arabic
     // words then use the light stemmer and Arabic stopwords. English words are unchanged.
     let normalized;
-    let text = if scout_core::text::has_arabic(text) {
-        normalized = scout_core::text::normalize_arabic(text);
+    let text = if rekh_core::text::has_arabic(text) {
+        normalized = rekh_core::text::normalize_arabic(text);
         normalized.as_str()
     } else {
         text
     };
     text.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '/')
         .filter_map(|w| {
-            if scout_core::text::has_arabic(w) {
-                if w.chars().count() < 2 || scout_core::text::is_arabic_stopword(w) {
+            if rekh_core::text::has_arabic(w) {
+                if w.chars().count() < 2 || rekh_core::text::is_arabic_stopword(w) {
                     return None;
                 }
-                return Some(scout_core::text::light_stem(w));
+                return Some(rekh_core::text::light_stem(w));
             }
             if w.len() < 2 {
                 return None;

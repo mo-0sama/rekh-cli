@@ -300,7 +300,7 @@ pub fn record_and_check_loop_internal(
     action: &str,
 ) -> rusqlite::Result<LoopAlert> {
     // Idempotent: brings bare connections (and pre-v5 stores) up to the merged schema.
-    scout_store::migrations::apply_migrations(conn)
+    rekh_store::migrations::apply_migrations(conn)
         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
 
     let mut sorted_codes = diagnostic_codes.to_vec();
@@ -441,7 +441,7 @@ pub fn record_and_check_loop_internal(
     let known_fixes: Vec<String> = if detected {
         extract_error_code(diagnostic_codes)
             .and_then(|(lang, code)| {
-                scout_store::migrations::find_fix_runbooks(conn, lang, &code).ok()
+                rekh_store::migrations::find_fix_runbooks(conn, lang, &code).ok()
             })
             .unwrap_or_default()
             .into_iter()

@@ -2,7 +2,7 @@
 
 use crate::get_language;
 use anyhow::Result;
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};

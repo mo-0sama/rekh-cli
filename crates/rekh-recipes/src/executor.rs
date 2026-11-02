@@ -2,11 +2,11 @@ use crate::detect::ProjectInfo;
 use crate::schema::{Recipe, Step};
 use anyhow::Result;
 use regex::Regex;
-use scout_brief::{run_section, workspace_section};
-use scout_code::{expand_target, RefGraph};
-use scout_core::{Brief, Item, Provenance, Section};
-use scout_shell::{execute as shell_execute, ExecOptions};
-use scout_store::Store;
+use rekh_brief::{run_section, workspace_section};
+use rekh_code::{expand_target, RefGraph};
+use rekh_core::{Brief, Item, Provenance, Section};
+use rekh_shell::{execute as shell_execute, ExecOptions};
+use rekh_store::Store;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
@@ -27,10 +27,10 @@ pub fn execute_recipe(recipe: &Recipe, ctx: &ExecutionContext) -> Result<Brief> 
     let started = Instant::now();
     let (sections, extra_raw) = collect_recipe_sections(recipe, ctx)?;
     let elapsed = started.elapsed().as_millis() as u64;
-    let unreduced = scout_brief::unreduced_tokens(ctx.task, &sections, ctx.budget, elapsed);
+    let unreduced = rekh_brief::unreduced_tokens(ctx.task, &sections, ctx.budget, elapsed);
     let raw_tokens = unreduced + extra_raw;
     let quotas = recipe.get_quotas();
-    Ok(scout_brief::assemble_with_quotas(
+    Ok(rekh_brief::assemble_with_quotas(
         ctx.task, sections, raw_tokens, ctx.budget, elapsed, &quotas,
     ))
 }
@@ -66,7 +66,7 @@ pub fn collect_recipe_sections(
     let fixed_tokens: usize = sections
         .iter()
         .flat_map(|sec| sec.items.iter())
-        .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+        .map(|it| rekh_pack::tokens::count(&rekh_brief::render_item(it)))
         .sum();
     let overhead = fixed_tokens + 40 * recipe.steps.len() + 60;
     let usable_budget = ctx.budget.saturating_sub(overhead).max(ctx.budget / 2);
@@ -203,7 +203,7 @@ fn execute_step(
             if !resolved_cmd.trim().is_empty() {
                 let warm_report = if cmd_template.contains("{{build_command}}") {
                     if let Some(client) =
-                        scout_daemon::DaemonClient::connect(ctx.root, Duration::from_millis(15))
+                        rekh_daemon::DaemonClient::connect(ctx.root, Duration::from_millis(15))
                     {
                         if let Ok(Some(warm_diags)) = client.get_warm_diagnostics(30) {
                             let exit_code = if warm_diags.is_empty() {
@@ -219,7 +219,7 @@ fn execute_step(
                                     warm_diags.len()
                                 ))
                             };
-                            Some(scout_shell::RunReport {
+                            Some(rekh_shell::RunReport {
                                 command: resolved_cmd.clone(),
                                 exit_code,
                                 timed_out: false,
@@ -263,7 +263,7 @@ fn execute_step(
                 let sec_toks: usize = sec
                     .items
                     .iter()
-                    .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+                    .map(|it| rekh_pack::tokens::count(&rekh_brief::render_item(it)))
                     .sum();
                 raw_tokens += report.raw_tokens.saturating_sub(sec_toks);
                 sections.push(sec);
@@ -283,11 +283,11 @@ fn execute_step(
                 .and_then(|v| v.as_u64())
                 .unwrap_or(10) as usize;
 
-            let res = scout_search::search(ctx.root, &resolved_q, limit, budget, false)?;
+            let res = rekh_search::search(ctx.root, &resolved_q, limit, budget, false)?;
             let sec_toks: usize = res
                 .items
                 .iter()
-                .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+                .map(|it| rekh_pack::tokens::count(&rekh_brief::render_item(it)))
                 .sum();
             raw_tokens += res.raw_tokens.saturating_sub(sec_toks);
             sections.push(Section {
@@ -307,7 +307,7 @@ fn execute_step(
                     .get("contracts")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(recipe_name == "explore" || recipe_name == "onboard");
-                let map = scout_code::build_repo_map_with_contracts(
+                let map = rekh_code::build_repo_map_with_contracts(
                     s.conn(),
                     &graph,
                     budget,
@@ -317,7 +317,7 @@ fn execute_step(
                     Some(ctx.root),
                 )?;
                 let sec_item = Item::new(map.text.clone(), 1.0);
-                let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&sec_item));
+                let sec_toks = rekh_pack::tokens::count(&rekh_brief::render_item(&sec_item));
                 raw_tokens += map.raw_tokens.saturating_sub(sec_toks);
                 sections.push(Section {
                     title: format!("Code Map ({} files)", map.files_included),
@@ -408,12 +408,12 @@ fn execute_step(
                         };
 
                         if let Some(fp) = full_path {
-                            let lang = scout_core::Lang::from_path(&fp);
-                            if scout_code::get_language(lang).is_some() {
+                            let lang = rekh_core::Lang::from_path(&fp);
+                            if rekh_code::get_language(lang).is_some() {
                                 let target_line = l as usize;
                                 let mut used_slice = false;
                                 if let Ok(slice_res) =
-                                    scout_code::backward_slice_file(&fp, target_line, None)
+                                    rekh_code::backward_slice_file(&fp, target_line, None)
                                 {
                                     if slice_res.total_function_lines > 60 {
                                         folded_item = Some((
@@ -433,7 +433,7 @@ fn execute_step(
                                 if !used_slice {
                                     let target_s = target_line.saturating_sub(3).max(1);
                                     let target_e = target_line.saturating_add(3);
-                                    if let Ok(res) = scout_code::elastic_fold_file_with_store(
+                                    if let Ok(res) = rekh_code::elastic_fold_file_with_store(
                                         &fp,
                                         target_s,
                                         target_e,
@@ -453,9 +453,9 @@ fn execute_step(
                                 path: f_path.clone(),
                                 line: Some(f_line as u32),
                             });
-                        let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&item));
+                        let sec_toks = rekh_pack::tokens::count(&rekh_brief::render_item(&item));
                         raw_tokens +=
-                            scout_pack::tokens::count(&folded_text).saturating_sub(sec_toks);
+                            rekh_pack::tokens::count(&folded_text).saturating_sub(sec_toks);
                         sections.push(Section {
                             title: format!("Expand: {}:{}", f_path, line_val.unwrap_or(1)),
                             stable: false,
@@ -474,9 +474,9 @@ fn execute_step(
                                 Item::new(exp.text.clone(), 1.0)
                             };
                             let sec_toks =
-                                scout_pack::tokens::count(&scout_brief::render_item(&item));
+                                rekh_pack::tokens::count(&rekh_brief::render_item(&item));
                             raw_tokens +=
-                                scout_pack::tokens::count(&exp.text).saturating_sub(sec_toks);
+                                rekh_pack::tokens::count(&exp.text).saturating_sub(sec_toks);
                             sections.push(Section {
                                 title: format!("Expand: {}", resolved_target),
                                 stable: false,
@@ -518,12 +518,12 @@ fn execute_step(
                         };
 
                         if let Some(fp) = full_p {
-                            let lang = scout_core::Lang::from_path(&fp);
-                            if scout_code::get_language(lang).is_some() {
+                            let lang = rekh_core::Lang::from_path(&fp);
+                            if rekh_code::get_language(lang).is_some() {
                                 if let Some((start, end)) = parse_line_range_simple(range_str) {
                                     let mut used_slice = false;
                                     if let Ok(slice_res) =
-                                        scout_code::backward_slice_file(&fp, start, None)
+                                        rekh_code::backward_slice_file(&fp, start, None)
                                     {
                                         if slice_res.total_function_lines > 60 {
                                             folded_item = Some((
@@ -541,7 +541,7 @@ fn execute_step(
                                     }
 
                                     if !used_slice {
-                                        if let Ok(res) = scout_code::elastic_fold_file_with_store(
+                                        if let Ok(res) = rekh_code::elastic_fold_file_with_store(
                                             &fp,
                                             start,
                                             end,
@@ -565,9 +565,9 @@ fn execute_step(
                                 path: f_path.clone(),
                                 line: Some(f_line as u32),
                             });
-                        let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&item));
+                        let sec_toks = rekh_pack::tokens::count(&rekh_brief::render_item(&item));
                         raw_tokens +=
-                            scout_pack::tokens::count(&folded_text).saturating_sub(sec_toks);
+                            rekh_pack::tokens::count(&folded_text).saturating_sub(sec_toks);
                         sections.push(Section {
                             title: format!("Expand: {}", resolved_target),
                             stable: false,
@@ -586,8 +586,8 @@ fn execute_step(
                         } else {
                             Item::new(exp.text.clone(), 1.0)
                         };
-                        let sec_toks = scout_pack::tokens::count(&scout_brief::render_item(&item));
-                        raw_tokens += scout_pack::tokens::count(&exp.text).saturating_sub(sec_toks);
+                        let sec_toks = rekh_pack::tokens::count(&rekh_brief::render_item(&item));
+                        raw_tokens += rekh_pack::tokens::count(&exp.text).saturating_sub(sec_toks);
                         sections.push(Section {
                             title: format!("Expand: {}", resolved_target),
                             stable: false,
@@ -637,9 +637,9 @@ fn execute_step(
 
                 let sec_toks: usize = items
                     .iter()
-                    .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+                    .map(|it| rekh_pack::tokens::count(&rekh_brief::render_item(it)))
                     .sum();
-                raw_tokens += scout_pack::tokens::count(&text).saturating_sub(sec_toks);
+                raw_tokens += rekh_pack::tokens::count(&text).saturating_sub(sec_toks);
 
                 sections.push(Section {
                     title: format!("Hotspots (top {} active files)", items.len()),
@@ -659,12 +659,12 @@ fn execute_step(
             let resolved_q = resolve_vars(q_template, ctx, outputs, None);
             let fetch = step.args.get("fetch").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
 
-            let res = scout_web::web_search(&resolved_q, fetch, budget, ctx.store.as_ref())?;
+            let res = rekh_web::web_search(&resolved_q, fetch, budget, ctx.store.as_ref())?;
             let mut items = Vec::new();
             let mut raw_web = 0;
             for hit in &res.hits {
                 raw_web +=
-                    scout_pack::tokens::count(&hit.title) + scout_pack::tokens::count(&hit.snippet);
+                    rekh_pack::tokens::count(&hit.title) + rekh_pack::tokens::count(&hit.snippet);
                 items.push(
                     Item::new(
                         format!("[{}]({}): {}", hit.title, hit.url, hit.snippet),
@@ -677,7 +677,7 @@ fn execute_step(
             }
             let sec_toks: usize = items
                 .iter()
-                .map(|it| scout_pack::tokens::count(&scout_brief::render_item(it)))
+                .map(|it| rekh_pack::tokens::count(&rekh_brief::render_item(it)))
                 .sum();
             raw_tokens += raw_web.saturating_sub(sec_toks);
             sections.push(Section {

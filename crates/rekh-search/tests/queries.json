@@ -25,38 +25,38 @@
   },
   {
     "query": "find_root",
-    "expected_file": "engine/crates/scout-core/src/lib.rs"
+    "expected_file": "engine/crates/rekh-core/src/lib.rs"
   },
   {
     "query": "Drain",
-    "expected_file": "engine/crates/scout-pack/src/drain.rs"
+    "expected_file": "engine/crates/rekh-pack/src/drain.rs"
   },
   {
     "query": "simhash",
-    "expected_file": "engine/crates/scout-pack/src/simhash.rs"
+    "expected_file": "engine/crates/rekh-pack/src/simhash.rs"
   },
   {
     "query": "assemble",
-    "expected_file": "engine/crates/scout-brief/src/lib.rs"
+    "expected_file": "engine/crates/rekh-brief/src/lib.rs"
   },
   {
     "query": "Store",
-    "expected_file": "engine/crates/scout-store/src/lib.rs"
+    "expected_file": "engine/crates/rekh-store/src/lib.rs"
   },
   {
     "query": "RefreshStats",
-    "expected_file": "engine/crates/scout-index/src/lib.rs"
+    "expected_file": "engine/crates/rekh-index/src/lib.rs"
   },
   {
     "query": "RefGraph",
-    "expected_file": "engine/crates/scout-code/src/graph.rs"
+    "expected_file": "engine/crates/rekh-code/src/graph.rs"
   },
   {
     "query": "CodeTokenizer",
-    "expected_file": "engine/crates/scout-search/src/tokenizer.rs"
+    "expected_file": "engine/crates/rekh-search/src/tokenizer.rs"
   },
   {
     "query": "extract_symbols",
-    "expected_file": "engine/crates/scout-code/src/symbols.rs"
+    "expected_file": "engine/crates/rekh-code/src/symbols.rs"
   }
 ]

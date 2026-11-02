@@ -6,7 +6,7 @@
 use anyhow::Result;
 use ignore::WalkBuilder;
 use rusqlite::Connection;
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -82,7 +82,7 @@ impl DbAuditReport {
                 "- ⚠️ Unindexed FK: `{}.{}` references `{}.{}` (Missing index leads to table scans on JOINs/DELETEs)",
                 fk.table, fk.column, fk.target_table, fk.target_column
             );
-            let cost = scout_pack::tokens::count(&item) + 2;
+            let cost = rekh_pack::tokens::count(&item) + 2;
             if cost > rem_budget {
                 lines.push("  ... [additional issues truncated]".to_string());
                 break;
@@ -96,7 +96,7 @@ impl DbAuditReport {
                 "- ⚠️ N+1 Query in {}: `{}:{}` executes query `{}` inside loop",
                 n1.loop_kind, n1.file, n1.line, n1.query_snippet
             );
-            let cost = scout_pack::tokens::count(&item) + 2;
+            let cost = rekh_pack::tokens::count(&item) + 2;
             if cost > rem_budget {
                 break;
             }
@@ -265,7 +265,7 @@ pub fn render_schema(tables: &HashMap<String, TableSchema>, budget: usize) -> St
             .then_with(|| a.cmp(b))
     });
     let mut lines = vec![format!("### Database Schema ({} tables)", tables.len())];
-    let mut used = scout_pack::tokens::count(&lines[0]);
+    let mut used = rekh_pack::tokens::count(&lines[0]);
     for (i, name) in names.iter().enumerate() {
         let t = &tables[*name];
         let fks: Vec<String> = t
@@ -288,7 +288,7 @@ pub fn render_schema(tables: &HashMap<String, TableSchema>, budget: usize) -> St
                 format!(", fk: {}", fks.join(", "))
             }
         );
-        let cost = scout_pack::tokens::count(&line) + 1;
+        let cost = rekh_pack::tokens::count(&line) + 1;
         if used + cost > budget {
             lines.push(format!("- ... [{} more tables elided]", names.len() - i));
             break;
@@ -386,7 +386,7 @@ pub fn audit_database(root: &Path) -> Result<DbAuditReport> {
         let path = entry.path();
         if path.is_file() {
             let lang = Lang::from_path(path);
-            if scout_code::get_language(lang).is_some() {
+            if rekh_code::get_language(lang).is_some() {
                 if let Ok(content) = fs::read_to_string(path) {
                     let rel_path = path
                         .strip_prefix(root)
@@ -412,7 +412,7 @@ fn check_n_plus_one_ast(
     file_path: &str,
     findings: &mut Vec<NPlusOneFinding>,
 ) {
-    let language = match scout_code::get_language(lang) {
+    let language = match rekh_code::get_language(lang) {
         Some(l) => l,
         None => return,
     };

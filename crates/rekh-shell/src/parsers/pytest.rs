@@ -1,5 +1,5 @@
 use super::{invokes, Parsed};
-use scout_core::{Diagnostic, FailingTest, Severity};
+use rekh_core::{Diagnostic, FailingTest, Severity};
 
 pub(super) fn detect(command: &str, output: &str) -> bool {
     invokes(command, "pytest")

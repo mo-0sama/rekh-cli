@@ -9,11 +9,11 @@ pub mod prefix_lock;
 pub use circuit_breaker::{compute_state_hash, record_and_check_loop, LoopAlert};
 pub use delta::{apply_delta, BriefSnapshot, SectionSnapshot};
 
-use scout_core::run::RunReport;
-use scout_core::{Brief, Diagnostic, Item, Provenance, Section, Severity, Stats};
-use scout_pack::budget::Candidate;
-use scout_pack::select_diverse;
-use scout_pack::tokens;
+use rekh_core::run::RunReport;
+use rekh_core::{Brief, Diagnostic, Item, Provenance, Section, Severity, Stats};
+use rekh_pack::budget::Candidate;
+use rekh_pack::select_diverse;
+use rekh_pack::tokens;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -284,16 +284,16 @@ pub fn assemble(
 }
 
 /// Packs a symbol-level diff summary into a budgeted Brief.
-pub fn format_diff_brief(summary: &scout_code::DiffSummary, budget: usize) -> Brief {
+pub fn format_diff_brief(summary: &rekh_code::DiffSummary, budget: usize) -> Brief {
     let task_title = format!("diff {}", summary.rev);
-    let sections = scout_code::diff_sections(summary);
+    let sections = rekh_code::diff_sections(summary);
     assemble(&task_title, sections, 1000, budget, 0)
 }
 
 /// Packs a symbol history report into a budgeted Brief.
-pub fn format_history_brief(report: &scout_code::HistoryReport, budget: usize) -> Brief {
+pub fn format_history_brief(report: &rekh_code::HistoryReport, budget: usize) -> Brief {
     let task_title = format!("history {}", report.target);
-    let sections = scout_code::history_sections(report);
+    let sections = rekh_code::history_sections(report);
     assemble(&task_title, sections, 1000, budget, 0)
 }
 
@@ -564,7 +564,7 @@ pub fn render_markdown(b: &Brief) -> String {
         match (section.elided, &section.handle) {
             (0, _) => {}
             (n, Some(h)) => out.push_str(&format!(
-                "- … {n} more elided · full output: `scout expand {h}`\n"
+                "- … {n} more elided · full output: `rekh expand {h}`\n"
             )),
             (n, None) => out.push_str(&format!("- … {n} more elided\n")),
         }
@@ -618,7 +618,7 @@ pub fn render_markdown_stable(b: &Brief) -> String {
         match (section.elided, &section.handle) {
             (0, _) => {}
             (n, Some(h)) => out.push_str(&format!(
-                "- … {n} more elided · full output: `scout expand {h}`\n"
+                "- … {n} more elided · full output: `rekh expand {h}`\n"
             )),
             (n, None) => out.push_str(&format!("- … {n} more elided\n")),
         }
@@ -664,7 +664,7 @@ pub fn render_compact(b: &Brief) -> String {
         match (section.elided, &section.handle) {
             (0, _) => {}
             (n, Some(h)) => {
-                out.push_str(&format!("  … {n} more elided (scout expand {h})\n"));
+                out.push_str(&format!("  … {n} more elided (rekh expand {h})\n"));
             }
             (n, None) => out.push_str(&format!("  … {n} more elided\n")),
         }
@@ -701,7 +701,7 @@ pub fn render_compact_stable(b: &Brief) -> String {
         match (section.elided, &section.handle) {
             (0, _) => {}
             (n, Some(h)) => {
-                out.push_str(&format!("  … {n} more elided (scout expand {h})\n"));
+                out.push_str(&format!("  … {n} more elided (rekh expand {h})\n"));
             }
             (n, None) => out.push_str(&format!("  … {n} more elided\n")),
         }
@@ -916,7 +916,7 @@ mod tests {
         );
         let md = render_markdown(&brief);
         assert!(md.contains("error: could not compile"), "summary is pinned");
-        assert!(md.contains("scout expand h:abc123abc123"));
+        assert!(md.contains("rekh expand h:abc123abc123"));
         assert!(brief.sections[0].elided > 0);
     }
 
@@ -1099,7 +1099,7 @@ mod tests {
         // Handles and diagnostics preserved
         assert!(compact.contains("[expand: h:1111]"));
         assert!(compact.contains("[expand: h:2222]"));
-        assert!(compact.contains("scout expand h:elided999"));
+        assert!(compact.contains("rekh expand h:elided999"));
         assert!(compact.contains("… 3 more elided"));
     }
 }

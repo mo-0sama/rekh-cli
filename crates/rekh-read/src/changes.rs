@@ -1,4 +1,4 @@
-//! `scout changes`: git changes with the noise removed before an LLM sees them.
+//! `rekh changes`: git changes with the noise removed before an LLM sees them.
 //!
 //! Lockfile churn becomes a version list, generated and vendored files become one count line,
 //! reformatted files are named once, moved symbols are not reported as a delete plus an add,
@@ -6,9 +6,9 @@
 
 use crate::lock;
 use anyhow::{anyhow, Context, Result};
-use scout_core::Lang;
-use scout_pack::tokens::count;
-use scout_store::Store;
+use rekh_core::Lang;
+use rekh_pack::tokens::count;
+use rekh_store::Store;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -283,16 +283,16 @@ pub fn changes(root: &Path, store: Option<&Store>, opts: &ChangesOptions) -> Res
     }
     let noise = |p: &str| is_generated(p) || lock::is_lockfile(file_name(p));
     let conn = store.map(|s| s.conn());
-    let mut summary = scout_code::compute_symbol_diff_with(root, opts.rev, conn, &noise)?;
+    let mut summary = rekh_code::compute_symbol_diff_with(root, opts.rev, conn, &noise)?;
     for path in &untracked {
         let lang = Lang::from_path(Path::new(path));
         if lang == Lang::Other || noise(path) {
             continue;
         }
         let content = std::fs::read_to_string(root.join(path)).unwrap_or_default();
-        if let Ok(a) = scout_code::extract_symbols(path, &content, lang) {
+        if let Ok(a) = rekh_code::extract_symbols(path, &content, lang) {
             for s in a.symbols {
-                summary.added.push(scout_code::SymbolDiffItem {
+                summary.added.push(rekh_code::SymbolDiffItem {
                     name: s.name,
                     kind: s.kind,
                     path: path.clone(),
@@ -306,7 +306,7 @@ pub fn changes(root: &Path, store: Option<&Store>, opts: &ChangesOptions) -> Res
     }
 
     // Rank modified symbols: signature changes first, then by caller count; tests last.
-    let mut risky: Vec<&scout_code::SymbolDiffItem> = summary
+    let mut risky: Vec<&rekh_code::SymbolDiffItem> = summary
         .modified
         .iter()
         .filter(|m| !is_test(&m.path))
@@ -341,10 +341,10 @@ pub fn changes(root: &Path, store: Option<&Store>, opts: &ChangesOptions) -> Res
             std::fs::read_to_string(root.join(&e.path)).unwrap_or_default()
         };
         let ext = is_data_path(&e.path);
-        let parsed_old = scout_data::parse_with_hint(&old, ext);
-        let parsed_new = scout_data::parse_with_hint(&new, ext);
+        let parsed_old = rekh_data::parse_with_hint(&old, ext);
+        let parsed_new = rekh_data::parse_with_hint(&new, ext);
         if let (Some(a), Some(b)) = (parsed_old, parsed_new) {
-            let diff = scout_data::diff_values(&a.value, &b.value, 80);
+            let diff = rekh_data::diff_values(&a.value, &b.value, 80);
             if !diff.changes.is_empty() {
                 let preview = diff
                     .changes
@@ -435,7 +435,7 @@ pub fn changes(root: &Path, store: Option<&Store>, opts: &ChangesOptions) -> Res
         &mut omitted,
     );
     let sym_line =
-        |s: &scout_code::SymbolDiffItem| format!("{}:{} {} ({})", s.path, s.line, s.name, s.kind);
+        |s: &rekh_code::SymbolDiffItem| format!("{}:{} {} ({})", s.path, s.line, s.name, s.kind);
     let nontest_added: Vec<String> = summary
         .added
         .iter()
@@ -574,7 +574,7 @@ pub fn changes(root: &Path, store: Option<&Store>, opts: &ChangesOptions) -> Res
 /// A conventional-commit style subject built only from the change shape. A draft, not a summary.
 fn commit_draft(
     entries: &[Entry],
-    summary: &scout_code::DiffSummary,
+    summary: &rekh_code::DiffSummary,
     locks: &[(&Entry, Vec<String>)],
     test_files: &[&Entry],
 ) -> String {

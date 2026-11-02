@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -32,7 +32,7 @@ done
     let session_id = "test-session-drain-delta";
 
     // Run 1
-    let out1 = Command::new(scout_bin())
+    let out1 = Command::new(rekh_bin())
         .current_dir(root)
         .args([
             "--root",
@@ -49,7 +49,7 @@ done
 
     assert!(out1.status.success());
     let text1 = String::from_utf8(out1.stdout).unwrap();
-    let tok1 = scout_pack::tokens::count(&text1);
+    let tok1 = rekh_pack::tokens::count(&text1);
 
     // Edit script to add a new log line (new template)
     let script_v2 = r#"#!/bin/sh
@@ -62,7 +62,7 @@ echo "2026-10-31 12:00:02 CRITICAL [alert-manager] unexpected failure detected i
     fs::write(&script_path, script_v2).unwrap();
 
     // Run 2
-    let out2 = Command::new(scout_bin())
+    let out2 = Command::new(rekh_bin())
         .current_dir(root)
         .args([
             "--root",
@@ -79,7 +79,7 @@ echo "2026-10-31 12:00:02 CRITICAL [alert-manager] unexpected failure detected i
 
     assert!(out2.status.success());
     let text2 = String::from_utf8(out2.stdout).unwrap();
-    let tok2 = scout_pack::tokens::count(&text2);
+    let tok2 = rekh_pack::tokens::count(&text2);
 
     // Acceptance criteria:
     // a. Second output shows the new template

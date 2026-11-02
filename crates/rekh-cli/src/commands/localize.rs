@@ -16,7 +16,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     else {
         unreachable!("dispatched by variant");
     };
-    let budget = scout_core::resolve_budget(budget, "localize", config, 800);
+    let budget = rekh_core::resolve_budget(budget, "localize", config, 800);
     let explicit = targets
         .iter()
         .map(|t| {
@@ -25,10 +25,10 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                 .ok_or_else(|| anyhow!("--target must be `path/to/file.ext::function`, got `{t}`"))
         })
         .collect::<Result<Vec<_>>>()?;
-    scout_daemon::get_service(&root).refresh()?;
+    rekh_daemon::get_service(&root).refresh()?;
     let store = Store::open(&root)?;
-    let base = test_cmd.unwrap_or_else(|| scout_recipes::default_test_command(&root));
-    let out = scout_shell::workflows::run_localize_test(
+    let base = test_cmd.unwrap_or_else(|| rekh_recipes::default_test_command(&root));
+    let out = rekh_shell::workflows::run_localize_test(
         &store,
         &root,
         &base,

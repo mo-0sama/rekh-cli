@@ -1,10 +1,10 @@
-use scout_brief::render_markdown;
-use scout_index::Index;
-use scout_recipes::detect::detect_project;
-use scout_recipes::executor::{execute_recipe, ExecutionContext};
-use scout_recipes::route::{route_intent, RouteDecision};
-use scout_recipes::schema::load_builtin_recipes;
-use scout_store::Store;
+use rekh_brief::render_markdown;
+use rekh_index::Index;
+use rekh_recipes::detect::detect_project;
+use rekh_recipes::executor::{execute_recipe, ExecutionContext};
+use rekh_recipes::route::{route_intent, RouteDecision};
+use rekh_recipes::schema::load_builtin_recipes;
+use rekh_store::Store;
 use std::fs;
 use tempfile::tempdir;
 
@@ -355,7 +355,7 @@ fn test_read_only_brief_enforcement() {
 
     // 1. Explicitly requesting a recipe with a run step fails under read_only
     let err =
-        scout_recipes::run_recipe_or_route(root, "fix build", Some("diagnose-build"), 2000, true);
+        rekh_recipes::run_recipe_or_route(root, "fix build", Some("diagnose-build"), 2000, true);
     assert!(
         err.is_err(),
         "Must fail when explicitly running a recipe with 'run' step under read_only"
@@ -367,7 +367,7 @@ fn test_read_only_brief_enforcement() {
     );
 
     // 2. Unforced task under read_only should route only to read-only recipes
-    let brief = scout_recipes::run_recipe_or_route(
+    let brief = rekh_recipes::run_recipe_or_route(
         root,
         "understand codebase architecture",
         None,
@@ -393,7 +393,7 @@ fn test_read_only_brief_incomplete_index_reporting() {
     }
 
     // Call with index_budget_ms = 0 to simulate cold index budget timeout
-    let brief = scout_recipes::run_recipe_or_route_with_index_budget(
+    let brief = rekh_recipes::run_recipe_or_route_with_index_budget(
         root,
         "explore codebase architecture",
         None,
@@ -427,7 +427,7 @@ fn test_read_only_fix_the_build_fallback_to_find() {
     )
     .unwrap();
 
-    let brief = scout_recipes::run_recipe_or_route(root, "fix the build", None, 2000, true)
+    let brief = rekh_recipes::run_recipe_or_route(root, "fix the build", None, 2000, true)
         .expect("read-only brief should succeed");
 
     assert!(brief.evidence, "brief.evidence must be true");
@@ -990,11 +990,11 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
 
-    let server = Arc::new(scout_daemon::server::DaemonServer::new(root.clone()).unwrap());
+    let server = Arc::new(rekh_daemon::server::DaemonServer::new(root.clone()).unwrap());
     server.refresh_all().unwrap();
 
-    let diag = scout_core::Diagnostic {
-        severity: scout_core::Severity::Error,
+    let diag = rekh_core::Diagnostic {
+        severity: rekh_core::Severity::Error,
         code: Some("E0433".to_string()),
         file: Some("src/main.rs".to_string()),
         line: Some(5),
@@ -1011,7 +1011,7 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
     // Wait for daemon socket to be ready
     let mut connected = false;
     for _ in 0..500 {
-        if scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50)).is_some() {
+        if rekh_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50)).is_some() {
             connected = true;
             break;
         }
@@ -1021,7 +1021,7 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
 
     // Run diagnose-build through recipes executor
     let start = Instant::now();
-    let brief = scout_recipes::run_recipe_or_route(
+    let brief = rekh_recipes::run_recipe_or_route(
         &root,
         "fix the build",
         Some("diagnose-build"),
@@ -1051,7 +1051,7 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
     server
         .shutdown_flag()
         .store(true, std::sync::atomic::Ordering::Relaxed);
-    let _ = scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50));
+    let _ = rekh_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50));
     let _ = server_thread.join();
 }
 
@@ -1067,19 +1067,19 @@ fn test_markov_handle_inlining_decision_and_budget() {
         .unwrap();
 
     let make_brief = |h: Option<String>| {
-        let mut sec = scout_core::Section::new("$ cargo build · exit 101", false);
-        sec.items.push(scout_core::Item::new(
+        let mut sec = rekh_core::Section::new("$ cargo build · exit 101", false);
+        sec.items.push(rekh_core::Item::new(
             "error[E0425]: cannot find value",
             1.0,
         ));
         sec.handle = h;
         sec.elided = 3;
-        scout_brief::assemble("fix build", vec![sec], 500, 2000, 10)
+        rekh_brief::assemble("fix build", vec![sec], 500, 2000, 10)
     };
 
     // 1. Initial emit: P = (0 + 1) / (1 + 2) = 0.333 < 0.75 -> Handle MUST NOT be inlined
     let mut brief1 = make_brief(Some(handle.clone()));
-    scout_recipes::record_and_apply_markov_inlining(
+    rekh_recipes::record_and_apply_markov_inlining(
         Some(&store),
         "diagnose-build",
         &mut brief1,
@@ -1106,7 +1106,7 @@ fn test_markov_handle_inlining_decision_and_budget() {
 
     // 3. With P >= 0.75 and budget 2000 -> Content MUST be inlined!
     let mut brief2 = make_brief(Some(handle.clone()));
-    scout_recipes::record_and_apply_markov_inlining(
+    rekh_recipes::record_and_apply_markov_inlining(
         Some(&store),
         "diagnose-build",
         &mut brief2,
@@ -1127,7 +1127,7 @@ fn test_markov_handle_inlining_decision_and_budget() {
 
     // 4. Budget limit test: when budget is 5 tokens, inlining must be skipped to avoid budget overflow
     let mut brief3 = make_brief(Some(handle.clone()));
-    scout_recipes::record_and_apply_markov_inlining(Some(&store), "diagnose-build", &mut brief3, 5);
+    rekh_recipes::record_and_apply_markov_inlining(Some(&store), "diagnose-build", &mut brief3, 5);
     assert_eq!(
         brief3.sections[0].handle.as_deref(),
         Some(handle.as_str()),
@@ -1152,7 +1152,7 @@ tool = "run"
 args = { command = "cargo check" }
 "#;
 
-    let recipe: scout_recipes::Recipe =
+    let recipe: rekh_recipes::Recipe =
         toml::from_str(toml_str).expect("deserialize recipe with quotas");
     assert_eq!(recipe.name, "custom-diagnose");
     assert_eq!(recipe.quotas.get("diagnostics").copied(), Some(0.70));

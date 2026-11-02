@@ -14,10 +14,10 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     else {
         unreachable!("dispatched by variant");
     };
-    let session_id = session.or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok());
-    let budget = scout_core::config::resolve_budget(Some(budget), "outline", config, 1500);
+    let session_id = session.or_else(|| rekh_core::paths::env_var("REKH_SESSION").ok());
+    let budget = rekh_core::config::resolve_budget(Some(budget), "outline", config, 1500);
     let store = Store::open(&root).ok();
-    let res = scout_code::outline_target(&path, &root, store.as_ref(), budget)?;
+    let res = rekh_code::outline_target(&path, &root, store.as_ref(), budget)?;
 
     if let (Some(sid), Some(s)) = (session_id, store.as_ref()) {
         let current_turn = s.advance_session_turn(&sid)?;
@@ -52,10 +52,10 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
 
     if cli.json {
         match res {
-            scout_code::OutlineResult::File(f) => {
+            rekh_code::OutlineResult::File(f) => {
                 println!("{}", json_out(&f)?);
             }
-            scout_code::OutlineResult::Directory(d) => {
+            rekh_code::OutlineResult::Directory(d) => {
                 println!("{}", json_out(&d)?);
             }
         }

@@ -3,7 +3,7 @@
 //! Each target file is instrumented with the ephemeral trace probes (under a
 //! [`WorkspaceRollbackGuard`]), every test command runs once with the probe file transport, and
 //! the probe lines it hit become that run's spectrum. A run is "failing" when it exits non-zero.
-//! Spectra are ranked with [`scout_code::spectrum`], boosted by the backward slice of the
+//! Spectra are ranked with [`rekh_code::spectrum`], boosted by the backward slice of the
 //! reported failure line and by the uncommitted diff.
 //!
 //! Coverage granularity is the probe sites (function entry, assignments, branch arms, loop
@@ -12,13 +12,13 @@
 use crate::runner::{self, RunOutput};
 use crate::trace_runner::{inject_ast_probes, parse_jsonl_events, wrap_command_env};
 use anyhow::{bail, Context, Result};
-use scout_code::mutator::parse_diff_ranges;
-use scout_code::spectrum::{
+use rekh_code::mutator::parse_diff_ranges;
+use rekh_code::spectrum::{
     locs_from_lines, locs_in_ranges, rank_ochiai_suspects, RankedSuspect, StatementLoc,
 };
-use scout_core::Lang;
-use scout_pack::budget::{self, Candidate};
-use scout_store::WorkspaceRollbackGuard;
+use rekh_core::Lang;
+use rekh_pack::budget::{self, Candidate};
+use rekh_store::WorkspaceRollbackGuard;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -216,7 +216,7 @@ pub fn run_localize(opts: &LocalizeOptions) -> Result<LocalizeOutcome> {
     let slice_set = match &opts.slice_seed {
         Some(seed) => {
             let rel = relative_to(&opts.root, &seed.file);
-            scout_code::slice::backward_slice_file(
+            rekh_code::slice::backward_slice_file(
                 &opts.root.join(&rel),
                 seed.line,
                 seed.var.as_deref(),
@@ -306,14 +306,14 @@ pub fn render_suspects(
         .iter()
         .zip(suspects)
         .map(|(l, s)| Candidate {
-            tokens: scout_pack::tokens::count(l),
+            tokens: rekh_pack::tokens::count(l),
             score: s.final_score as f32,
             pinned: false,
         })
         .collect();
     let keep = budget::select(
         &cands,
-        budget_tokens.saturating_sub(scout_pack::tokens::count(&header)),
+        budget_tokens.saturating_sub(rekh_pack::tokens::count(&header)),
     );
     let mut out = header;
     let mut dropped = 0;
@@ -444,7 +444,7 @@ mod tests {
             })
             .collect();
         let md = render_suspects(&s, 1, 0, Path::new("."), 60);
-        assert!(scout_pack::tokens::count(&md) <= 90, "{md}");
+        assert!(rekh_pack::tokens::count(&md) <= 90, "{md}");
         assert!(md.contains("over budget"));
     }
 }

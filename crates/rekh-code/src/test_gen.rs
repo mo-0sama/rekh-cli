@@ -2,7 +2,7 @@
 
 use crate::get_language;
 use anyhow::{anyhow, bail, Result};
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -186,7 +186,7 @@ fn capture_golden_via_runner(
         return None;
     }
     let crate_root = find_cargo_root(path)?;
-    let guard = scout_store::snapshot::WorkspaceRollbackGuard::snapshot(std::slice::from_ref(
+    let guard = rekh_store::snapshot::WorkspaceRollbackGuard::snapshot(std::slice::from_ref(
         &path.to_path_buf(),
     ))
     .ok()?;

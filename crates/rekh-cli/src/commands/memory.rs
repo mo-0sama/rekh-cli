@@ -10,7 +10,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     };
     match action {
         MemoryAction::Consolidate => {
-            let mem_store = scout_memory::MemoryStore::open_workspace(&root)?;
+            let mem_store = rekh_memory::MemoryStore::open_workspace(&root)?;
             let rep = mem_store.consolidate()?;
             if cli.json {
                 println!("{}", json_out(&rep)?);

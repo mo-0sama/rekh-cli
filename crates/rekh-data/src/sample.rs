@@ -148,7 +148,7 @@ pub fn prioritize(rows: &[Value]) -> Vec<usize> {
     let probe = n.min(2000);
     let texts: Vec<String> = rows[..probe].iter().map(|r| r.to_string()).collect();
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let reps: Vec<usize> = scout_pack::simhash::group(&refs, 6)
+    let reps: Vec<usize> = rekh_pack::simhash::group(&refs, 6)
         .into_iter()
         .map(|(i, _)| i)
         .collect();

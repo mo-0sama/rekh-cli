@@ -33,7 +33,7 @@ impl McpServer {
             .and_then(Value::as_str)
             .map(|s| self.root.join(s));
 
-        let res = scout_code::mock_gen::generate_fake(
+        let res = rekh_code::mock_gen::generate_fake(
             symbol,
             source_file_path.as_deref(),
             out_file_path.as_deref(),

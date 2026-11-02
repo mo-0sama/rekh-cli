@@ -20,7 +20,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     else {
         unreachable!("dispatched by variant");
     };
-    let budget = scout_core::resolve_budget(budget, "data", config, 1500);
+    let budget = rekh_core::resolve_budget(budget, "data", config, 1500);
 
     // Check if diff mode is requested either via `rekh data diff <a> <b>` or `rekh data <a> --diff-with <b>`
     let diff_pair: Option<(PathBuf, PathBuf)> =
@@ -37,8 +37,8 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         };
 
     if let Some((path_a, path_b)) = diff_pair {
-        let resolved_a = scout_read::resolve_in_root(&path_a, &root)?;
-        let resolved_b = scout_read::resolve_in_root(&path_b, &root)?;
+        let resolved_a = rekh_read::resolve_in_root(&path_a, &root)?;
+        let resolved_b = rekh_read::resolve_in_root(&path_b, &root)?;
         let raw_a = std::fs::read_to_string(&resolved_a)
             .with_context(|| format!("cannot read {}", path_a.display()))?;
         let raw_b = std::fs::read_to_string(&resolved_b)
@@ -47,14 +47,14 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         let ext_a = resolved_a.extension().and_then(|e| e.to_str());
         let ext_b = resolved_b.extension().and_then(|e| e.to_str());
 
-        let parsed_a = scout_data::parse_with_hint(&raw_a, ext_a)
+        let parsed_a = rekh_data::parse_with_hint(&raw_a, ext_a)
             .ok_or_else(|| anyhow!("cannot parse structured data from {}", path_a.display()))?;
-        let parsed_b = scout_data::parse_with_hint(&raw_b, ext_b)
+        let parsed_b = rekh_data::parse_with_hint(&raw_b, ext_b)
             .ok_or_else(|| anyhow!("cannot parse structured data from {}", path_b.display()))?;
 
         let diff_res =
-            scout_data::diff_values_with(&parsed_a.value, &parsed_b.value, budget, !no_redact);
-        let raw_tokens = scout_pack::tokens::count(&raw_a) + scout_pack::tokens::count(&raw_b);
+            rekh_data::diff_values_with(&parsed_a.value, &parsed_b.value, budget, !no_redact);
+        let raw_tokens = rekh_pack::tokens::count(&raw_a) + rekh_pack::tokens::count(&raw_b);
         let out_tokens = diff_res.tokens;
 
         let handle = if let Ok(store) = Store::open(&root) {
@@ -98,7 +98,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     }
 
     let raw = read_input(file)?;
-    let opts = scout_data::Options {
+    let opts = rekh_data::Options {
         budget,
         encoding: encoding.parse()?,
         query,
@@ -106,9 +106,9 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         sample,
         redact: !no_redact,
     };
-    match scout_data::process(&raw, &opts) {
+    match rekh_data::process(&raw, &opts) {
         Ok(out) => {
-            let raw_tokens = scout_pack::tokens::count(&raw);
+            let raw_tokens = rekh_pack::tokens::count(&raw);
             if let Ok(store) = Store::open(&root) {
                 let _ = store.record_telemetry(None, "data", raw_tokens, out.tokens);
             }
@@ -133,7 +133,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         }
         Err(e) if opts.query.is_none() && !shape => {
             eprintln!("rekh: {e}; falling back to text compression");
-            let c = scout_pack::compress::compress(&raw, budget);
+            let c = rekh_pack::compress::compress(&raw, budget);
             println!("{}", c.text);
         }
         Err(e) => return Err(e),

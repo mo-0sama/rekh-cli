@@ -37,7 +37,7 @@ impl McpServer {
         match action {
             "dhash" => {
                 let img = image::open(&full_path)?;
-                let hash = scout_vision::compute_dhash(&img);
+                let hash = rekh_vision::compute_dhash(&img);
                 let summary = format!(
                     "### 64-bit dHash\n- Image: {}\n- Hash: `0x{:016x}`",
                     path_str, hash
@@ -54,11 +54,11 @@ impl McpServer {
                     .and_then(Value::as_str)
                     .unwrap_or("openai");
                 let provider = match prov_str {
-                    "anthropic" => scout_vision::VisionProvider::Anthropic,
-                    "gemini" => scout_vision::VisionProvider::Gemini,
-                    _ => scout_vision::VisionProvider::OpenAi,
+                    "anthropic" => rekh_vision::VisionProvider::Anthropic,
+                    "gemini" => rekh_vision::VisionProvider::Gemini,
+                    _ => rekh_vision::VisionProvider::OpenAi,
                 };
-                let (_fitted, report) = scout_vision::snap_to_provider_grid(&img, provider, 2);
+                let (_fitted, report) = rekh_vision::snap_to_provider_grid(&img, provider, 2);
                 let summary = format!(
                     "### Vision Tile Snapping ({})\n- Original: {}x{}\n- Fitted: {}x{}\n- Tokens Before: {}\n- Tokens After: {}\n- Savings: {:.1}%",
                     prov_str,
@@ -85,7 +85,7 @@ impl McpServer {
                     .get("crop_delta")
                     .and_then(Value::as_bool)
                     .unwrap_or(true);
-                let (diff_img, stats) = scout_vision::visual_diff(&expected, &actual, crop);
+                let (diff_img, stats) = rekh_vision::visual_diff(&expected, &actual, crop);
                 let written = match args.get("output").and_then(Value::as_str) {
                     Some(out) => {
                         diff_img.save(self.root.join(out))?;
@@ -100,12 +100,12 @@ impl McpServer {
                 Ok((summary, serde_json::to_value(&stats)?))
             }
             "keyframes" | "filmstrip" => {
-                let frames = scout_vision::decode_frames(&full_path)?;
+                let frames = rekh_vision::decode_frames(&full_path)?;
                 let max_frames =
                     args.get("max_frames").and_then(|v| v.as_u64()).unwrap_or(6) as usize;
-                let kfs = scout_vision::extract_keyframes(&frames, max_frames);
+                let kfs = rekh_vision::extract_keyframes(&frames, max_frames);
                 if action == "filmstrip" {
-                    let sheet = scout_vision::create_filmstrip(&kfs);
+                    let sheet = rekh_vision::create_filmstrip(&kfs);
                     let out = args
                         .get("output")
                         .and_then(Value::as_str)

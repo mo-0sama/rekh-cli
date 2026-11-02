@@ -19,7 +19,7 @@ pub fn ingest_diagnostics(
         }
     }
     if items.is_empty() {
-        let combined = scout_pack::ansi::clean(&format!("{stdout}\n{stderr}"));
+        let combined = rekh_pack::ansi::clean(&format!("{stdout}\n{stderr}"));
         if cmd.contains("dotnet") || cmd.contains("msbuild") {
             items = parse_dotnet_build(&combined, root);
         } else if cmd.starts_with("go ") {
@@ -28,8 +28,8 @@ pub fn ingest_diagnostics(
     }
 
     if items.is_empty() {
-        // Fall back to human-readable parser in scout_shell::parsers
-        let combined = scout_pack::ansi::clean(&format!("{stdout}\n{stderr}"));
+        // Fall back to human-readable parser in rekh_shell::parsers
+        let combined = rekh_pack::ansi::clean(&format!("{stdout}\n{stderr}"));
         let parsed = crate::parsers::parse(cmd, &combined);
         for diag in parsed.diagnostics {
             let file_path = match diag.file {

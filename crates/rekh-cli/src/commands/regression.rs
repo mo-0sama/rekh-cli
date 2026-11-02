@@ -11,7 +11,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     let store = Store::open(&root)?;
     let failure_locations = if let Some(tr) = trace {
         let content = std::fs::read_to_string(tr)?;
-        let parsed = scout_shell::parsers::parse("failure", &content);
+        let parsed = rekh_shell::parsers::parse("failure", &content);
         parsed
             .diagnostics
             .into_iter()
@@ -20,11 +20,11 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     } else {
         Vec::new()
     };
-    let report = scout_shell::correlate_regression(&root, Some(store.conn()), &failure_locations)?;
+    let report = rekh_shell::correlate_regression(&root, Some(store.conn()), &failure_locations)?;
     if cli.json {
         println!("{}", json_out(&report)?);
     } else {
-        print!("{}", scout_shell::format_regression_markdown(&report));
+        print!("{}", rekh_shell::format_regression_markdown(&report));
     }
     Ok(ExitCode::SUCCESS)
 }

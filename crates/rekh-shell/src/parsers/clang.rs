@@ -1,5 +1,5 @@
 use super::{count_summary, invokes, Parsed};
-use scout_core::{Diagnostic, Severity};
+use rekh_core::{Diagnostic, Severity};
 
 pub(super) fn detect(command: &str, output: &str) -> bool {
     invokes(command, "clang")

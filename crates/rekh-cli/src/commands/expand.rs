@@ -14,12 +14,12 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     else {
         unreachable!("dispatched by variant");
     };
-    let session_id = session.or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok());
+    let session_id = session.or_else(|| rekh_core::paths::env_var("REKH_SESSION").ok());
     let store = Store::open(&root).ok();
     if let Some(ref s) = store {
         let _ = s.record_handle_expand(&handle);
     }
-    let service = scout_daemon::get_service(&root);
+    let service = rekh_daemon::get_service(&root);
     let expanded = service.expand(&handle, lines.as_deref(), grep.as_deref())?;
 
     if let (Some(sid), Some(s)) = (session_id, store.as_ref()) {

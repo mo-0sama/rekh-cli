@@ -1,8 +1,8 @@
-use scout_code::index_code;
-use scout_core::Provenance;
-use scout_index::Index;
-use scout_search::{search, LexicalIndex};
-use scout_store::Store;
+use rekh_code::index_code;
+use rekh_core::Provenance;
+use rekh_index::Index;
+use rekh_search::{search, LexicalIndex};
+use rekh_store::Store;
 use serde::Deserialize;
 use std::fs;
 
@@ -16,7 +16,7 @@ struct TestCase {
 #[ignore]
 fn test_labeled_retrieval_on_repo() {
     let cwd = std::env::current_dir().unwrap();
-    let root = scout_core::find_root(&cwd);
+    let root = rekh_core::find_root(&cwd);
 
     // Ensure index is fresh
     let index = Index::open(&root).unwrap();

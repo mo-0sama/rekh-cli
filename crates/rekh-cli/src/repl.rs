@@ -10,12 +10,12 @@ pub(crate) fn run_repl(
 ) -> Result<()> {
     let mut rl = DefaultEditor::new()?;
     let session_id = session
-        .or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok())
+        .or_else(|| rekh_core::paths::env_var("REKH_SESSION").ok())
         .unwrap_or_else(|| format!("repl-{}", std::process::id()));
     let mut budget = default_budget;
     let mut json_mode = false;
 
-    eprintln!("Scout REPL (session: {})", session_id);
+    eprintln!("Rekh REPL (session: {})", session_id);
     eprintln!("Type subcommands ('search <q>', 'map'), free-text tasks, or ':quit'");
     eprintln!("Commands: :budget <N>, :json, :expand <target>, :help, :quit\n");
 
@@ -70,7 +70,7 @@ pub(crate) fn run_repl(
                 if let Some(rest) = line_str.strip_prefix(":expand ") {
                     let store = Store::open(root).ok();
                     if let Some(ref s) = store {
-                        match scout_code::expand_target(root, s, rest.trim(), None, None) {
+                        match rekh_code::expand_target(root, s, rest.trim(), None, None) {
                             Ok(exp) => println!("{}", exp.text),
                             Err(e) => println!("Error expanding: {}", e),
                         }
@@ -79,7 +79,7 @@ pub(crate) fn run_repl(
                 }
 
                 let brief_result = if let Some(q) = line_str.strip_prefix("search ") {
-                    scout_recipes::run_recipe_or_route(
+                    rekh_recipes::run_recipe_or_route(
                         root,
                         &format!("search for {}", q.trim()),
                         Some("find"),
@@ -87,7 +87,7 @@ pub(crate) fn run_repl(
                         false,
                     )
                 } else if line_str == "map" || line_str.starts_with("map ") {
-                    scout_recipes::run_recipe_or_route(
+                    rekh_recipes::run_recipe_or_route(
                         root,
                         "code map and architecture",
                         Some("explore"),
@@ -95,7 +95,7 @@ pub(crate) fn run_repl(
                         false,
                     )
                 } else {
-                    scout_recipes::run_recipe_or_route(root, line_str, None, budget, false)
+                    rekh_recipes::run_recipe_or_route(root, line_str, None, budget, false)
                 };
 
                 match brief_result {

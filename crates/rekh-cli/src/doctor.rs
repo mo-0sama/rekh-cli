@@ -47,7 +47,7 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
             name: "workspace_root".into(),
             ok: false,
             message: format!("Directory does not exist: {}", root.display()),
-            fix: Some("Run scout inside a valid repository or pass --root <dir>".into()),
+            fix: Some("Run rekh inside a valid repository or pass --root <dir>".into()),
         });
     }
 
@@ -74,7 +74,7 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
     }
 
     // 3. Store path and size
-    let store_dir = scout_store::resolve_store_dir(root);
+    let store_dir = rekh_store::resolve_store_dir(root);
     if store_dir.exists() {
         let size = dir_size(&store_dir);
         let size_str = if size < 1024 * 1024 {
@@ -98,7 +98,7 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
     }
 
     // 4. Index freshness
-    let db_path = store_dir.join("scout.db");
+    let db_path = store_dir.join("rekh.db");
     if db_path.exists() {
         if let Ok(conn) = rusqlite::Connection::open_with_flags(
             &db_path,
@@ -146,7 +146,7 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
             checks.push(DoctorCheck {
                 name: "index".into(),
                 ok: false,
-                message: "Unable to read database scout.db".into(),
+                message: "Unable to read database rekh.db".into(),
                 fix: Some("Run 'rekh index' to re-index the workspace".into()),
             });
         }
@@ -154,14 +154,14 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
         checks.push(DoctorCheck {
             name: "index".into(),
             ok: false,
-            message: "Missing index database (scout.db)".into(),
+            message: "Missing index database (rekh.db)".into(),
             fix: Some("Run 'rekh index' to index the workspace".into()),
         });
     }
 
     // 5. Daemon status
     let is_running = if let Some(client) =
-        scout_daemon::client::DaemonClient::connect(root, Duration::from_millis(50))
+        rekh_daemon::client::DaemonClient::connect(root, Duration::from_millis(50))
     {
         client.ping().unwrap_or(false)
     } else {
@@ -180,14 +180,14 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
     });
 
     // 6. Web search credentials presence
-    let searxng_present = scout_core::paths::env_var("SCOUT_SEARXNG_URL")
+    let searxng_present = rekh_core::paths::env_var("REKH_SEARXNG_URL")
         .map(|s| !s.trim().is_empty())
         .unwrap_or(false);
-    let brave_present = scout_core::paths::env_var("SCOUT_BRAVE_API_KEY")
+    let brave_present = rekh_core::paths::env_var("REKH_BRAVE_API_KEY")
         .map(|s| !s.trim().is_empty())
         .unwrap_or(false);
     let web_msg = format!(
-        "SCOUT_SEARXNG_URL: {}, SCOUT_BRAVE_API_KEY: {}",
+        "REKH_SEARXNG_URL: {}, REKH_BRAVE_API_KEY: {}",
         if searxng_present {
             "present"
         } else {
@@ -203,7 +203,7 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
     });
 
     // 7. Supported grammars
-    let grammars = scout_code::supported_languages().join(", ");
+    let grammars = rekh_code::supported_languages().join(", ");
     checks.push(DoctorCheck {
         name: "supported_grammars".into(),
         ok: true,

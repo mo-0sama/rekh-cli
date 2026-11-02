@@ -1,4 +1,4 @@
-//! `scout ask`: answer factual questions from the index and the data engine, with no LLM.
+//! `rekh ask`: answer factual questions from the index and the data engine, with no LLM.
 //!
 //! Handles definitions, callers, covering tests, symbol history and row counts in data files,
 //! in English and Arabic. When the question does not match a pattern with a resolvable subject,
@@ -7,9 +7,9 @@
 use anyhow::Result;
 use regex::Regex;
 use rusqlite::{params, Connection};
-use scout_core::text::normalize_arabic;
-use scout_pack::tokens::count;
-use scout_store::Store;
+use rekh_core::text::normalize_arabic;
+use rekh_pack::tokens::count;
+use rekh_store::Store;
 use serde::Serialize;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -192,15 +192,15 @@ fn rows_answer(question: &str, file: &Path, root: &Path) -> Result<Answer> {
         .unwrap_or(file)
         .display()
         .to_string();
-    let parsed = scout_data::parse::parse(&raw)
+    let parsed = rekh_data::parse::parse(&raw)
         .ok_or_else(|| anyhow::anyhow!("{rel} is not structured data"))?;
-    let (at, rows) = scout_data::sample::locate(&parsed.value)
+    let (at, rows) = rekh_data::sample::locate(&parsed.value)
         .map(|(a, r)| (Some(a), r.clone()))
         .unwrap_or((None, Vec::new()));
     let total = rows.len();
-    let ar = scout_core::text::has_arabic(question);
+    let ar = rekh_core::text::has_arabic(question);
     let prefix = match &at {
-        Some(scout_data::sample::RowsAt::Field(k)) => format!(".{k} | "),
+        Some(rekh_data::sample::RowsAt::Field(k)) => format!(".{k} | "),
         _ => String::new(),
     };
 
@@ -232,7 +232,7 @@ fn rows_answer(question: &str, file: &Path, root: &Path) -> Result<Answer> {
         serde_json::from_str(&value).unwrap_or_else(|_| serde_json::Value::String(value.clone()));
     let count_with = |lit: &serde_json::Value| -> usize {
         let q = format!("{prefix}map(select(.{key} == {lit})) | length");
-        scout_data::query::run(&q, &parsed.value)
+        rekh_data::query::run(&q, &parsed.value)
             .ok()
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as usize
@@ -259,7 +259,7 @@ fn localize_history(md: &str) -> String {
 pub fn ask(root: &Path, store: Option<&Store>, question: &str, budget: usize) -> Result<Answer> {
     let q = normalize_arabic(&question.to_lowercase());
     // Fixed answer frames follow the question's language; code, paths and names stay as they are.
-    let ar = scout_core::text::has_arabic(question);
+    let ar = rekh_core::text::has_arabic(question);
     let data_file = data_file_in(question, root);
     let intent = detect_intent(&q, data_file.is_some());
 
@@ -307,7 +307,7 @@ pub fn ask(root: &Path, store: Option<&Store>, question: &str, budget: usize) ->
                             || p.contains(".test.")
                             || p.contains(".spec.")
                     };
-                    let report = scout_code::impact::analyze_impact(conn, &name, 2, 0.05)?;
+                    let report = rekh_code::impact::analyze_impact(conn, &name, 2, 0.05)?;
                     if intent == Intent::Tests {
                         let mut files: Vec<String> = refs
                             .iter()
@@ -367,9 +367,9 @@ pub fn ask(root: &Path, store: Option<&Store>, question: &str, budget: usize) ->
                     return Ok(answer("callers", lines.join("\n"), 0.85, true));
                 }
                 Intent::History => {
-                    let report = scout_code::symbol_history(root, Some(conn), &name, 8)?;
-                    let brief = scout_brief::format_history_brief(&report, budget);
-                    let md = scout_brief::render_markdown(&brief);
+                    let report = rekh_code::symbol_history(root, Some(conn), &name, 8)?;
+                    let brief = rekh_brief::format_history_brief(&report, budget);
+                    let md = rekh_brief::render_markdown(&brief);
                     let md = if ar { localize_history(&md) } else { md };
                     return Ok(answer("history", md, 1.0, true));
                 }
@@ -379,7 +379,7 @@ pub fn ask(root: &Path, store: Option<&Store>, question: &str, budget: usize) ->
     }
 
     // No deterministic answer: say so and give the closest code instead of guessing.
-    let res = scout_search::search_scoped(root, question, 6, budget, false, None)?;
+    let res = rekh_search::search_scoped(root, question, 6, budget, false, None)?;
     let mut text = String::from(if ar {
         "لا يمكن الإجابة من الفهرس وحده؛ أقرب النتائج:\n"
     } else {

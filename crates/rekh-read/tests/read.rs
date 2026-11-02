@@ -1,5 +1,5 @@
-use scout_read::{docs, lock, logs, read_path, ReadOptions};
-use scout_store::Store;
+use rekh_read::{docs, lock, logs, read_path, ReadOptions};
+use rekh_store::Store;
 use std::fs;
 use std::path::Path;
 
@@ -15,7 +15,7 @@ fn ws() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()
 }
 
-fn rd(root: &Path, name: &str, budget: usize) -> scout_read::Read {
+fn rd(root: &Path, name: &str, budget: usize) -> rekh_read::Read {
     read_path(Path::new(name), root, None, &opts(budget)).unwrap()
 }
 

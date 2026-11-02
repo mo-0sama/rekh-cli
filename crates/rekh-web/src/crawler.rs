@@ -1,7 +1,7 @@
 use crate::extract::extract_markdown;
 use crate::fetch::WebFetcher;
 use anyhow::Result;
-use scout_store::Store;
+use rekh_store::Store;
 use scraper::{Html, Selector};
 use std::collections::{HashSet, VecDeque};
 use std::sync::OnceLock;

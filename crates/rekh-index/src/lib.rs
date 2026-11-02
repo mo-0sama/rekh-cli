@@ -1,14 +1,14 @@
-//! Fast, incremental file indexing for Scout.
+//! Fast, incremental file indexing for Rekh.
 //!
-//! Maintains a cache of tracked, non-binary repository files in `.scout/scout.db`,
+//! Maintains a cache of tracked, non-binary repository files in `.rekh/rekh.db`,
 //! skipping reads when `(size, mtime)` are unchanged and skipping re-indexing when
 //! `xxh3` content hashes match.
 
 use anyhow::Result;
 use ignore::WalkBuilder;
 use rusqlite::params;
-use scout_core::Lang;
-use scout_store::Store;
+use rekh_core::Lang;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -92,7 +92,7 @@ impl Index {
     /// sets `incomplete: true`, and returns partial counts.
     pub fn refresh_budgeted(&self, budget: Option<Duration>) -> Result<RefreshStats> {
         let started = Instant::now();
-        let env_budget = scout_core::paths::env_var("SCOUT_INDEX_BUDGET_MS")
+        let env_budget = rekh_core::paths::env_var("REKH_INDEX_BUDGET_MS")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .map(Duration::from_millis);
@@ -117,8 +117,8 @@ impl Index {
             }
         }
 
-        // 2. Walk directory honoring .gitignore, .scoutignore, and config.index.ignore, skipping special directories
-        let config = scout_core::ScoutConfig::load(&self.root);
+        // 2. Walk directory honoring .gitignore, .rekhignore, and config.index.ignore, skipping special directories
+        let config = rekh_core::RekhConfig::load(&self.root);
         let mut builder_ig = ignore::gitignore::GitignoreBuilder::new(&self.root);
         for pat in &config.index.ignore {
             let _ = builder_ig.add_line(None, pat);
@@ -131,7 +131,7 @@ impl Index {
             .git_ignore(true)
             .git_global(true)
             .git_exclude(true)
-            .add_custom_ignore_filename(".scoutignore")
+            .add_custom_ignore_filename(".rekhignore")
             .add_custom_ignore_filename(".rekhignore")
             .filter_entry({
                 let gi = custom_ignore.clone();
@@ -145,7 +145,7 @@ impl Index {
                     if entry.file_type().is_some_and(|ft| ft.is_dir()) {
                         let name = entry.file_name().to_str().unwrap_or("");
                         if name == ".git"
-                            || name == ".scout"
+                            || name == ".rekh"
                             || name == ".rekh"
                             || name == ".agents"
                             || name == "target"

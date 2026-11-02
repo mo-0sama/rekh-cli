@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -41,9 +41,9 @@ fn search(root: &Path, extra: &[&str]) -> (bool, String, String) {
         "frobnicate",
     ];
     args.extend_from_slice(extra);
-    let out = Command::new(scout_bin())
+    let out = Command::new(rekh_bin())
         .args(&args)
-        .env("SCOUT_STORE", root.join(".scout"))
+        .env("REKH_STORE", root.join(".rekh"))
         .output()
         .expect("rekh search");
     (
@@ -76,9 +76,9 @@ fn setup() -> tempfile::TempDir {
     )
     .unwrap();
     commit_all(root, "add recent");
-    let idx = Command::new(scout_bin())
+    let idx = Command::new(rekh_bin())
         .args(["--root", root.to_str().unwrap(), "index"])
-        .env("SCOUT_STORE", root.join(".scout"))
+        .env("REKH_STORE", root.join(".rekh"))
         .output()
         .unwrap();
     assert!(idx.status.success());
@@ -102,9 +102,9 @@ fn test_search_changed_filters_to_uncommitted_files() {
         "pub fn frobnicate_fresh() -> i32 {\n    4\n}\n",
     )
     .unwrap();
-    Command::new(scout_bin())
+    Command::new(rekh_bin())
         .args(["--root", root.to_str().unwrap(), "index"])
-        .env("SCOUT_STORE", root.join(".scout"))
+        .env("REKH_STORE", root.join(".rekh"))
         .output()
         .unwrap();
 

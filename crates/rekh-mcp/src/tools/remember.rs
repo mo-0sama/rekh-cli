@@ -56,12 +56,12 @@ impl McpServer {
             .unwrap_or_default();
 
         let mem_store = if scope == "global" {
-            scout_memory::MemoryStore::open_global()?
+            rekh_memory::MemoryStore::open_global()?
         } else {
-            scout_memory::MemoryStore::open_workspace(&self.root)?
+            rekh_memory::MemoryStore::open_workspace(&self.root)?
         };
 
-        let stored = mem_store.remember(scout_memory::RememberOptions {
+        let stored = mem_store.remember(rekh_memory::RememberOptions {
             scope,
             kind,
             key,

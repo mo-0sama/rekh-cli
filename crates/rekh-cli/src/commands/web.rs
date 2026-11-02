@@ -11,7 +11,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     match action {
         WebAction::Fetch { url, query, budget } => {
             let store = Store::open(&root).ok();
-            let res = scout_web::fetch_and_extract(&url, query.as_deref(), budget, store.as_ref())?;
+            let res = rekh_web::fetch_and_extract(&url, query.as_deref(), budget, store.as_ref())?;
             if cli.json {
                 println!("{}", json_out(&res)?);
             } else {
@@ -25,7 +25,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
             budget,
         } => {
             let store = Store::open(&root).ok();
-            let res = scout_web::web_search(&query, fetch, budget, store.as_ref())?;
+            let res = rekh_web::web_search(&query, fetch, budget, store.as_ref())?;
             if cli.json {
                 println!("{}", json_out(&res)?);
             } else {

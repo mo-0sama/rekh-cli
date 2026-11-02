@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn scout_bin() -> &'static str {
+fn rekh_bin() -> &'static str {
     env!("CARGO_BIN_EXE_rekh")
 }
 
@@ -17,7 +17,7 @@ fn test_cache_stable_brief_output() {
         .current_dir(root)
         .output();
     let _ = Command::new("git")
-        .args(["config", "user.name", "Scout Tester"])
+        .args(["config", "user.name", "Rekh Tester"])
         .current_dir(root)
         .output();
     let _ = Command::new("git")
@@ -40,7 +40,7 @@ fn test_cache_stable_brief_output() {
         .output();
 
     // Generate brief 1 with --cache-stable
-    let out1 = Command::new(scout_bin())
+    let out1 = Command::new(rekh_bin())
         .current_dir(root)
         .args([
             "--root",
@@ -60,7 +60,7 @@ fn test_cache_stable_brief_output() {
     std::thread::sleep(std::time::Duration::from_millis(50));
 
     // Generate brief 2 with --cache-stable
-    let out2 = Command::new(scout_bin())
+    let out2 = Command::new(rekh_bin())
         .current_dir(root)
         .args([
             "--root",

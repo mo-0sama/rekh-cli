@@ -27,26 +27,26 @@ impl McpServer {
 
         match action {
             "db_schema" => {
-                let tables = scout_data::db::introspect_schema(&self.root)?;
-                let summary = scout_data::db::render_schema(&tables, budget);
+                let tables = rekh_data::db::introspect_schema(&self.root)?;
+                let summary = rekh_data::db::render_schema(&tables, budget);
                 let val = serde_json::to_value(&tables)?;
                 Ok((summary, val))
             }
             "db_audit" => {
-                let audit = scout_data::db::audit_database(&self.root)?;
+                let audit = rekh_data::db::audit_database(&self.root)?;
                 let summary = audit.render(budget);
                 let val = serde_json::to_value(&audit)?;
                 Ok((summary, val))
             }
             "env_drift" => {
-                let report = scout_data::env::check_env_drift(&self.root)?;
+                let report = rekh_data::env::check_env_drift(&self.root)?;
                 let summary = report.render(budget);
                 let val = serde_json::to_value(&report)?;
                 Ok((summary, val))
             }
             "bridge" => {
                 let mut store = Store::open(&self.root)?;
-                let report = scout_code::bridge::scan_workspace_bridges(&self.root, &mut store)?;
+                let report = rekh_code::bridge::scan_workspace_bridges(&self.root, &mut store)?;
                 let summary = format!(
                     "### Polyglot Bridge Analysis\n- Matched pairs: {}\n- Unmatched backend routes: {}\n- Unmatched frontend calls: {}\n- DTO warnings: {}",
                     report.matched_bridges.len(),

@@ -15,7 +15,7 @@
 //!
 //! Ambiguous weight: the spec prose says `0.15 / ln(1 + N)` while its sample code used
 //! `0.30 / ln(1 + N)` clamped to `[0.05, 0.30]`. `0.15` is canonical here (and in
-//! `scout_core::research::EdgeConfidenceTier::weight`, the DDL comment and the tests): an
+//! `rekh_core::research::EdgeConfidenceTier::weight`, the DDL comment and the tests): an
 //! ambiguous call fans out to N targets, so the per-edge weight must stay well under the
 //! unique-match tier (0.75) for the total fan-out mass not to dominate PageRank and Louvain.
 //!
@@ -27,7 +27,7 @@ use crate::graph::RefGraph;
 use crate::louvain::{detect_louvain, WeightedEdge};
 use anyhow::Result;
 use rusqlite::{params, Connection};
-use scout_core::EdgeConfidenceTier;
+use rekh_core::EdgeConfidenceTier;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A definition row from the `symbols` table.
@@ -592,7 +592,7 @@ pub fn build_and_persist(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scout_store::Store;
+    use rekh_store::Store;
 
     fn sym(
         id: i64,

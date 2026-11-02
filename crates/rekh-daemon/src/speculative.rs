@@ -1,16 +1,16 @@
 //! Speculative background shadow runner pre-computing compiler checks, candidate SpanEdits, and warm HealReports.
 
 use anyhow::{anyhow, Result};
-use scout_core::heal::HealReport;
-use scout_core::{Diagnostic, Severity};
-use scout_shell::heal::{
+use rekh_core::heal::HealReport;
+use rekh_core::{Diagnostic, Severity};
+use rekh_shell::heal::{
     harvest_channel_1_suggestions, harvest_channel_2_imports, harvest_channel_3_typos,
     ingest_diagnostics,
 };
-use scout_shell::speculative_cache::{
+use rekh_shell::speculative_cache::{
     compute_workspace_hash, precompute_impacted_tests, save_speculative_cache, SpeculativeCache,
 };
-use scout_store::Store;
+use rekh_store::Store;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -24,7 +24,7 @@ pub fn run_speculative_cycle(
     let start = Instant::now();
 
     // 1. Determine check command with JSON output
-    let check_cmd = scout_shell::heal::default_check_command(primary_root);
+    let check_cmd = rekh_shell::heal::default_check_command(primary_root);
 
     // 2. Execute compiler in shadow workspace
     let parts: Vec<&str> = check_cmd.split_whitespace().collect();
@@ -109,7 +109,7 @@ pub fn run_speculative_cycle(
         timestamp_ms: now_ms,
     };
 
-    // 8. Persist to .scout/speculative_cache.json
+    // 8. Persist to .rekh/speculative_cache.json
     let _ = save_speculative_cache(primary_root, &cache);
 
     Ok(cache)
@@ -171,7 +171,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            scout_shell::heal::default_check_command(primary).starts_with("dotnet build"),
+            rekh_shell::heal::default_check_command(primary).starts_with("dotnet build"),
             "csproj workspaces must be checked with dotnet build"
         );
 

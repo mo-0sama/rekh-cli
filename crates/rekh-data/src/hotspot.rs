@@ -6,8 +6,8 @@
 use anyhow::{anyhow, Result};
 use ignore::WalkBuilder;
 use rusqlite::Connection;
-use scout_core::Lang;
-use scout_store::migrations::GitCochangeEdgeRecord;
+use rekh_core::Lang;
+use rekh_store::migrations::GitCochangeEdgeRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -57,7 +57,7 @@ impl HotspotReport {
                 alert.co_commits,
                 alert.lift
             );
-            rem_budget = rem_budget.saturating_sub(scout_pack::tokens::count(&item) + 2);
+            rem_budget = rem_budget.saturating_sub(rekh_pack::tokens::count(&item) + 2);
             lines.push(item);
         }
 
@@ -66,7 +66,7 @@ impl HotspotReport {
                 "- `{}`: Hotspot Score {:.1} (Complexity {}, {} commits in 180d)",
                 h.file, h.hotspot_score, h.cognitive_complexity, h.commits_180d
             );
-            let cost = scout_pack::tokens::count(&item) + 2;
+            let cost = rekh_pack::tokens::count(&item) + 2;
             if cost > rem_budget {
                 lines.push("  ... [additional hotspots truncated]".to_string());
                 break;
@@ -81,7 +81,7 @@ impl HotspotReport {
 
 /// Compute AST Cognitive Complexity for a source code buffer.
 pub fn compute_cognitive_complexity(content: &str, lang: Lang) -> Result<u32> {
-    let language = match scout_code::get_language(lang) {
+    let language = match rekh_code::get_language(lang) {
         Some(l) => l,
         None => return Ok(0),
     };
@@ -185,7 +185,7 @@ pub fn compute_hotspots(root: &Path, limit: usize) -> Result<Vec<HotspotEntry>> 
         let path = entry.path();
         if path.is_file() {
             let lang = Lang::from_path(path);
-            if scout_code::get_language(lang).is_some() {
+            if rekh_code::get_language(lang).is_some() {
                 if let Ok(content) = fs::read_to_string(path) {
                     let rel_path = path
                         .strip_prefix(root)
@@ -235,11 +235,11 @@ fn query_git_commit_counts_180d(root: &Path) -> Result<HashMap<String, usize>> {
 
 /// Mine evolutionary git co-change coupling edges and save to SQLite.
 ///
-/// Uses the single shared miner [`scout_index::mine_git_history`] (also behind the indexer's
+/// Uses the single shared miner [`rekh_index::mine_git_history`] (also behind the indexer's
 /// `temporal_coupling` table) and keeps the stricter association rules:
 /// confidence >= 0.70, lift >= 3.0, co-commits >= 3.
 pub fn mine_cochange_edges(root: &Path, store_conn: &mut Connection) -> Result<usize> {
-    let rules = scout_index::mine_git_history(root, 500)?;
+    let rules = rekh_index::mine_git_history(root, 500)?;
     let head = std::process::Command::new("git")
         .args(["rev-parse", "HEAD"])
         .current_dir(root)
@@ -265,7 +265,7 @@ pub fn mine_cochange_edges(root: &Path, store_conn: &mut Connection) -> Result<u
 
     let edge_count = edges.len();
     if !edges.is_empty() {
-        scout_store::migrations::save_git_cochange_edges(store_conn, &edges)?;
+        rekh_store::migrations::save_git_cochange_edges(store_conn, &edges)?;
     }
     Ok(edge_count)
 }
@@ -294,7 +294,7 @@ pub fn working_tree_coupling_alerts(root: &Path) -> Result<Vec<CochangeAlert>> {
     if modified.is_empty() {
         return Ok(Vec::new());
     }
-    let mut store = scout_store::Store::open(root)?;
+    let mut store = rekh_store::Store::open(root)?;
     mine_cochange_edges(root, store.conn_mut())?;
     check_missing_cochanges(root, &modified, store.conn())
 }
@@ -308,7 +308,7 @@ pub fn check_missing_cochanges(
     let mut alerts = Vec::new();
 
     for edited in modified_files {
-        let edges = scout_store::migrations::query_cochange_edges(store_conn, edited, 0.70)?;
+        let edges = rekh_store::migrations::query_cochange_edges(store_conn, edited, 0.70)?;
         for edge in edges {
             if !modified_files.contains(&edge.file_b) {
                 alerts.push(CochangeAlert {
@@ -382,8 +382,8 @@ fn classify(x: i32) -> &'static str {
     #[test]
     fn test_missing_cochange_alert() {
         let dir = tempfile::tempdir().unwrap();
-        let mut store = scout_store::Store::open(dir.path()).unwrap();
-        let edges = vec![scout_store::migrations::GitCochangeEdgeRecord {
+        let mut store = rekh_store::Store::open(dir.path()).unwrap();
+        let edges = vec![rekh_store::migrations::GitCochangeEdgeRecord {
             file_a: "src/auth.rs".to_string(),
             file_b: "src/session.rs".to_string(),
             co_commits: 5,

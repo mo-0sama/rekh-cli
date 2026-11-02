@@ -26,9 +26,9 @@ impl McpServer {
             return Err(anyhow!("min_confidence must be between 0.0 and 1.0"));
         }
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
-        scout_daemon::get_service(&self.root).refresh()?;
+        rekh_daemon::get_service(&self.root).refresh()?;
         let store = Store::open(&self.root)?;
-        let report = scout_code::cluster_map::build_cluster_map(
+        let report = rekh_code::cluster_map::build_cluster_map(
             store.conn(),
             &self.root,
             min_confidence,

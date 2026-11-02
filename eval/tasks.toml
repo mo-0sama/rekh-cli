@@ -1,7 +1,7 @@
-# Evaluation tasks on this repository (AgentForge + Scout Engine)
+# Evaluation tasks on this repository (AgentForge + Rekh Engine)
 # Measures:
-# (a) naive_files / naive_commands: files/commands an agent would inspect naively, measured via scout_pack::tokens::count
-# (b) brief_tokens: tokens produced by Scout Brief
+# (a) naive_files / naive_commands: files/commands an agent would inspect naively, measured via rekh_pack::tokens::count
+# (b) brief_tokens: tokens produced by Rekh Brief
 # (c) expected_facts: key strings/facts required to answer the task (must not leak into query)
 # (d) expected_recipe: expected recipe from intent routing (unforced)
 
@@ -65,7 +65,7 @@ expected_facts = [
 ]
 
 [[task]]
-id = "scout-adapter"
+id = "rekh-adapter"
 query = "find how ScoutAdapter executes tasks and yields events"
 expected_recipe = "find"
 naive_files = [
@@ -135,7 +135,7 @@ expected_facts = [
 ]
 
 [[task]]
-id = "scout-memory"
+id = "rekh-memory"
 query = "find how memories are stored and recalled in MemoryService"
 expected_recipe = "find"
 naive_files = [
@@ -149,12 +149,12 @@ expected_facts = [
 ]
 
 [[task]]
-id = "scout-index"
-query = "where is file change indexing implemented in scout-index"
+id = "rekh-index"
+query = "where is file change indexing implemented in rekh-index"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/scout-index/src/lib.rs",
-    "engine/crates/scout-daemon/src/server.rs"
+    "engine/crates/rekh-index/src/lib.rs",
+    "engine/crates/rekh-daemon/src/server.rs"
 ]
 expected_facts = [
     "RefreshStats",
@@ -162,12 +162,12 @@ expected_facts = [
 ]
 
 [[task]]
-id = "scout-pagerank"
+id = "rekh-pagerank"
 query = "where is personalized PageRank calculated for repo map"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/scout-code/src/map.rs",
-    "engine/crates/scout-code/src/graph.rs"
+    "engine/crates/rekh-code/src/map.rs",
+    "engine/crates/rekh-code/src/graph.rs"
 ]
 expected_facts = [
     "build_repo_map",
@@ -176,13 +176,13 @@ expected_facts = [
 ]
 
 [[task]]
-id = "scout-web"
+id = "rekh-web"
 query = "find where Readability extraction and TextRank are defined"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/scout-web/src/extract.rs",
-    "engine/crates/scout-web/src/reduce.rs",
-    "engine/crates/scout-web/src/fetch.rs"
+    "engine/crates/rekh-web/src/extract.rs",
+    "engine/crates/rekh-web/src/reduce.rs",
+    "engine/crates/rekh-web/src/fetch.rs"
 ]
 expected_facts = [
     "extract_markdown",
@@ -191,12 +191,12 @@ expected_facts = [
 
 [[task]]
 id = "project-detection"
-query = "locate build and test command project detection in scout-recipes"
+query = "locate build and test command project detection in rekh-recipes"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/scout-recipes/src/detect.rs",
-    "engine/crates/scout-recipes/src/schema.rs",
-    "engine/crates/scout-recipes/src/executor.rs"
+    "engine/crates/rekh-recipes/src/detect.rs",
+    "engine/crates/rekh-recipes/src/schema.rs",
+    "engine/crates/rekh-recipes/src/executor.rs"
 ]
 expected_facts = [
     "detect_project",
@@ -206,12 +206,12 @@ expected_facts = [
 
 [[task]]
 id = "delta-briefs"
-query = "where is delta brief calculation implemented in scout-brief"
+query = "where is delta brief calculation implemented in rekh-brief"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/scout-brief/src/delta.rs",
-    "engine/crates/scout-brief/src/lib.rs",
-    "engine/crates/scout-store/src/lib.rs"
+    "engine/crates/rekh-brief/src/delta.rs",
+    "engine/crates/rekh-brief/src/lib.rs",
+    "engine/crates/rekh-store/src/lib.rs"
 ]
 expected_facts = [
     "BriefSnapshot",

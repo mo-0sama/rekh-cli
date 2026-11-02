@@ -4,10 +4,10 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use tempfile::tempdir;
 
-fn scout(root: &Path) -> Command {
+fn rekh(root: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_rekh"));
     c.args(["--root", root.to_str().unwrap()])
-        .env("SCOUT_STORE", root.join(".scout"));
+        .env("REKH_STORE", root.join(".rekh"));
     c
 }
 
@@ -42,7 +42,7 @@ fn rows_json(n: usize) -> String {
 #[test]
 fn data_command_encodes_stdin_within_budget() {
     let d = tempdir().unwrap();
-    let mut c = scout(d.path());
+    let mut c = rekh(d.path());
     c.args(["data", "--budget", "300"]);
     let out = with_stdin(c, &rows_json(1000));
     assert!(
@@ -59,7 +59,7 @@ fn data_command_encodes_stdin_within_budget() {
 #[test]
 fn data_shape_and_query() {
     let d = tempdir().unwrap();
-    let mut c = scout(d.path());
+    let mut c = rekh(d.path());
     c.args(["data", "--shape"]);
     let out = with_stdin(c, &rows_json(100));
     let text = String::from_utf8_lossy(&out.stdout);
@@ -68,7 +68,7 @@ fn data_shape_and_query() {
         "{text}"
     );
 
-    let mut c = scout(d.path());
+    let mut c = rekh(d.path());
     c.args([
         "data",
         "-q",
@@ -86,7 +86,7 @@ fn data_shape_and_query() {
 #[test]
 fn data_falls_back_to_text_for_non_data() {
     let d = tempdir().unwrap();
-    let mut c = scout(d.path());
+    let mut c = rekh(d.path());
     c.args(["data"]);
     let out = with_stdin(c, "just some prose here, nothing structured.\n");
     assert!(out.status.success());
@@ -97,7 +97,7 @@ fn data_falls_back_to_text_for_non_data() {
 fn run_encodes_a_minified_json_blob_instead_of_dropping_it() {
     let d = tempdir().unwrap();
     fs::write(d.path().join("blob.json"), rows_json(2000)).unwrap();
-    let out = scout(d.path())
+    let out = rekh(d.path())
         .args([
             "run",
             "--budget",
@@ -117,7 +117,7 @@ fn run_encodes_a_minified_json_blob_instead_of_dropping_it() {
 #[test]
 fn pack_routes_structured_input_to_the_data_engine() {
     let d = tempdir().unwrap();
-    let mut c = scout(d.path());
+    let mut c = rekh(d.path());
     c.args(["pack", "--budget", "300"]);
     let out = with_stdin(c, &rows_json(1500));
     let text = String::from_utf8_lossy(&out.stdout);
@@ -130,7 +130,7 @@ fn read_picks_a_view_per_file_type_and_dedups_in_session() {
     fs::write(d.path().join("data.json"), rows_json(500)).unwrap();
     fs::write(d.path().join("lib.rs"), "pub fn a() {}\n").unwrap();
 
-    let out = scout(d.path())
+    let out = rekh(d.path())
         .args(["read", "data.json", "--budget", "250", "--session", "s1"])
         .output()
         .unwrap();
@@ -145,7 +145,7 @@ fn read_picks_a_view_per_file_type_and_dedups_in_session() {
         "{first}"
     );
 
-    let again = scout(d.path())
+    let again = rekh(d.path())
         .args(["read", "data.json", "--budget", "250", "--session", "s1"])
         .output()
         .unwrap();
@@ -155,14 +155,14 @@ fn read_picks_a_view_per_file_type_and_dedups_in_session() {
         String::from_utf8_lossy(&again.stdout)
     );
 
-    let code = scout(d.path())
+    let code = rekh(d.path())
         .args(["--json", "read", "lib.rs"])
         .output()
         .unwrap();
     let v: serde_json::Value = serde_json::from_slice(&code.stdout).unwrap();
     assert_eq!(v["kind"], "code");
 
-    let outside = scout(d.path())
+    let outside = rekh(d.path())
         .args(["read", "/etc/hosts"])
         .output()
         .unwrap();
@@ -191,7 +191,7 @@ fn changes_command_runs_on_a_repo_and_rejects_option_like_revs() {
     fs::write(d.path().join("a.rs"), "pub fn alpha() -> i32 {\n    2\n}\n").unwrap();
     fs::write(d.path().join("b.rs"), "pub fn beta() {}\n").unwrap();
 
-    let out = scout(d.path()).args(["changes"]).output().unwrap();
+    let out = rekh(d.path()).args(["changes"]).output().unwrap();
     assert!(
         out.status.success(),
         "{}",
@@ -202,7 +202,7 @@ fn changes_command_runs_on_a_repo_and_rejects_option_like_revs() {
     assert!(text.contains("b.rs:1 beta (function)"), "{text}");
     assert!(text.contains("draft:"), "{text}");
 
-    let bad = scout(d.path())
+    let bad = rekh(d.path())
         .args(["changes", "--since", "--output=/tmp/x"])
         .output()
         .unwrap();
@@ -217,11 +217,11 @@ fn json_output_is_compact_unless_pretty() {
         "pub fn alpha() -> i32 {\n    1\n}\n",
     )
     .unwrap();
-    let compact = scout(d.path())
+    let compact = rekh(d.path())
         .args(["--json", "read", "lib.rs"])
         .output()
         .unwrap();
-    let pretty = scout(d.path())
+    let pretty = rekh(d.path())
         .args(["--json", "--pretty", "read", "lib.rs"])
         .output()
         .unwrap();
@@ -236,5 +236,5 @@ fn json_output_is_compact_unless_pretty() {
         serde_json::from_str(&p).unwrap(),
     );
     assert_eq!(cv, pv);
-    assert!(scout_pack::tokens::count(&c) < scout_pack::tokens::count(&p));
+    assert!(rekh_pack::tokens::count(&c) < rekh_pack::tokens::count(&p));
 }

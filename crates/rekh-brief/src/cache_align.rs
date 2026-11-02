@@ -2,7 +2,7 @@
 //! stable sections) is ordered deterministically and placed before the dynamic suffix
 //! (diagnostics, deltas), so the prefix stays byte-identical across turns.
 
-use scout_core::Section;
+use rekh_core::Section;
 use std::cmp::Ordering;
 
 fn stable_priority(s: &Section) -> u8 {

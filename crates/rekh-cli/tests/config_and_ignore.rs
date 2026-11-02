@@ -4,7 +4,7 @@ use tempfile::tempdir;
 
 #[test]
 fn test_budget_precedence_order() {
-    let scout = env!("CARGO_BIN_EXE_rekh");
+    let rekh = env!("CARGO_BIN_EXE_rekh");
     let dir = tempdir().expect("create temp dir");
     let root = dir.path();
 
@@ -18,14 +18,14 @@ fn test_budget_precedence_order() {
     fs::write(root.join("lib.rs"), "pub fn demo() {}").unwrap();
 
     // Index so brief read-only can run
-    let idx = Command::new(scout)
+    let idx = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
         .expect("rekh index");
     assert!(idx.status.success());
 
-    // 1. Built-in default (no flag, no env, no scout.toml) -> 4000
-    let out1 = Command::new(scout)
+    // 1. Built-in default (no flag, no env, no rekh.toml) -> 4000
+    let out1 = Command::new(rekh)
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -47,9 +47,9 @@ fn test_budget_precedence_order() {
         "Should use built-in default budget 4000"
     );
 
-    // 2. scout.toml ([budgets] brief = 2222) -> 2222
-    fs::write(root.join("scout.toml"), "[budgets]\nbrief = 2222\n").unwrap();
-    let out2 = Command::new(scout)
+    // 2. rekh.toml ([budgets] brief = 2222) -> 2222
+    fs::write(root.join("rekh.toml"), "[budgets]\nbrief = 2222\n").unwrap();
+    let out2 = Command::new(rekh)
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -59,17 +59,17 @@ fn test_budget_precedence_order() {
             "--read-only",
         ])
         .output()
-        .expect("rekh brief scout.toml");
+        .expect("rekh brief rekh.toml");
     assert!(out2.status.success());
     let v2: serde_json::Value = serde_json::from_slice(&out2.stdout).expect("valid json");
     assert_eq!(
         v2["stats"]["budget"], 2222,
-        "scout.toml should override built-in default"
+        "rekh.toml should override built-in default"
     );
 
-    // 3. Env var (SCOUT_BUDGET_BRIEF=3333) -> 3333 overrides scout.toml
-    let out3 = Command::new(scout)
-        .env("SCOUT_BUDGET_BRIEF", "3333")
+    // 3. Env var (REKH_BUDGET_BRIEF=3333) -> 3333 overrides rekh.toml
+    let out3 = Command::new(rekh)
+        .env("REKH_BUDGET_BRIEF", "3333")
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -84,12 +84,12 @@ fn test_budget_precedence_order() {
     let v3: serde_json::Value = serde_json::from_slice(&out3.stdout).expect("valid json");
     assert_eq!(
         v3["stats"]["budget"], 3333,
-        "Env var should override scout.toml"
+        "Env var should override rekh.toml"
     );
 
-    // 4. CLI flag (--budget 1111) -> 1111 overrides env var and scout.toml
-    let out4 = Command::new(scout)
-        .env("SCOUT_BUDGET_BRIEF", "3333")
+    // 4. CLI flag (--budget 1111) -> 1111 overrides env var and rekh.toml
+    let out4 = Command::new(rekh)
+        .env("REKH_BUDGET_BRIEF", "3333")
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -112,7 +112,7 @@ fn test_budget_precedence_order() {
 
 #[test]
 fn test_ignored_files_absent_from_search() {
-    let scout = env!("CARGO_BIN_EXE_rekh");
+    let rekh = env!("CARGO_BIN_EXE_rekh");
     let dir = tempdir().expect("create temp dir");
     let root = dir.path();
 
@@ -136,14 +136,14 @@ fn test_ignored_files_absent_from_search() {
     )
     .unwrap();
 
-    // 1. First index without .scoutignore to verify secret_feature.rs is normally searchable
-    let idx1 = Command::new(scout)
+    // 1. First index without .rekhignore to verify secret_feature.rs is normally searchable
+    let idx1 = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
         .expect("rekh index 1");
     assert!(idx1.status.success());
 
-    let s1 = Command::new(scout)
+    let s1 = Command::new(rekh)
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -161,18 +161,18 @@ fn test_ignored_files_absent_from_search() {
         "Should initially find secret before ignore"
     );
 
-    // 2. Add .scoutignore ignoring secret_feature.rs
-    fs::write(root.join(".scoutignore"), "secret_feature.rs\n").unwrap();
+    // 2. Add .rekhignore ignoring secret_feature.rs
+    fs::write(root.join(".rekhignore"), "secret_feature.rs\n").unwrap();
 
     // Re-index
-    let idx2 = Command::new(scout)
+    let idx2 = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
         .expect("rekh index 2");
     assert!(idx2.status.success());
 
     // Search for public feature - should be found
-    let s_pub = Command::new(scout)
+    let s_pub = Command::new(rekh)
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -188,7 +188,7 @@ fn test_ignored_files_absent_from_search() {
     assert!(!items_pub.is_empty(), "Public file must be found");
 
     // Search for ignored secret feature - MUST NOT be found
-    let s_sec = Command::new(scout)
+    let s_sec = Command::new(rekh)
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -206,25 +206,25 @@ fn test_ignored_files_absent_from_search() {
         "Ignored file secret_feature.rs must be absent from search results!"
     );
 
-    // 3. Test scout.toml [index] ignore = ["custom_secret.rs"]
+    // 3. Test rekh.toml [index] ignore = ["custom_secret.rs"]
     fs::write(
         root.join("custom_secret.rs"),
         "pub fn zeta_custom_token() {}\n",
     )
     .unwrap();
     fs::write(
-        root.join("scout.toml"),
+        root.join("rekh.toml"),
         "[index]\nignore = [\"custom_secret.rs\"]\n",
     )
     .unwrap();
 
-    let idx3 = Command::new(scout)
+    let idx3 = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
         .expect("rekh index 3");
     assert!(idx3.status.success());
 
-    let s_custom = Command::new(scout)
+    let s_custom = Command::new(rekh)
         .args([
             "--root",
             root.to_str().unwrap(),
@@ -239,6 +239,6 @@ fn test_ignored_files_absent_from_search() {
     let items_custom = v_custom["items"].as_array().unwrap();
     assert!(
         items_custom.is_empty(),
-        "scout.toml [index] ignore file must be absent from search results!"
+        "rekh.toml [index] ignore file must be absent from search results!"
     );
 }

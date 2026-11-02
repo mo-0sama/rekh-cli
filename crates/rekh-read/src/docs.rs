@@ -1,6 +1,6 @@
 //! Markdown and prose: a heading tree where each section keeps its first sentence.
 
-use scout_pack::tokens::count;
+use rekh_pack::tokens::count;
 
 const SENTENCE_END: &[char] = &['.', '!', '?', '؟', '。', '۔'];
 

@@ -33,13 +33,13 @@ impl McpServer {
             .and_then(|v| v.as_u64())
             .unwrap_or(30);
 
-        let opts = scout_shell::trace_runner::TraceOptions {
+        let opts = rekh_shell::trace_runner::TraceOptions {
             cwd: self.root.clone(),
             timeout: std::time::Duration::from_secs(timeout_secs),
-            max_events: scout_shell::trace_runner::MAX_TRACE_EVENTS,
+            max_events: rekh_shell::trace_runner::MAX_TRACE_EVENTS,
         };
         let timeline =
-            scout_shell::trace_runner::TraceRunner::run_trace(target_spec, test_command, &opts)?;
+            rekh_shell::trace_runner::TraceRunner::run_trace(target_spec, test_command, &opts)?;
         let summary = format!(
             "### Ephemeral Trace Timeline: {}\n- Events collected: {}\n- Anomalies detected: {}\n- Truncated: {}\n\n{}",
             timeline.target_function,

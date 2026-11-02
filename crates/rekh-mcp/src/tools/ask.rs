@@ -25,7 +25,7 @@ impl McpServer {
             .ok_or_else(|| anyhow!("missing required argument: question"))?;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1200) as usize;
         let store = Store::open(&self.root).ok();
-        let res = scout_read::ask::ask(&self.root, store.as_ref(), q, budget)?;
+        let res = rekh_read::ask::ask(&self.root, store.as_ref(), q, budget)?;
         let data = serde_json::to_value(&res)?;
         Ok((res.text, data))
     }

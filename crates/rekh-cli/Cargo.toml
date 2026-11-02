@@ -1,5 +1,5 @@
 [package]
-name = "scout-cli"
+name = "rekh-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,9 +14,9 @@ path = "src/main.rs"
 
 [features]
 # Optional grammars; each adds ~3.4 MB to the binary.
-cpp = ["scout-code/cpp"]
-kotlin = ["scout-code/kotlin"]
-lsp = ["scout-code/lsp"]
+cpp = ["rekh-code/cpp"]
+kotlin = ["rekh-code/kotlin"]
+lsp = ["rekh-code/lsp"]
 
 [dependencies]
 anyhow.workspace = true
@@ -30,22 +30,22 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 xxhash-rust.workspace = true
-scout-brief.workspace = true
-scout-code.workspace = true
-scout-core.workspace = true
-scout-daemon.workspace = true
-scout-data.workspace = true
-scout-index.workspace = true
-scout-mcp.workspace = true
-scout-memory.workspace = true
-scout-pack.workspace = true
-scout-read.workspace = true
-scout-recipes.workspace = true
-scout-search.workspace = true
-scout-shell.workspace = true
-scout-store.workspace = true
-scout-vision.workspace = true
-scout-web.workspace = true
+rekh-brief.workspace = true
+rekh-code.workspace = true
+rekh-core.workspace = true
+rekh-daemon.workspace = true
+rekh-data.workspace = true
+rekh-index.workspace = true
+rekh-mcp.workspace = true
+rekh-memory.workspace = true
+rekh-pack.workspace = true
+rekh-read.workspace = true
+rekh-recipes.workspace = true
+rekh-search.workspace = true
+rekh-shell.workspace = true
+rekh-store.workspace = true
+rekh-vision.workspace = true
+rekh-web.workspace = true
 regex-syntax.workspace = true
 zip.workspace = true
 tar.workspace = true

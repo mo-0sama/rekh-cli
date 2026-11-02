@@ -1,11 +1,11 @@
 use rusqlite::Connection;
-use scout_store::Store;
+use rekh_store::Store;
 
-/// One test, run sequentially: it sets `SCOUT_STORE`, which is process-global.
+/// One test, run sequentially: it sets `REKH_STORE`, which is process-global.
 #[test]
 fn telemetry_survives_first_use_and_old_schemas() {
     let d = tempfile::tempdir().unwrap();
-    std::env::set_var("SCOUT_STORE", d.path().join(".scout"));
+    std::env::set_var("REKH_STORE", d.path().join(".rekh"));
 
     // Fresh store: the very first record must be kept (the table is created with session_id).
     let store = Store::open(d.path()).unwrap();
@@ -16,7 +16,7 @@ fn telemetry_survives_first_use_and_old_schemas() {
         (rows[0].total_raw_tokens, rows[0].total_out_tokens),
         (100, 10)
     );
-    let db = store.dir().join("scout.db");
+    let db = store.dir().join("rekh.db");
     drop(store);
 
     // A database from before `session_id` existed gets the column on the next open.

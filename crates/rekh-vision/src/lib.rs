@@ -1,4 +1,4 @@
-//! `scout-vision` — Visual media intelligence and regression engine.
+//! `rekh-vision` — Visual media intelligence and regression engine.
 //!
 //! Provides deterministic visual diffing, 64-bit perceptual hashing (dHash),
 //! animation keyframe extraction, filmstrip collages, and vision provider tile-grid snapping.

@@ -4,7 +4,7 @@ use tempfile::tempdir;
 
 #[test]
 fn test_doctor_healthy_temp_repo() {
-    let scout = env!("CARGO_BIN_EXE_rekh");
+    let rekh = env!("CARGO_BIN_EXE_rekh");
     let dir = tempdir().expect("create temp dir");
     let root = dir.path();
 
@@ -20,7 +20,7 @@ fn test_doctor_healthy_temp_repo() {
     fs::write(root.join("hello.rs"), "fn main() { println!(\"hello\"); }").unwrap();
 
     // Run rekh index
-    let idx_out = Command::new(scout)
+    let idx_out = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
         .expect("rekh index");
@@ -31,7 +31,7 @@ fn test_doctor_healthy_temp_repo() {
     );
 
     // Run rekh doctor
-    let doc_out = Command::new(scout)
+    let doc_out = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "doctor"])
         .output()
         .expect("rekh doctor");
@@ -50,7 +50,7 @@ fn test_doctor_healthy_temp_repo() {
     assert!(stdout.contains("[✓] supported_grammars:"));
 
     // Run rekh doctor --json
-    let json_out = Command::new(scout)
+    let json_out = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "--json", "doctor"])
         .output()
         .expect("rekh doctor --json");
@@ -62,7 +62,7 @@ fn test_doctor_healthy_temp_repo() {
 
 #[test]
 fn test_doctor_missing_index() {
-    let scout = env!("CARGO_BIN_EXE_rekh");
+    let rekh = env!("CARGO_BIN_EXE_rekh");
     let dir = tempdir().expect("create temp dir");
     let root = dir.path();
 
@@ -77,7 +77,7 @@ fn test_doctor_missing_index() {
     fs::write(root.join("unindexed.rs"), "fn test() {}").unwrap();
 
     // Run rekh doctor
-    let doc_out = Command::new(scout)
+    let doc_out = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "doctor"])
         .output()
         .expect("rekh doctor");
@@ -91,7 +91,7 @@ fn test_doctor_missing_index() {
     assert!(stdout.contains("Fix: Run 'rekh index'"));
 
     // Check JSON output
-    let json_out = Command::new(scout)
+    let json_out = Command::new(rekh)
         .args(["--root", root.to_str().unwrap(), "--json", "doctor"])
         .output()
         .expect("rekh doctor --json");

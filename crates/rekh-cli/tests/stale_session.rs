@@ -1,4 +1,4 @@
-use scout_store::Store;
+use rekh_store::Store;
 use std::fs;
 use std::process::Command;
 
@@ -8,8 +8,8 @@ use std::process::Command;
 fn delta_is_refused_against_a_pre_delta_session_record() {
     let d = tempfile::tempdir().unwrap();
     let root = d.path();
-    let store_dir = root.join(".scout");
-    std::env::set_var("SCOUT_STORE", &store_dir);
+    let store_dir = root.join(".rekh");
+    std::env::set_var("REKH_STORE", &store_dir);
 
     let body: String = (0..12)
         .map(|i| format!("pub fn handler_{i}(x: i32) -> i32 {{\n    x + {i}\n}}\n\n"))
@@ -40,7 +40,7 @@ fn delta_is_refused_against_a_pre_delta_session_record() {
             "--session",
             "s",
         ])
-        .env("SCOUT_STORE", &store_dir)
+        .env("REKH_STORE", &store_dir)
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout);

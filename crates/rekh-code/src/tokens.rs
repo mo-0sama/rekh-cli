@@ -1,6 +1,6 @@
 //! Language-aware token streams, used to tell a real edit from a reformat.
 
-use scout_core::Lang;
+use rekh_core::Lang;
 use tree_sitter::{Node, Parser};
 
 /// Text of every leaf node (identifiers, literals, punctuation, comments), in source order.

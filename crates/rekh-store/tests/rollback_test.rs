@@ -1,4 +1,4 @@
-use scout_store::{SnapshotMode, WorkspaceRollbackGuard};
+use rekh_store::{SnapshotMode, WorkspaceRollbackGuard};
 use std::fs;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use tempfile::tempdir;

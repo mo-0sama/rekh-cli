@@ -128,7 +128,7 @@ pub fn extract_markdown(html_content: &str) -> Result<ExtractedPage> {
 
     let clean_md = cleanup_markdown(&md);
 
-    let raw_tokens = scout_pack::tokens::count(html_content);
+    let raw_tokens = rekh_pack::tokens::count(html_content);
 
     Ok(ExtractedPage {
         title,

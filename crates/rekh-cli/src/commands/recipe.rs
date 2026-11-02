@@ -10,11 +10,11 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     };
     match action {
         RecipeAction::List => {
-            let recipes = scout_recipes::load_all_recipes(&root);
+            let recipes = rekh_recipes::load_all_recipes(&root);
             if cli.json {
                 println!("{}", json_out(&recipes)?);
             } else {
-                println!("Available Scout recipes ({}):", recipes.len());
+                println!("Available Rekh recipes ({}):", recipes.len());
                 for r in recipes {
                     println!("  {:16} {}", r.name, r.description);
                 }
@@ -27,14 +27,14 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
             budget,
             session,
         } => {
-            let session_id = session.or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok());
+            let session_id = session.or_else(|| rekh_core::paths::env_var("REKH_SESSION").ok());
             let task_str = if task.trim().is_empty() {
                 format!("recipe: {}", name)
             } else {
                 task
             };
             let mut brief =
-                scout_recipes::run_recipe_or_route(&root, &task_str, Some(&name), budget, false)?;
+                rekh_recipes::run_recipe_or_route(&root, &task_str, Some(&name), budget, false)?;
 
             if let Some(ref sid) = session_id {
                 if let Ok(store) = Store::open(&root) {

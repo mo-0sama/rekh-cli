@@ -1,5 +1,5 @@
-use scout_core::find_root;
-use scout_mcp::{JsonRpcRequest, McpServer};
+use rekh_core::find_root;
+use rekh_mcp::{JsonRpcRequest, McpServer};
 use serde_json::json;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
@@ -83,7 +83,7 @@ fn test_mcp_in_memory_flow() {
         assert!(tool_names.contains(&name), "missing {name}");
     }
 
-    // 3. Tools call scout_search
+    // 3. Tools call rekh_search
     let call_req = JsonRpcRequest {
         jsonrpc: "2.0".to_string(),
         id: Some(json!(3)),
@@ -113,15 +113,15 @@ fn test_mcp_spawn_stdio_flow() {
     let root = find_root(&cwd);
 
     // Always build: a leftover binary from an older source tree would silently test stale code.
-    let scout_bin = root.join("engine/target/debug/rekh");
+    let rekh_bin = root.join("engine/target/debug/rekh");
     let status = Command::new("cargo")
-        .args(["build", "-q", "-p", "scout-cli"])
+        .args(["build", "-q", "-p", "rekh-cli"])
         .current_dir(root.join("engine"))
         .status()
         .expect("cargo build failed");
     assert!(status.success());
 
-    let mut child = Command::new(&scout_bin)
+    let mut child = Command::new(&rekh_bin)
         .arg("mcp")
         .current_dir(&root)
         .stdin(Stdio::piped())
@@ -164,7 +164,7 @@ fn test_mcp_spawn_stdio_flow() {
     let tools = resp["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 41);
 
-    // 3. Send tools/call scout_search
+    // 3. Send tools/call rekh_search
     let call_msg = json!({
         "jsonrpc": "2.0",
         "id": 3,
@@ -271,8 +271,8 @@ fn test_mcp_structured_content_is_opt_in_and_halves_the_payload() {
     );
     assert!(full["structuredContent"]["text"].is_string());
 
-    let lean_tokens = scout_pack::tokens::count(&lean.to_string());
-    let full_tokens = scout_pack::tokens::count(&full.to_string());
+    let lean_tokens = rekh_pack::tokens::count(&lean.to_string());
+    let full_tokens = rekh_pack::tokens::count(&full.to_string());
     println!("MCP payload: lean {lean_tokens} tokens vs with structuredContent {full_tokens}");
     assert!(
         lean_tokens * 10 < full_tokens * 7,

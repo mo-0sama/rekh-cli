@@ -2,7 +2,7 @@
 //! tests, facts and a one-line summary; anything unrecognized falls back to a generic
 //! `file:line: error:` scan.
 
-use scout_core::{Diagnostic, FailingTest, Severity};
+use rekh_core::{Diagnostic, FailingTest, Severity};
 
 macro_rules! re {
     ($pat:literal) => {{

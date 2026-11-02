@@ -1,5 +1,5 @@
 [package]
-name = "scout-memory"
+name = "rekh-memory"
 description = "Multi-tier episodic, semantic and working memory with FTS5, SimHash merge, and consolidation"
 version.workspace = true
 edition.workspace = true
@@ -8,9 +8,9 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 rusqlite.workspace = true
-scout-core.workspace = true
-scout-pack.workspace = true
-scout-store.workspace = true
+rekh-core.workspace = true
+rekh-pack.workspace = true
+rekh-store.workspace = true
 xxhash-rust.workspace = true
 serde.workspace = true
 serde_json.workspace = true

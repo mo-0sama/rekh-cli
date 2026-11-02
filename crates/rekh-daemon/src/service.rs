@@ -1,8 +1,8 @@
 use anyhow::Result;
-use scout_code::{ExpandedContent, RepoMap};
-use scout_core::Brief;
-use scout_index::RefreshStats;
-use scout_search::SearchResult;
+use rekh_code::{ExpandedContent, RepoMap};
+use rekh_core::Brief;
+use rekh_index::RefreshStats;
+use rekh_search::SearchResult;
 
 pub trait EngineService: Send + Sync {
     fn search(

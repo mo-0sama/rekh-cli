@@ -1,7 +1,7 @@
 //! Domain models for ephemeral AST runtime tracing and value anomaly detection.
 //!
-//! Shared between `scout-code::trace_instrument`, `scout-shell::trace_runner`,
-//! `scout-shell::tx`, `scout-mcp`, and `scout-cli`.
+//! Shared between `rekh-code::trace_instrument`, `rekh-shell::trace_runner`,
+//! `rekh-shell::tx`, `rekh-mcp`, and `rekh-cli`.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

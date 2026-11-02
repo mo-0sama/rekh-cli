@@ -3,8 +3,8 @@
 use crate::get_language;
 use anyhow::{bail, Result};
 use ignore::WalkBuilder;
-use scout_core::Lang;
-use scout_store::Store;
+use rekh_core::Lang;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};

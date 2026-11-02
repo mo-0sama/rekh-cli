@@ -32,8 +32,8 @@ impl McpServer {
 
         let store = Store::open(&self.root).ok();
         let conn = store.as_ref().map(|s| s.conn());
-        let report = scout_code::symbol_history(&self.root, conn, target, max_commits)?;
-        let brief = scout_brief::format_history_brief(&report, budget);
+        let report = rekh_code::symbol_history(&self.root, conn, target, max_commits)?;
+        let brief = rekh_brief::format_history_brief(&report, budget);
         Ok((render_markdown(&brief), serde_json::to_value(&report)?))
     }
 }

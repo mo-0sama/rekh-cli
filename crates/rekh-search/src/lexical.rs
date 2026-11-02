@@ -1,6 +1,6 @@
 use crate::tokenizer::CodeTokenizer;
 use anyhow::Result;
-use scout_store::Store;
+use rekh_store::Store;
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -50,7 +50,7 @@ const TOKENIZER_VERSION: &str = "2-unicode-arabic";
 
 impl LexicalIndex {
     fn marker_path(root: &Path) -> std::path::PathBuf {
-        scout_store::resolve_store_dir(root)
+        rekh_store::resolve_store_dir(root)
             .join("tantivy")
             .join("tokenizer.version")
     }
@@ -63,7 +63,7 @@ impl LexicalIndex {
     }
 
     pub fn open_or_create(root: &Path) -> Result<Self> {
-        let tantivy_dir = scout_store::resolve_store_dir(root).join("tantivy");
+        let tantivy_dir = rekh_store::resolve_store_dir(root).join("tantivy");
         fs::create_dir_all(&tantivy_dir)?;
 
         let mut schema_builder = Schema::builder();

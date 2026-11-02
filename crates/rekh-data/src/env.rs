@@ -5,7 +5,7 @@
 
 use anyhow::Result;
 use ignore::WalkBuilder;
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -56,7 +56,7 @@ impl EnvDriftReport {
                 "- 🚨 Security Alert: `{}` exists but is NOT listed in `.gitignore`!",
                 unignored
             );
-            rem_budget = rem_budget.saturating_sub(scout_pack::tokens::count(&item) + 2);
+            rem_budget = rem_budget.saturating_sub(rekh_pack::tokens::count(&item) + 2);
             lines.push(item);
         }
 
@@ -65,7 +65,7 @@ impl EnvDriftReport {
                 "- ❌ Missing Required Key: `{}` read at `{}:{}` (App will crash on startup if unset)",
                 mr.key, mr.file, mr.line
             );
-            let cost = scout_pack::tokens::count(&item) + 2;
+            let cost = rekh_pack::tokens::count(&item) + 2;
             if cost > rem_budget {
                 lines.push("  ... [additional missing keys truncated]".to_string());
                 break;
@@ -79,7 +79,7 @@ impl EnvDriftReport {
                 "- ⚠️ Missing from Example: `{}` read in code but missing from `.env.example`",
                 me
             );
-            let cost = scout_pack::tokens::count(&item) + 2;
+            let cost = rekh_pack::tokens::count(&item) + 2;
             if cost > rem_budget {
                 break;
             }
@@ -170,7 +170,7 @@ pub fn check_env_drift(root: &Path) -> Result<EnvDriftReport> {
         let path = entry.path();
         if path.is_file() {
             let lang = Lang::from_path(path);
-            if scout_code::get_language(lang).is_some() {
+            if rekh_code::get_language(lang).is_some() {
                 if let Ok(content) = fs::read_to_string(path) {
                     let rel_path = path
                         .strip_prefix(root)
@@ -209,7 +209,7 @@ pub fn check_env_drift(root: &Path) -> Result<EnvDriftReport> {
     // Zombie keys: defined in .env but never read in AST
     let mut zombie_keys = Vec::new();
     for k in &local_env_keys {
-        if !read_keys.contains(k) && !k.starts_with("SCOUT_") && !k.starts_with("REKH_") {
+        if !read_keys.contains(k) && !k.starts_with("REKH_") && !k.starts_with("REKH_") {
             zombie_keys.push(k.clone());
         }
     }
@@ -628,12 +628,12 @@ const requiredApiKey = process.env.API_KEY!;
 
         let mut cs = Vec::new();
         extract_env_reads_from_source(
-            "var x = configuration[\"Scout:BinaryPath\"]; var y = _config.GetValue<int>(\"Db:Port\");",
+            "var x = configuration[\"Rekh:BinaryPath\"]; var y = _config.GetValue<int>(\"Db:Port\");",
             Lang::CSharp,
             "a.cs",
             &mut cs,
         );
-        assert!(cs.iter().any(|r| r.key == "Scout:BinaryPath"));
+        assert!(cs.iter().any(|r| r.key == "Rekh:BinaryPath"));
         assert!(cs.iter().any(|r| r.key == "Db:Port"));
     }
 

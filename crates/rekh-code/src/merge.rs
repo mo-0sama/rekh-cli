@@ -1,6 +1,6 @@
 use crate::{extract_symbols, get_language};
 use anyhow::{bail, Result};
-use scout_core::Lang;
+use rekh_core::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -351,9 +351,9 @@ pub fn merge_branches(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let tmp_base = std::env::temp_dir().join(format!("scout_merge_base_{}.tmp", tmp_id));
-    let tmp_ours = std::env::temp_dir().join(format!("scout_merge_ours_{}.tmp", tmp_id));
-    let tmp_theirs = std::env::temp_dir().join(format!("scout_merge_theirs_{}.tmp", tmp_id));
+    let tmp_base = std::env::temp_dir().join(format!("rekh_merge_base_{}.tmp", tmp_id));
+    let tmp_ours = std::env::temp_dir().join(format!("rekh_merge_ours_{}.tmp", tmp_id));
+    let tmp_theirs = std::env::temp_dir().join(format!("rekh_merge_theirs_{}.tmp", tmp_id));
 
     fs::write(&tmp_base, &base_content)?;
     fs::write(&tmp_ours, &ours_content)?;

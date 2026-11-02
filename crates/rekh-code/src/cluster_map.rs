@@ -3,7 +3,7 @@
 //! Wires [`confidence_graph::build_and_persist`] to the workspace: sources are read from disk
 //! for the import/qualifier tiers, the full graph is persisted to `call_edge_confidence` and
 //! `symbol_clusters`, and the rendered map is clustered over edges at or above the requested
-//! confidence. Zero LLM; output is trimmed to the token budget with `scout_pack`.
+//! confidence. Zero LLM; output is trimmed to the token budget with `rekh_pack`.
 
 use crate::confidence_graph::{
     build_and_persist, cluster_symbols, load_index_rows, ConfidenceEdge, SymbolRow,
@@ -141,7 +141,7 @@ pub fn build_cluster_map(
     if summaries.is_empty() {
         lines.push("(no resolved call edges; run `rekh index` or lower --min-confidence)".into());
     }
-    let text = scout_pack::budget::fit_lines(&lines, budget);
+    let text = rekh_pack::budget::fit_lines(&lines, budget);
 
     Ok(ClusterMapReport {
         min_confidence,
@@ -157,7 +157,7 @@ pub fn build_cluster_map(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scout_store::Store;
+    use rekh_store::Store;
 
     #[test]
     fn clusters_a_small_workspace_and_persists_graph() {
@@ -184,7 +184,7 @@ mod tests {
         let rep = build_cluster_map(c, dir.path(), 0.0, 500).unwrap();
         assert_eq!(rep.edges_total, 2);
         assert!(rep.text.contains("Architectural clusters"));
-        assert!(scout_pack::tokens::count(&rep.text) <= 500);
+        assert!(rekh_pack::tokens::count(&rep.text) <= 500);
         let persisted: i64 = c
             .query_row("SELECT count(*) FROM call_edge_confidence", [], |r| {
                 r.get(0)

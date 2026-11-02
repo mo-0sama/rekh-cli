@@ -200,7 +200,7 @@ fn render_with_depth(v: &Value, depth: usize) -> String {
 pub fn render_shape(v: &Value, budget: usize) -> String {
     for depth in (1..=16).rev() {
         let text = render_with_depth(v, depth);
-        if scout_pack::tokens::count(&text) <= budget || depth == 1 {
+        if rekh_pack::tokens::count(&text) <= budget || depth == 1 {
             return text;
         }
     }

@@ -27,11 +27,11 @@ impl McpServer {
             .ok_or_else(|| anyhow!("missing required argument: path"))?;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
         let store = Store::open(&self.root).ok();
-        let res = scout_read::read_path(
+        let res = rekh_read::read_path(
             Path::new(path_str),
             &self.root,
             store.as_ref(),
-            &scout_read::ReadOptions {
+            &rekh_read::ReadOptions {
                 budget,
                 query: args.get("query").and_then(|v| v.as_str()),
                 force: args.get("force").and_then(|v| v.as_bool()).unwrap_or(false),

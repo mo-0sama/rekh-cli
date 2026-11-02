@@ -31,12 +31,12 @@ impl McpServer {
             .ok_or_else(|| anyhow!("missing session"))?;
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
 
-        scout_daemon::get_service(&self.root).refresh()?;
+        rekh_daemon::get_service(&self.root).refresh()?;
         let mut build_args = args.clone();
         build_args["budget"] = json!(budget);
         let mut brief = self.build_brief(&build_args)?;
-        scout_brief::apply_cache_stable(&mut brief);
-        let prefix = scout_brief::render_markdown_stable(&brief);
+        rekh_brief::apply_cache_stable(&mut brief);
+        let prefix = rekh_brief::render_markdown_stable(&brief);
         let diagnostics_new: Vec<String> = brief
             .sections
             .iter()
@@ -49,10 +49,10 @@ impl McpServer {
 
         let store = Store::open(&self.root)?;
         let turn = store.advance_session_turn(session)?;
-        let locked = scout_brief::prefix_lock::assemble_session_brief(
+        let locked = rekh_brief::prefix_lock::assemble_session_brief(
             store.conn(),
             &self.root,
-            scout_brief::prefix_lock::SessionTurn {
+            rekh_brief::prefix_lock::SessionTurn {
                 session_id: session,
                 turn,
                 task,

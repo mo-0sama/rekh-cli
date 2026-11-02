@@ -1,4 +1,4 @@
-use scout_search::git_changed_files;
+use rekh_search::git_changed_files;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -42,6 +42,6 @@ fn changed_files_work_from_a_subdirectory_and_reject_option_like_revs() {
     let since = git_changed_files(&svc, false, Some("HEAD")).unwrap();
     assert!(since.contains(Path::new("src/a.rs")), "{since:?}");
 
-    assert!(git_changed_files(&svc, false, Some("--output=/tmp/scout_pwn")).is_err());
-    assert!(!Path::new("/tmp/scout_pwn").exists());
+    assert!(git_changed_files(&svc, false, Some("--output=/tmp/rekh_pwn")).is_err());
+    assert!(!Path::new("/tmp/rekh_pwn").exists());
 }

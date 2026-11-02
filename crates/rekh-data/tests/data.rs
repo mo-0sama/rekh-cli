@@ -1,4 +1,4 @@
-use scout_data::{process, query, shape, toon, Encoding, Format, Options};
+use rekh_data::{process, query, shape, toon, Encoding, Format, Options};
 use serde_json::{json, Value};
 
 fn opts(budget: usize) -> Options {
@@ -88,8 +88,8 @@ fn auto_picks_the_cheapest_candidate() {
     let v = json!({"a":{"b":{"c":1}}});
     let raw = v.to_string();
     let out = process(&raw, &opts(1000)).unwrap();
-    let toon_t = scout_pack::tokens::count(&toon::to_toon(&v));
-    let json_t = scout_pack::tokens::count(&v.to_string());
+    let toon_t = rekh_pack::tokens::count(&toon::to_toon(&v));
+    let json_t = rekh_pack::tokens::count(&v.to_string());
     assert_eq!(out.tokens, toon_t.min(json_t));
 }
 

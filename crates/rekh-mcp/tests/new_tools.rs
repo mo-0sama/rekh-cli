@@ -2,7 +2,7 @@
 //! fuzz_smoke, morph, mimic, mock_gen, quality, hotspot, vision, db_env) against a tiny
 //! fixture workspace, so no tool is only schema-tested.
 
-use scout_mcp::{JsonRpcRequest, McpServer};
+use rekh_mcp::{JsonRpcRequest, McpServer};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;

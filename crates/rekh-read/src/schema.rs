@@ -1,11 +1,11 @@
-//! Schema-aware views for `scout read`: the cheapest faithful summary of files whose value is their
+//! Schema-aware views for `rekh read`: the cheapest faithful summary of files whose value is their
 //! *shape* (API specs, DDL, IDL, CI pipelines, Dockerfiles, env files) rather than their prose.
 //!
 //! Each view keeps names and structure and drops descriptions, defaults and values. `.env` files
 //! are special: values are never printed, and `read_path` never attaches an expand handle to them.
 
 use regex::Regex;
-use scout_pack::tokens::count;
+use rekh_pack::tokens::count;
 use serde_json::Value;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -48,7 +48,7 @@ pub fn detect_and_render(
     } else if ext == "sql" && re(&SQL, r"(?i)\bcreate\s+table\b").is_match(content) {
         ("sql", render_sql(content)?)
     } else if matches!(ext.as_str(), "json" | "yaml" | "yml") {
-        let parsed = scout_data::parse_with_hint(content, Some(&ext))?;
+        let parsed = rekh_data::parse_with_hint(content, Some(&ext))?;
         let v = &parsed.value;
         if let Some(t) = render_openapi(v) {
             ("openapi", t)

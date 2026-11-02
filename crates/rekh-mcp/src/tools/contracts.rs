@@ -25,7 +25,7 @@ impl McpServer {
         let full_path = self.root.join(target);
 
         let contracts = if full_path.is_file() {
-            scout_code::extract_contracts_file(&full_path)?
+            rekh_code::extract_contracts_file(&full_path)?
         } else {
             Vec::new()
         };

@@ -1,4 +1,4 @@
-use scout_read::changes::{changes, ChangesOptions};
+use rekh_read::changes::{changes, ChangesOptions};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -88,7 +88,7 @@ fn setup() -> tempfile::TempDir {
     dir
 }
 
-fn run(root: &Path, budget: usize) -> scout_read::changes::Changes {
+fn run(root: &Path, budget: usize) -> rekh_read::changes::Changes {
     changes(root, None, &ChangesOptions { rev: None, budget }).unwrap()
 }
 

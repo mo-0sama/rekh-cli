@@ -2953,6 +2953,357 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
+name = "rekh-brief"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "rekh-code",
+ "rekh-core",
+ "rekh-pack",
+ "rekh-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "rekh-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "clap_complete",
+ "clap_mangen",
+ "flate2",
+ "image",
+ "regex",
+ "regex-syntax",
+ "rekh-brief",
+ "rekh-code",
+ "rekh-core",
+ "rekh-daemon",
+ "rekh-data",
+ "rekh-index",
+ "rekh-mcp",
+ "rekh-memory",
+ "rekh-pack",
+ "rekh-read",
+ "rekh-recipes",
+ "rekh-search",
+ "rekh-shell",
+ "rekh-store",
+ "rekh-vision",
+ "rekh-web",
+ "reqwest",
+ "rusqlite",
+ "rustyline",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "toml",
+ "xxhash-rust",
+ "zip",
+]
+
+[[package]]
+name = "rekh-code"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ignore",
+ "petgraph",
+ "rayon",
+ "regex",
+ "rekh-core",
+ "rekh-index",
+ "rekh-pack",
+ "rekh-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "streaming-iterator",
+ "tempfile",
+ "toml",
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-c-sharp",
+ "tree-sitter-cpp",
+ "tree-sitter-go",
+ "tree-sitter-java",
+ "tree-sitter-javascript",
+ "tree-sitter-kotlin-ng",
+ "tree-sitter-php",
+ "tree-sitter-python",
+ "tree-sitter-ruby",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "rekh-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "rekh-daemon"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "libc",
+ "notify",
+ "rekh-brief",
+ "rekh-code",
+ "rekh-core",
+ "rekh-index",
+ "rekh-pack",
+ "rekh-search",
+ "rekh-shell",
+ "rekh-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rekh-data"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ignore",
+ "regex",
+ "rekh-code",
+ "rekh-core",
+ "rekh-index",
+ "rekh-pack",
+ "rekh-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+ "tree-sitter",
+ "tree-sitter-c-sharp",
+ "tree-sitter-go",
+ "tree-sitter-javascript",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
+ "yaml-rust2",
+]
+
+[[package]]
+name = "rekh-index"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ignore",
+ "rekh-core",
+ "rekh-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "rekh-mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "image",
+ "rekh-brief",
+ "rekh-code",
+ "rekh-core",
+ "rekh-daemon",
+ "rekh-data",
+ "rekh-memory",
+ "rekh-pack",
+ "rekh-read",
+ "rekh-recipes",
+ "rekh-search",
+ "rekh-shell",
+ "rekh-store",
+ "rekh-vision",
+ "rekh-web",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rekh-memory"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rekh-core",
+ "rekh-pack",
+ "rekh-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "rekh-pack"
+version = "0.1.0"
+dependencies = [
+ "aho-corasick",
+ "anyhow",
+ "proptest",
+ "regex",
+ "rekh-core",
+ "rustc-hash 1.1.0",
+ "tiktoken-rs",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "rekh-read"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "regex",
+ "rekh-brief",
+ "rekh-code",
+ "rekh-core",
+ "rekh-data",
+ "rekh-pack",
+ "rekh-search",
+ "rekh-store",
+ "rekh-web",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rekh-recipes"
+version = "0.1.0"
+dependencies = [
+ "aho-corasick",
+ "anyhow",
+ "regex",
+ "rekh-brief",
+ "rekh-code",
+ "rekh-core",
+ "rekh-daemon",
+ "rekh-index",
+ "rekh-memory",
+ "rekh-pack",
+ "rekh-search",
+ "rekh-shell",
+ "rekh-store",
+ "rekh-web",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "rekh-search"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "grep-regex",
+ "grep-searcher",
+ "ignore",
+ "regex",
+ "rekh-code",
+ "rekh-core",
+ "rekh-index",
+ "rekh-pack",
+ "rekh-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tantivy",
+ "tempfile",
+]
+
+[[package]]
+name = "rekh-shell"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "libc",
+ "regex",
+ "rekh-code",
+ "rekh-core",
+ "rekh-data",
+ "rekh-index",
+ "rekh-pack",
+ "rekh-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tree-sitter",
+ "wait-timeout",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "rekh-store"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rekh-core",
+ "rusqlite",
+ "serde",
+ "tempfile",
+ "xxhash-rust",
+ "zstd 0.13.3",
+]
+
+[[package]]
+name = "rekh-vision"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "anyhow",
+ "image",
+ "imageproc",
+ "rekh-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rekh-web"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "regex",
+ "rekh-core",
+ "rekh-pack",
+ "rekh-store",
+ "reqwest",
+ "scraper",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "reqwest"
 version = "0.12.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3167,357 +3518,6 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
-
-[[package]]
-name = "scout-brief"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "rusqlite",
- "scout-code",
- "scout-core",
- "scout-pack",
- "scout-store",
- "serde",
- "serde_json",
- "tempfile",
- "xxhash-rust",
-]
-
-[[package]]
-name = "scout-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "clap_complete",
- "clap_mangen",
- "flate2",
- "image",
- "regex",
- "regex-syntax",
- "reqwest",
- "rusqlite",
- "rustyline",
- "scout-brief",
- "scout-code",
- "scout-core",
- "scout-daemon",
- "scout-data",
- "scout-index",
- "scout-mcp",
- "scout-memory",
- "scout-pack",
- "scout-read",
- "scout-recipes",
- "scout-search",
- "scout-shell",
- "scout-store",
- "scout-vision",
- "scout-web",
- "serde",
- "serde_json",
- "tar",
- "tempfile",
- "toml",
- "xxhash-rust",
- "zip",
-]
-
-[[package]]
-name = "scout-code"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "ignore",
- "petgraph",
- "rayon",
- "regex",
- "rusqlite",
- "scout-core",
- "scout-index",
- "scout-pack",
- "scout-store",
- "serde",
- "serde_json",
- "streaming-iterator",
- "tempfile",
- "toml",
- "tree-sitter",
- "tree-sitter-c",
- "tree-sitter-c-sharp",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-kotlin-ng",
- "tree-sitter-php",
- "tree-sitter-python",
- "tree-sitter-ruby",
- "tree-sitter-rust",
- "tree-sitter-typescript",
- "xxhash-rust",
-]
-
-[[package]]
-name = "scout-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "scout-daemon"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "libc",
- "notify",
- "scout-brief",
- "scout-code",
- "scout-core",
- "scout-index",
- "scout-pack",
- "scout-search",
- "scout-shell",
- "scout-store",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "scout-data"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "ignore",
- "regex",
- "rusqlite",
- "scout-code",
- "scout-core",
- "scout-index",
- "scout-pack",
- "scout-store",
- "serde",
- "serde_json",
- "tempfile",
- "toml",
- "tree-sitter",
- "tree-sitter-c-sharp",
- "tree-sitter-go",
- "tree-sitter-javascript",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
- "yaml-rust2",
-]
-
-[[package]]
-name = "scout-index"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "ignore",
- "rusqlite",
- "scout-core",
- "scout-store",
- "serde",
- "serde_json",
- "tempfile",
- "xxhash-rust",
-]
-
-[[package]]
-name = "scout-mcp"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "image",
- "scout-brief",
- "scout-code",
- "scout-core",
- "scout-daemon",
- "scout-data",
- "scout-memory",
- "scout-pack",
- "scout-read",
- "scout-recipes",
- "scout-search",
- "scout-shell",
- "scout-store",
- "scout-vision",
- "scout-web",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "scout-memory"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "rusqlite",
- "scout-core",
- "scout-pack",
- "scout-store",
- "serde",
- "serde_json",
- "tempfile",
- "xxhash-rust",
-]
-
-[[package]]
-name = "scout-pack"
-version = "0.1.0"
-dependencies = [
- "aho-corasick",
- "anyhow",
- "proptest",
- "regex",
- "rustc-hash 1.1.0",
- "scout-core",
- "tiktoken-rs",
- "xxhash-rust",
-]
-
-[[package]]
-name = "scout-read"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "regex",
- "rusqlite",
- "scout-brief",
- "scout-code",
- "scout-core",
- "scout-data",
- "scout-pack",
- "scout-search",
- "scout-store",
- "scout-web",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "scout-recipes"
-version = "0.1.0"
-dependencies = [
- "aho-corasick",
- "anyhow",
- "regex",
- "rusqlite",
- "scout-brief",
- "scout-code",
- "scout-core",
- "scout-daemon",
- "scout-index",
- "scout-memory",
- "scout-pack",
- "scout-search",
- "scout-shell",
- "scout-store",
- "scout-web",
- "serde",
- "serde_json",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "scout-search"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "grep-regex",
- "grep-searcher",
- "ignore",
- "regex",
- "rusqlite",
- "scout-code",
- "scout-core",
- "scout-index",
- "scout-pack",
- "scout-store",
- "serde",
- "serde_json",
- "tantivy",
- "tempfile",
-]
-
-[[package]]
-name = "scout-shell"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "libc",
- "regex",
- "rusqlite",
- "scout-code",
- "scout-core",
- "scout-data",
- "scout-index",
- "scout-pack",
- "scout-store",
- "serde",
- "serde_json",
- "tempfile",
- "tree-sitter",
- "wait-timeout",
- "xxhash-rust",
-]
-
-[[package]]
-name = "scout-store"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "rusqlite",
- "scout-core",
- "serde",
- "tempfile",
- "xxhash-rust",
- "zstd 0.13.3",
-]
-
-[[package]]
-name = "scout-vision"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "anyhow",
- "image",
- "imageproc",
- "scout-core",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "scout-web"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "regex",
- "reqwest",
- "scout-core",
- "scout-pack",
- "scout-store",
- "scraper",
- "serde",
- "serde_json",
- "tempfile",
- "url",
-]
 
 [[package]]
 name = "scraper"

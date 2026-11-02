@@ -46,8 +46,8 @@ impl McpServer {
         };
 
         let store = Store::open(&self.root)?;
-        let report = scout_shell::execute(Some(&store), command, &opts)?;
-        scout_shell::workflows::record_green_if_test_run(&store, &self.root, command, &report);
+        let report = rekh_shell::execute(Some(&store), command, &opts)?;
+        rekh_shell::workflows::record_green_if_test_run(&store, &self.root, command, &report);
         let section = run_section(&report);
         let brief = assemble(
             command,

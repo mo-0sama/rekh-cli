@@ -16,8 +16,8 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     else {
         unreachable!("dispatched by variant");
     };
-    let session_id = session.or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok());
-    let budget = scout_core::resolve_budget(budget, "read", config, 1500);
+    let session_id = session.or_else(|| rekh_core::paths::env_var("REKH_SESSION").ok());
+    let budget = rekh_core::resolve_budget(budget, "read", config, 1500);
     let store = Store::open(&root).ok();
 
     // P1: peek at previous read record BEFORE reading, so we can build a delta if changed.
@@ -29,11 +29,11 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
             s.get_session_read(sid, &target).ok().flatten()
         });
 
-    let res = scout_read::read_path(
+    let res = rekh_read::read_path(
         &path,
         &root,
         store.as_ref(),
-        &scout_read::ReadOptions {
+        &rekh_read::ReadOptions {
             budget,
             query: query.as_deref(),
             force,
@@ -66,7 +66,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                 Some(sid),
                 "read",
                 res.raw_tokens,
-                scout_pack::tokens::count(&msg),
+                rekh_pack::tokens::count(&msg),
             );
             if cli.json {
                 println!(
@@ -80,8 +80,8 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         }
         // P1: file changed — try to emit a symbol-level delta instead of full content.
         if let Some(prev_rec) = prev_read {
-            let lang = scout_core::Lang::from_path(&path);
-            if lang != scout_core::Lang::Other {
+            let lang = rekh_core::Lang::from_path(&path);
+            if lang != rekh_core::Lang::Other {
                 // Only a raw-code blob is a valid base; older records hold outline text.
                 if let Ok(Some((_meta, old_bytes))) = s
                     .get(prev_rec.handle.trim_start_matches("h:"))
@@ -90,7 +90,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                     let old_text = String::from_utf8_lossy(&old_bytes).into_owned();
                     let file_str = path.to_string_lossy();
                     let curr_file_text = raw_file.as_deref().unwrap_or(&res.text);
-                    if let Some(delta) = scout_code::diff_content_by_symbols(
+                    if let Some(delta) = rekh_code::diff_content_by_symbols(
                         &old_text,
                         curr_file_text,
                         lang,
@@ -101,7 +101,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                             Some(sid),
                             "read",
                             res.raw_tokens,
-                            scout_pack::tokens::count(&delta),
+                            rekh_pack::tokens::count(&delta),
                         );
                         if cli.json {
                             println!(
@@ -110,7 +110,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                                     "target": target,
                                     "status": "changed_delta",
                                     "text": delta,
-                                    "tokens": scout_pack::tokens::count(&delta),
+                                    "tokens": rekh_pack::tokens::count(&delta),
                                 })
                             );
                         } else {

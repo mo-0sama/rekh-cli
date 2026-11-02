@@ -273,7 +273,7 @@ pub fn format_impact_markdown(report: &ImpactReport) -> String {
     }
 
     if !report.affected_tests.is_empty() {
-        out.push_str("\n### Affected Test Fixtures (Run with `scout run --impact`)\n");
+        out.push_str("\n### Affected Test Fixtures (Run with `rekh run --impact`)\n");
         for t in &report.affected_tests {
             out.push_str(&format!("- `{}`\n", t));
         }

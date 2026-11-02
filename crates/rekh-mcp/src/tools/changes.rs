@@ -19,10 +19,10 @@ pub(crate) fn schema() -> Value {
 impl McpServer {
     pub(crate) fn tool_changes(&self, args: &Value) -> Result<(String, Value)> {
         let store = Store::open(&self.root).ok();
-        let res = scout_read::changes::changes(
+        let res = rekh_read::changes::changes(
             &self.root,
             store.as_ref(),
-            &scout_read::changes::ChangesOptions {
+            &rekh_read::changes::ChangesOptions {
                 rev: args.get("since").and_then(|v| v.as_str()),
                 budget: args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize,
             },

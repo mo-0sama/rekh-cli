@@ -11,7 +11,7 @@ pub use provider::{default_provider, Hit, SearchProvider};
 pub use reduce::reduce_markdown;
 
 use anyhow::Result;
-use scout_store::Store;
+use rekh_store::Store;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,7 +45,7 @@ pub fn fetch_and_extract(
     let extracted = extract_markdown(&html)?;
 
     let reduced = reduce_markdown(&extracted.markdown, query, budget);
-    let reduced_tokens = scout_pack::tokens::count(&reduced);
+    let reduced_tokens = rekh_pack::tokens::count(&reduced);
 
     let blob_handle = if let Some(s) = store {
         let handle = s.put("web_markdown", url, extracted.markdown.as_bytes())?;

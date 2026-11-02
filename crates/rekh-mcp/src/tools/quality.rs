@@ -34,14 +34,14 @@ impl McpServer {
                     .get("changed")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
-                let report = scout_code::perf_check::check_workspace(&self.root, changed)?;
+                let report = rekh_code::perf_check::check_workspace(&self.root, changed)?;
                 let text = report.render(budget);
                 let val = serde_json::to_value(&report)?;
                 Ok((text, val))
             }
             "semver" => {
                 let since = args.get("since").and_then(Value::as_str);
-                let report = scout_code::semver::check_semver(&self.root, since)?;
+                let report = rekh_code::semver::check_semver(&self.root, since)?;
                 let text = report.render(budget);
                 let val = serde_json::to_value(&report)?;
                 Ok((text, val))
@@ -49,9 +49,9 @@ impl McpServer {
             "dead" => {
                 let clean = args.get("clean").and_then(Value::as_bool).unwrap_or(false);
                 let report = if clean {
-                    scout_code::dead::clean_dead_code(&self.root)?
+                    rekh_code::dead::clean_dead_code(&self.root)?
                 } else {
-                    scout_code::dead::scan_dead_code(&self.root)?
+                    rekh_code::dead::scan_dead_code(&self.root)?
                 };
                 let text = report.render(budget);
                 let val = serde_json::to_value(&report)?;

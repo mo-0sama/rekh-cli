@@ -22,13 +22,13 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         .map_err(|_| anyhow!("invalid line number"))?;
     let full_path = root.join(path_str);
     let mut res = if forward {
-        scout_code::forward_slice_file(&full_path, line_num, var.as_deref())?
+        rekh_code::forward_slice_file(&full_path, line_num, var.as_deref())?
     } else {
-        scout_code::backward_slice_file(&full_path, line_num, var.as_deref())?
+        rekh_code::backward_slice_file(&full_path, line_num, var.as_deref())?
     };
     if callers {
         if let Ok(store) = Store::open(&root) {
-            res = scout_code::attach_caller_slices(store.conn(), &root, res)?;
+            res = rekh_code::attach_caller_slices(store.conn(), &root, res)?;
         }
     }
     if cli.json {
@@ -45,7 +45,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
             res.function_name,
             line_num,
             res.kept_lines_count,
-            scout_core::Lang::from_path(&full_path),
+            rekh_core::Lang::from_path(&full_path),
             res.sliced_text
         );
     }

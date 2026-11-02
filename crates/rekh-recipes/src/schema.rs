@@ -60,18 +60,18 @@ pub fn load_all_recipes(root: &Path) -> Vec<Recipe> {
         recipes_map.insert(recipe.name.clone(), recipe);
     }
 
-    // 2. Global recipes: ~/.rekh/recipes (or legacy ~/.scout/recipes)/*.toml
+    // 2. Global recipes: ~/.rekh/recipes (or legacy ~/.rekh/recipes)/*.toml
     if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-        let global_dir = scout_core::paths::home_state_dir(&PathBuf::from(home)).join("recipes");
+        let global_dir = rekh_core::paths::home_state_dir(&PathBuf::from(home)).join("recipes");
         load_dir_recipes(&global_dir, &mut recipes_map);
     }
 
-    // 3. Workspace recipes: <root>/.scout/recipes/*.toml (overrides built-ins if same name)
-    let ws_dir = scout_store::resolve_store_dir(root).join("recipes");
+    // 3. Workspace recipes: <root>/.rekh/recipes/*.toml (overrides built-ins if same name)
+    let ws_dir = rekh_store::resolve_store_dir(root).join("recipes");
     load_dir_recipes(&ws_dir, &mut recipes_map);
 
-    // 4. Configured recipe directories from scout.toml: [recipes] dirs = [...]
-    let config = scout_core::ScoutConfig::load(root);
+    // 4. Configured recipe directories from rekh.toml: [recipes] dirs = [...]
+    let config = rekh_core::RekhConfig::load(root);
     for dir_str in &config.recipes.dirs {
         let dir = Path::new(dir_str);
         let effective_dir = if dir.is_absolute() {

@@ -27,14 +27,14 @@ impl McpServer {
 
         let store = Store::open(&self.root).ok();
         let target_path = Path::new(path_str);
-        let res = scout_code::outline_target(target_path, &self.root, store.as_ref(), budget)?;
+        let res = rekh_code::outline_target(target_path, &self.root, store.as_ref(), budget)?;
 
         let (text, data) = match res {
-            scout_code::OutlineResult::File(f) => {
+            rekh_code::OutlineResult::File(f) => {
                 let json_val = serde_json::to_value(&f)?;
                 (f.text, json_val)
             }
-            scout_code::OutlineResult::Directory(d) => {
+            rekh_code::OutlineResult::Directory(d) => {
                 let json_val = serde_json::to_value(&d)?;
                 (d.text, json_val)
             }

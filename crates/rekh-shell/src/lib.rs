@@ -41,16 +41,16 @@ pub use tx::{execute_tx, execute_tx_in};
 
 use anyhow::Result;
 use rusqlite::OptionalExtension;
-use scout_core::Diagnostic;
-use scout_store::Store;
+use rekh_core::Diagnostic;
+use rekh_store::Store;
 use std::path::PathBuf;
 use std::time::Duration;
 use xxhash_rust::xxh3::xxh3_64;
 
 pub mod run {
-    pub use scout_core::run::*;
+    pub use rekh_core::run::*;
 }
-pub use scout_core::run::{DrainDelta, RunDelta, RunReport};
+pub use rekh_core::run::{DrainDelta, RunDelta, RunReport};
 
 #[derive(Debug, Clone)]
 pub struct ExecOptions {
@@ -89,21 +89,21 @@ pub fn execute(store: Option<&Store>, command: &str, opts: &ExecOptions) -> Resu
     }
 
     let out = runner::run(command, &opts.cwd, opts.timeout)?;
-    let combined = scout_pack::ansi::clean(&format!("{}\n{}", out.stdout, out.stderr));
+    let combined = rekh_pack::ansi::clean(&format!("{}\n{}", out.stdout, out.stderr));
     let parsed = parsers::parse(command, &combined);
 
     let unexplained =
         parsed.diagnostics.is_empty() && parsed.failing_tests.is_empty() && parsed.facts.is_empty();
     let needs_excerpt =
         out.timed_out || (unexplained && (out.exit_code != Some(0) || parsed.summary.is_none()));
-    let compressed = scout_pack::compress::compress(&combined, opts.excerpt_budget);
+    let compressed = rekh_pack::compress::compress(&combined, opts.excerpt_budget);
     // JSON/NDJSON/CSV on stdout is encoded as data (TOON/CSV, sampled rows), not squeezed as log
     // lines, which would drop a minified blob entirely.
     let structured_excerpt = (needs_excerpt && unexplained)
         .then(|| {
-            scout_data::process(
+            rekh_data::process(
                 &out.stdout,
-                &scout_data::Options {
+                &rekh_data::Options {
                     budget: opts.excerpt_budget,
                     redact: false,
                     ..Default::default()
@@ -117,7 +117,7 @@ pub fn execute(store: Option<&Store>, command: &str, opts: &ExecOptions) -> Resu
             if err.is_empty() {
                 d.text
             } else {
-                let e = scout_pack::compress::compress(err, (opts.excerpt_budget / 4).max(50));
+                let e = rekh_pack::compress::compress(err, (opts.excerpt_budget / 4).max(50));
                 format!("{}\n--- stderr ---\n{}", d.text, e.text)
             }
         });
@@ -186,7 +186,7 @@ pub fn compute_and_record_run_delta(
         std::collections::HashMap::new();
 
     let test_diags = report.failing_tests.iter().map(|t| Diagnostic {
-        severity: scout_core::Severity::Error,
+        severity: rekh_core::Severity::Error,
         code: Some("test".to_string()),
         file: None,
         line: None,
@@ -219,8 +219,8 @@ pub fn compute_and_record_run_delta(
                 let col: Option<u32> = r.get(5)?;
                 let message: String = r.get(6)?;
                 let severity = match sev_str.as_str() {
-                    "warning" => scout_core::Severity::Warning,
-                    _ => scout_core::Severity::Error,
+                    "warning" => rekh_core::Severity::Warning,
+                    _ => rekh_core::Severity::Error,
                 };
                 Ok((
                     key,
@@ -287,8 +287,8 @@ pub fn compute_and_record_run_delta(
 
     for (key, d) in &curr_diags {
         let sev_str = match d.severity {
-            scout_core::Severity::Error => "error",
-            scout_core::Severity::Warning => "warning",
+            rekh_core::Severity::Error => "error",
+            rekh_core::Severity::Warning => "warning",
         };
         store.conn().execute(
             "INSERT INTO session_run_diagnostics (session_id, command, turn, diag_key, severity, code, file, line, col, message, created_at)
@@ -342,7 +342,7 @@ pub fn compute_and_record_drain_delta(
     combined_output: &str,
     turn: usize,
 ) -> Result<Option<DrainDelta>> {
-    let mut drain = scout_pack::drain::Drain::new(0.5);
+    let mut drain = rekh_pack::drain::Drain::new(0.5);
     for (i, line) in combined_output.lines().enumerate() {
         let trimmed = line.trim();
         if !trimmed.is_empty() {
@@ -442,7 +442,7 @@ mod key_tests {
     #[test]
     fn diag_key_is_independent_of_other_messages_and_masks_numbers() {
         let mk = |m: &str| Diagnostic {
-            severity: scout_core::Severity::Error,
+            severity: rekh_core::Severity::Error,
             code: Some("E1".into()),
             file: Some("a.rs".into()),
             line: Some(1),

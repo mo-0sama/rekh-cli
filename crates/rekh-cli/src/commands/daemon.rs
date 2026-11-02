@@ -11,7 +11,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         DaemonAction::Start { foreground } => {
             if foreground {
                 println!("Starting rekh daemon on {}...", root.display());
-                let server = scout_daemon::server::DaemonServer::new(root)?;
+                let server = rekh_daemon::server::DaemonServer::new(root)?;
                 server.run()?;
             } else {
                 let exe = std::env::current_exe()?;
@@ -28,7 +28,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
 
                 let wait_start = Instant::now();
                 while wait_start.elapsed() < Duration::from_secs(2) {
-                    if let Some(client) = scout_daemon::client::DaemonClient::connect(
+                    if let Some(client) = rekh_daemon::client::DaemonClient::connect(
                         &root,
                         Duration::from_millis(50),
                     ) {
@@ -44,7 +44,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         }
         DaemonAction::Stop => {
             if let Some(client) =
-                scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(100))
+                rekh_daemon::client::DaemonClient::connect(&root, Duration::from_millis(100))
             {
                 // Send shutdown via client
                 let _ = client.shutdown();
@@ -56,7 +56,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         }
         DaemonAction::Status => {
             if let Some(client) =
-                scout_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50))
+                rekh_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50))
             {
                 if client.ping().unwrap_or(false) {
                     println!("rekh daemon is running for {}", root.display());

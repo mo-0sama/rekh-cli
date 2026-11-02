@@ -1,4 +1,4 @@
-use scout_core::{Brief, Item};
+use rekh_core::{Brief, Item};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use xxhash_rust::xxh3::xxh3_64;
@@ -92,7 +92,7 @@ pub fn apply_delta(brief: &mut Brief, prev_snapshot: &BriefSnapshot) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scout_core::Section;
+    use rekh_core::Section;
 
     #[test]
     fn test_delta_brief_reduction() {

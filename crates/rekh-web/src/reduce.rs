@@ -1,4 +1,4 @@
-use scout_pack::tokens::count as count_tokens;
+use rekh_pack::tokens::count as count_tokens;
 use std::collections::{HashMap, HashSet};
 
 /// Extractive reduction using TextRank and BM25 relevance against query.
@@ -202,17 +202,17 @@ fn tokenize_words(text: &str) -> HashSet<String> {
     .collect();
 
     let normalized;
-    let text = if scout_core::text::has_arabic(text) {
-        normalized = scout_core::text::normalize_arabic(text);
+    let text = if rekh_core::text::has_arabic(text) {
+        normalized = rekh_core::text::normalize_arabic(text);
         normalized.as_str()
     } else {
         text
     };
     let mut words = HashSet::new();
     for token in text.split(|c: char| !c.is_alphanumeric()) {
-        if scout_core::text::has_arabic(token) {
-            if token.chars().count() >= 3 && !scout_core::text::is_arabic_stopword(token) {
-                words.insert(scout_core::text::light_stem(token));
+        if rekh_core::text::has_arabic(token) {
+            if token.chars().count() >= 3 && !rekh_core::text::is_arabic_stopword(token) {
+                words.insert(rekh_core::text::light_stem(token));
             }
             continue;
         }

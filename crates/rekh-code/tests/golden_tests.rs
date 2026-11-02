@@ -1,6 +1,6 @@
-use scout_code::{extract_symbols, skeleton};
-use scout_core::Lang;
-use scout_store::Store;
+use rekh_code::{extract_symbols, skeleton};
+use rekh_core::Lang;
+use rekh_store::Store;
 use std::fs;
 
 #[test]
@@ -106,7 +106,7 @@ fn test_golden_go() {
 #[test]
 fn test_skeleton_token_budget_on_native_supervisor_adapter() {
     let cwd = std::env::current_dir().unwrap();
-    let root = scout_core::find_root(&cwd);
+    let root = rekh_core::find_root(&cwd);
     let adapter_path = root.join("src/AgentForge.Adapters/Providers/NativeSupervisorAdapter.cs");
     assert!(
         adapter_path.exists(),
@@ -115,10 +115,10 @@ fn test_skeleton_token_budget_on_native_supervisor_adapter() {
     );
 
     let raw_content = fs::read_to_string(&adapter_path).unwrap();
-    let raw_tokens = scout_pack::tokens::count(&raw_content);
+    let raw_tokens = rekh_pack::tokens::count(&raw_content);
 
     let skel = skeleton(&raw_content, Lang::CSharp);
-    let skel_tokens = scout_pack::tokens::count(&skel);
+    let skel_tokens = rekh_pack::tokens::count(&skel);
 
     println!(
         "NativeSupervisorAdapter: raw={} tokens, skeleton={} tokens ({:.1}%)",
@@ -138,19 +138,19 @@ fn test_skeleton_token_budget_on_native_supervisor_adapter() {
 #[test]
 fn test_repo_map_acceptance() {
     let cwd = std::env::current_dir().unwrap();
-    let root = scout_core::find_root(&cwd);
-    let db_path = scout_core::paths::db_path(&root);
+    let root = rekh_core::find_root(&cwd);
+    let db_path = rekh_core::paths::db_path(&root);
     if !db_path.exists() {
         return; // Only run when repo is indexed
     }
 
     let conn = rusqlite::Connection::open(&db_path).unwrap();
-    let graph = scout_code::RefGraph::build(&conn).unwrap();
+    let graph = rekh_code::RefGraph::build(&conn).unwrap();
     let started = std::time::Instant::now();
     // The test runs against the live monorepo, so global PageRank shifts whenever engine/ grows.
     // Keep headroom here instead of changing the production default budget.
     const ACCEPTANCE_BUDGET: usize = 2500;
-    let map = scout_code::build_repo_map(&conn, &graph, ACCEPTANCE_BUDGET, None).unwrap();
+    let map = rekh_code::build_repo_map(&conn, &graph, ACCEPTANCE_BUDGET, None).unwrap();
     let duration = started.elapsed();
 
     println!(
@@ -158,7 +158,7 @@ fn test_repo_map_acceptance() {
         map.tokens, map.files_included, duration
     );
 
-    let ranks = scout_code::pagerank(&graph, None);
+    let ranks = rekh_code::pagerank(&graph, None);
     let mut file_order: Vec<usize> = (0..graph.files.len()).collect();
     file_order.sort_by(|&a, &b| ranks[b].partial_cmp(&ranks[a]).unwrap());
 
@@ -199,31 +199,31 @@ fn test_repo_map_acceptance() {
 #[test]
 fn test_expand_file_range_and_symbol() {
     let cwd = std::env::current_dir().unwrap();
-    let root = scout_core::find_root(&cwd);
-    let store = scout_store::Store::open(&root).unwrap();
+    let root = rekh_core::find_root(&cwd);
+    let store = rekh_store::Store::open(&root).unwrap();
 
     // 1. Expand file range
-    let expanded_range = scout_code::expand_target(
+    let expanded_range = rekh_code::expand_target(
         &root,
         &store,
-        "engine/crates/scout-code/src/lib.rs:1-10",
+        "engine/crates/rekh-code/src/lib.rs:1-10",
         None,
         None,
     )
     .unwrap();
     assert_eq!(expanded_range.kind, "file_range");
-    assert!(expanded_range.text.contains("Code intelligence for Scout"));
+    assert!(expanded_range.text.contains("Code intelligence for Rekh"));
 
     // 2. Expand symbol via sym:...
-    if scout_core::paths::db_path(&root).exists() {
+    if rekh_core::paths::db_path(&root).exists() {
         let expanded_sym =
-            scout_code::expand_target(&root, &store, "sym:RouterService.ResolveRoute", None, None)
+            rekh_code::expand_target(&root, &store, "sym:RouterService.ResolveRoute", None, None)
                 .unwrap();
         assert_eq!(expanded_sym.kind, "method");
         assert!(expanded_sym.text.contains("ResolveRoute"));
 
         let expanded_class =
-            scout_code::expand_target(&root, &store, "sym:ContextManager", None, None).unwrap();
+            rekh_code::expand_target(&root, &store, "sym:ContextManager", None, None).unwrap();
         assert!(expanded_class.text.contains("ContextManager"));
     }
 
@@ -231,7 +231,7 @@ fn test_expand_file_range_and_symbol() {
     let handle = store
         .put("output", "test_label", b"Hello from blob storage!")
         .unwrap();
-    let expanded_blob = scout_code::expand_target(&root, &store, &handle, None, None).unwrap();
+    let expanded_blob = rekh_code::expand_target(&root, &store, &handle, None, None).unwrap();
     assert_eq!(expanded_blob.text.trim(), "Hello from blob storage!");
 }
 
@@ -272,9 +272,9 @@ impl ComplexPipeline {
 }
 "#;
 
-    let res = scout_code::elastic_fold_with_store(
+    let res = rekh_code::elastic_fold_with_store(
         code,
-        scout_core::Lang::Rust,
+        rekh_core::Lang::Rust,
         17,
         19,
         Some(&store),
@@ -302,7 +302,7 @@ impl ComplexPipeline {
     let end_idx = handle_part.find(']').unwrap();
     let handle = &handle_part[..end_idx];
 
-    let expanded = scout_code::expand_target(dir.path(), &store, handle, None, None).unwrap();
+    let expanded = rekh_code::expand_target(dir.path(), &store, handle, None, None).unwrap();
     assert!(
         expanded.text.contains("ComplexPipeline")
             || expanded.text.contains("step_alpha")
@@ -338,11 +338,11 @@ impl DataProcessor {
         rusqlite::params!["src/processor.rs", sample_code.len() as i64, 1i64, "dummy_hash", "rust", 1i64],
     ).unwrap();
 
-    let _ = scout_code::index_code(&store, root).unwrap();
-    let graph = scout_code::RefGraph::build(store.conn()).unwrap();
+    let _ = rekh_code::index_code(&store, root).unwrap();
+    let graph = rekh_code::RefGraph::build(store.conn()).unwrap();
 
     // 1. Generate map with contracts enabled under budget 500
-    let map = scout_code::build_repo_map_with_contracts(
+    let map = rekh_code::build_repo_map_with_contracts(
         store.conn(),
         &graph,
         500,
@@ -374,7 +374,7 @@ impl DataProcessor {
     assert!(map.text.contains("fs"));
 
     // 2. Tight budget test: budget 25 tokens - must still respect invariant
-    let tight_map = scout_code::build_repo_map_with_contracts(
+    let tight_map = rekh_code::build_repo_map_with_contracts(
         store.conn(),
         &graph,
         25,
@@ -448,12 +448,12 @@ fn test_churn_weighted_pagerank_and_latency_bound() {
         rusqlite::params!["src/recent_module.rs", 100i64, 1i64, "h2", "rust", 1i64],
     ).unwrap();
 
-    let _ = scout_code::index_code(&store, root).unwrap();
-    let graph = scout_code::RefGraph::build(store.conn()).unwrap();
+    let _ = rekh_code::index_code(&store, root).unwrap();
+    let graph = rekh_code::RefGraph::build(store.conn()).unwrap();
 
     // 3. Build repo map with churn weighting under budget 2000
     let start = std::time::Instant::now();
-    let map = scout_code::build_repo_map_with_contracts(
+    let map = rekh_code::build_repo_map_with_contracts(
         store.conn(),
         &graph,
         2000,
@@ -490,7 +490,7 @@ fn test_churn_weighted_pagerank_and_latency_bound() {
 
     // 5. Verify caching per HEAD: subsequent call is instantaneous
     let start_cached = std::time::Instant::now();
-    let cached_map = scout_code::build_repo_map_with_contracts(
+    let cached_map = rekh_code::build_repo_map_with_contracts(
         store.conn(),
         &graph,
         2000,
@@ -554,7 +554,7 @@ impl Service{i} {{
     }
 
     let start = std::time::Instant::now();
-    let count = scout_code::index_code(&store, root).unwrap();
+    let count = rekh_code::index_code(&store, root).unwrap();
     let elapsed = start.elapsed();
 
     println!("Parallel edge extraction cold index took: {:?}", elapsed);
@@ -651,7 +651,7 @@ fn test_product() {
         rusqlite::params!["tests/test_product.rs", test_prod_code.len() as i64, 1i64, "h3", "rust", 1i64],
     ).unwrap();
 
-    scout_code::index_code(&store, root).unwrap();
+    rekh_code::index_code(&store, root).unwrap();
 
     // 1. Modifying src/calculator.rs:
     // git diff points to src/calculator.rs
@@ -677,7 +677,7 @@ fn test_product() {
 
     let mut affected_tests = std::collections::HashSet::new();
     for cf in &changed_files {
-        if let Ok(rep) = scout_code::analyze_impact(store.conn(), cf, 2, 0.1) {
+        if let Ok(rep) = rekh_code::analyze_impact(store.conn(), cf, 2, 0.1) {
             for t in rep.affected_tests {
                 affected_tests.insert(t);
             }
@@ -689,7 +689,7 @@ fn test_product() {
     assert!(test_vec.contains(&"tests/test_sum.rs".to_string()));
     assert!(test_vec.contains(&"tests/test_product.rs".to_string()));
 
-    let cmd = scout_code::build_impact_test_command("cargo test", &test_vec);
+    let cmd = rekh_code::build_impact_test_command("cargo test", &test_vec);
     assert!(cmd.contains("--test test_sum"));
     assert!(cmd.contains("--test test_product"));
 
@@ -712,14 +712,14 @@ fn test_product() {
 
     let mut affected_docs_tests = Vec::new();
     for cf in &changed_docs {
-        if let Ok(rep) = scout_code::analyze_impact(store.conn(), cf, 2, 0.1) {
+        if let Ok(rep) = rekh_code::analyze_impact(store.conn(), cf, 2, 0.1) {
             affected_docs_tests.extend(rep.affected_tests);
         }
     }
     assert!(affected_docs_tests.is_empty());
 
     // When empty, fallback must return original unmodified command
-    let fallback_cmd = scout_code::build_impact_test_command("cargo test", &affected_docs_tests);
+    let fallback_cmd = rekh_code::build_impact_test_command("cargo test", &affected_docs_tests);
     assert_eq!(fallback_cmd, "cargo test");
 }
 
@@ -771,28 +771,28 @@ fn test_multiroot_workspace_subprojects_and_scoped_map() {
     .unwrap();
 
     // Index all projects in the single workspace store
-    let idx = scout_index::Index::open(root).unwrap();
+    let idx = rekh_index::Index::open(root).unwrap();
     idx.refresh().unwrap();
 
-    let store = scout_store::Store::open(root).unwrap();
-    scout_code::index_code(&store, root).unwrap();
+    let store = rekh_store::Store::open(root).unwrap();
+    rekh_code::index_code(&store, root).unwrap();
 
     // Test sub-project discovery
-    let subprojects = scout_code::detect_subprojects(root);
+    let subprojects = rekh_code::detect_subprojects(root);
     assert_eq!(subprojects.len(), 3);
     let names: Vec<&str> = subprojects.iter().map(|s| s.name.as_str()).collect();
     assert!(names.contains(&"auth-service"));
     assert!(names.contains(&"frontend-web"));
     assert!(names.contains(&"AgentForge.Api"));
 
-    let graph = scout_code::RefGraph::build(store.conn()).unwrap();
+    let graph = rekh_code::RefGraph::build(store.conn()).unwrap();
 
     // Test map scoped to auth-service
-    let map_auth = scout_code::build_repo_map_scoped(
+    let map_auth = rekh_code::build_repo_map_scoped(
         store.conn(),
         &graph,
         2000,
-        &scout_code::MapOptions {
+        &rekh_code::MapOptions {
             focus: None,
             churn: None,
             contracts: false,
@@ -806,11 +806,11 @@ fn test_multiroot_workspace_subprojects_and_scoped_map() {
     assert!(!map_auth.text.contains("Controllers.cs"));
 
     // Test map scoped to frontend-web
-    let map_web = scout_code::build_repo_map_scoped(
+    let map_web = rekh_code::build_repo_map_scoped(
         store.conn(),
         &graph,
         2000,
-        &scout_code::MapOptions {
+        &rekh_code::MapOptions {
             focus: None,
             churn: None,
             contracts: false,
@@ -824,11 +824,11 @@ fn test_multiroot_workspace_subprojects_and_scoped_map() {
     assert!(!map_web.text.contains("Controllers.cs"));
 
     // Test map scoped to AgentForge.Api
-    let map_api = scout_code::build_repo_map_scoped(
+    let map_api = rekh_code::build_repo_map_scoped(
         store.conn(),
         &graph,
         2000,
-        &scout_code::MapOptions {
+        &rekh_code::MapOptions {
             focus: None,
             churn: None,
             contracts: false,
@@ -910,8 +910,8 @@ fn test_3way_ast_merge_in_git_repo() {
         "must contain git conflict markers"
     );
 
-    // 5. Run scout AST merge
-    let report = scout_code::merge_conflicted_file(&src_dir.join("lib.rs")).unwrap();
+    // 5. Run rekh AST merge
+    let report = rekh_code::merge_conflicted_file(&src_dir.join("lib.rs")).unwrap();
     assert_eq!(report.conflicts_found, 1);
     assert_eq!(report.conflicts_resolved, 1);
     assert_eq!(report.conflicts_remaining, 0);
@@ -987,7 +987,7 @@ fn test_3way_ast_merge_real_conflict_preserved() {
     assert!(conflicted.contains("<<<<<<<"));
 
     // Both branches modified the SAME symbol 'calculate' -> real conflict!
-    let report = scout_code::merge_conflicted_file(&src_dir.join("calc.rs")).unwrap();
+    let report = rekh_code::merge_conflicted_file(&src_dir.join("calc.rs")).unwrap();
     assert_eq!(report.conflicts_found, 1);
     assert_eq!(report.conflicts_resolved, 0);
     assert_eq!(report.conflicts_remaining, 1);
@@ -1052,7 +1052,7 @@ fn test_3way_ast_merge_branch_names() {
     run_cmd(&["commit", "-am", "add b"]);
 
     let target_file = std::path::Path::new("src/calc.rs");
-    let report = scout_code::merge_branches(target_file, "feat_a", "feat_b", None, root).unwrap();
+    let report = rekh_code::merge_branches(target_file, "feat_a", "feat_b", None, root).unwrap();
     assert_eq!(report.conflicts_resolved, 1);
     assert_eq!(report.conflicts_remaining, 0);
     assert!(report.success);
@@ -1081,7 +1081,7 @@ fn test_golden_outline_all_fixtures() {
         let path = std::path::Path::new(fixture_path);
         let content = std::fs::read_to_string(path)
             .unwrap_or_else(|e| panic!("failed to read {}: {}", fixture_path, e));
-        let res = scout_code::outline_file(path, &content, Some(&store), 1500)
+        let res = rekh_code::outline_file(path, &content, Some(&store), 1500)
             .unwrap_or_else(|e| panic!("failed to outline {}: {}", fixture_path, e));
 
         assert!(
@@ -1131,9 +1131,9 @@ fn test_golden_outline_directory_mode() {
     )
     .unwrap();
 
-    let res = scout_code::outline_target(&src, root, Some(&store), 1500).unwrap();
+    let res = rekh_code::outline_target(&src, root, Some(&store), 1500).unwrap();
     match res {
-        scout_code::OutlineResult::Directory(d) => {
+        rekh_code::OutlineResult::Directory(d) => {
             assert_eq!(d.total_files, 2);
             assert_eq!(d.elided_files, 0);
             assert!(d.text.contains("alpha_one"));

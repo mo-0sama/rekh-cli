@@ -17,11 +17,11 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     if !(0.0..=1.0).contains(&min_confidence) {
         bail!("--min-confidence must be between 0.0 and 1.0");
     }
-    let budget = scout_core::resolve_budget(budget, "map", config, 2000);
-    scout_daemon::get_service(&root).refresh()?;
+    let budget = rekh_core::resolve_budget(budget, "map", config, 2000);
+    rekh_daemon::get_service(&root).refresh()?;
     let store = Store::open(&root)?;
     let report =
-        scout_code::cluster_map::build_cluster_map(store.conn(), &root, min_confidence, budget)?;
+        rekh_code::cluster_map::build_cluster_map(store.conn(), &root, min_confidence, budget)?;
     if cli.json {
         println!(
             "{}",

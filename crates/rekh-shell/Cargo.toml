@@ -1,5 +1,5 @@
 [package]
-name = "scout-shell"
+name = "rekh-shell"
 description = "Runs shell commands with timeouts and turns their output into structured, compact reports"
 version.workspace = true
 edition.workspace = true
@@ -14,12 +14,12 @@ serde.workspace = true
 serde_json.workspace = true
 wait-timeout.workspace = true
 xxhash-rust.workspace = true
-scout-core.workspace = true
-scout-code.workspace = true
-scout-data.workspace = true
-scout-index.workspace = true
-scout-pack.workspace = true
-scout-store.workspace = true
+rekh-core.workspace = true
+rekh-code.workspace = true
+rekh-data.workspace = true
+rekh-index.workspace = true
+rekh-pack.workspace = true
+rekh-store.workspace = true
 tree-sitter.workspace = true
 
 [target.'cfg(unix)'.dependencies]

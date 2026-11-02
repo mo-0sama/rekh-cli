@@ -28,7 +28,7 @@ impl McpServer {
         let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(2000) as usize;
 
         let store = Store::open(&self.root).ok();
-        let search_res = scout_web::web_search(query, fetch, budget, store.as_ref())?;
+        let search_res = rekh_web::web_search(query, fetch, budget, store.as_ref())?;
 
         let mut md = format!(
             "## Web Search: \"{query}\" ({} hits, {} pages fetched)\n\n",

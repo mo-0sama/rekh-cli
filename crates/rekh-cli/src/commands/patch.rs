@@ -18,7 +18,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
             let full_file = root.join(&file);
             let diff_text = std::fs::read_to_string(&diff)?;
             let report =
-                scout_code::apply_and_validate_patch(&full_file, &diff_text, validate_ast, force)?;
+                rekh_code::apply_and_validate_patch(&full_file, &diff_text, validate_ast, force)?;
             if cli.json {
                 println!("{}", json_out(&report)?);
             } else if report.validation.valid {

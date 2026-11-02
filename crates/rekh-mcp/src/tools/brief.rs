@@ -27,7 +27,7 @@ impl McpServer {
     }
 
     /// Assembles the budgeted Brief for `args` (`task`, `budget`, `run`, `depth`).
-    pub(crate) fn build_brief(&self, args: &Value) -> Result<scout_core::Brief> {
+    pub(crate) fn build_brief(&self, args: &Value) -> Result<rekh_core::Brief> {
         let task = args
             .get("task")
             .and_then(|v| v.as_str())
@@ -41,7 +41,7 @@ impl McpServer {
         let mut sections = Vec::new();
         let mut raw = 0;
 
-        let ws = scout_brief::workspace_section(&self.root);
+        let ws = rekh_brief::workspace_section(&self.root);
         sections.push(ws);
 
         if let Some(cmd) = run_cmd {
@@ -52,19 +52,19 @@ impl McpServer {
                 allow_unsafe: false,
                 excerpt_budget: 1000,
             };
-            let report = scout_shell::execute(Some(&store), cmd, &opts)?;
+            let report = rekh_shell::execute(Some(&store), cmd, &opts)?;
             raw += report.raw_tokens;
             sections.push(run_section(&report));
         }
 
-        if let Some(shape_sec) = scout_code::build_type_shapes_section(
+        if let Some(shape_sec) = rekh_code::build_type_shapes_section(
             store.conn(),
             &self.root,
             &sections,
             depth,
             budget,
         ) {
-            raw += scout_pack::tokens::count(&shape_sec.items[0].text);
+            raw += rekh_pack::tokens::count(&shape_sec.items[0].text);
             sections.push(shape_sec);
         }
 

@@ -1,4 +1,4 @@
-use scout_memory::{MemoryStore, RecallOptions, RememberOptions};
+use rekh_memory::{MemoryStore, RecallOptions, RememberOptions};
 use std::time::Instant;
 
 #[test]

@@ -178,7 +178,7 @@ impl WorkspaceRollbackGuard {
             d.clone()
         } else {
             let base = std::env::temp_dir().join(format!(
-                "scout_rollback_{}_{}",
+                "rekh_rollback_{}_{}",
                 std::process::id(),
                 xxhash_rust::xxh3::xxh3_64(target.to_string_lossy().as_bytes())
             ));
