@@ -309,7 +309,7 @@ where
 
 fn get_call_graph_files(test_name: &str, cwd: &Path) -> HashSet<String> {
     let mut files = HashSet::new();
-    let db_path = cwd.join(".scout").join("scout.db");
+    let db_path = scout_core::paths::db_path(cwd);
     if db_path.exists() {
         if let Ok(conn) = rusqlite::Connection::open(&db_path) {
             if let Ok(report) = scout_code::impact::analyze_impact(&conn, test_name, 3, 0.1) {
@@ -418,9 +418,8 @@ pub fn isolate_breaking_hunk(
 
                     if now_passes {
                         let header_info = parse_hunk_header(hunk);
-                        let (start_line, new_lines) = header_info
-                            .map(|(_, _, s, n)| (s, n))
-                            .unwrap_or((1, 1));
+                        let (start_line, new_lines) =
+                            header_info.map(|(_, _, s, n)| (s, n)).unwrap_or((1, 1));
 
                         let symbol = resolve_hunk_symbol(&file_path, start_line);
                         let snippet = hunk.clone();
@@ -554,9 +553,8 @@ mod tests {
         ];
 
         // Test fails on and after c5
-        let (culprit, steps) = binary_search_commits(&commits, |rev| {
-            matches!(rev, "c5" | "c6" | "c7")
-        });
+        let (culprit, steps) =
+            binary_search_commits(&commits, |rev| matches!(rev, "c5" | "c6" | "c7"));
 
         assert_eq!(culprit.as_deref(), Some("c5"));
         assert!(steps <= 4); // log2(7) <= 3 + 1

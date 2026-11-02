@@ -46,6 +46,7 @@ fn collect_source_files(base: &Path, current: &Path, out: &mut Vec<PathBuf>) {
 
         if name == ".git"
             || name == ".scout"
+            || name == ".rekh"
             || name == "target"
             || name == "node_modules"
             || name == "dist"
@@ -61,30 +62,27 @@ fn collect_source_files(base: &Path, current: &Path, out: &mut Vec<PathBuf>) {
         if p.is_dir() {
             collect_source_files(base, &p, out);
         } else if p.is_file() {
-            let is_source = p
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|ext| {
-                    matches!(
-                        ext,
-                        "rs" | "toml"
-                            | "json"
-                            | "ts"
-                            | "js"
-                            | "tsx"
-                            | "jsx"
-                            | "go"
-                            | "py"
-                            | "cs"
-                            | "java"
-                            | "cpp"
-                            | "c"
-                            | "h"
-                            | "hpp"
-                            | "yaml"
-                            | "yml"
-                    )
-                });
+            let is_source = p.extension().and_then(|e| e.to_str()).is_some_and(|ext| {
+                matches!(
+                    ext,
+                    "rs" | "toml"
+                        | "json"
+                        | "ts"
+                        | "js"
+                        | "tsx"
+                        | "jsx"
+                        | "go"
+                        | "py"
+                        | "cs"
+                        | "java"
+                        | "cpp"
+                        | "c"
+                        | "h"
+                        | "hpp"
+                        | "yaml"
+                        | "yml"
+                )
+            });
             if is_source {
                 if let Ok(rel) = p.strip_prefix(base) {
                     out.push(rel.to_path_buf());
@@ -112,16 +110,16 @@ pub fn compute_workspace_hash(root: &Path) -> Result<String> {
     Ok(hasher.finalize().to_hex().to_string())
 }
 
-/// Path to the persisted speculative cache file in `.scout/speculative_cache.json`.
+/// Path to the persisted speculative cache file in `.rekh/speculative_cache.json`.
 pub fn cache_file_path(root: &Path) -> PathBuf {
-    root.join(".scout").join("speculative_cache.json")
+    scout_core::paths::speculative_cache_path(root)
 }
 
-/// Persist the speculative cache atomically into `.scout/speculative_cache.json`.
+/// Persist the speculative cache atomically into `.rekh/speculative_cache.json`.
 pub fn save_speculative_cache(root: &Path, cache: &SpeculativeCache) -> Result<()> {
-    let scout_dir = root.join(".scout");
-    if !scout_dir.exists() {
-        fs::create_dir_all(&scout_dir)?;
+    let state_dir = scout_core::paths::state_dir(root);
+    if !state_dir.exists() {
+        fs::create_dir_all(&state_dir)?;
     }
     let p = cache_file_path(root);
     let json = serde_json::to_string_pretty(cache)?;
@@ -175,12 +173,11 @@ pub fn precompute_impacted_tests(root: &Path, changed_files: &[PathBuf]) -> Vec<
                     // Look at the next few lines for fn <name>
                     for next_line in lines.iter().skip(idx + 1).take(4) {
                         let t = next_line.trim();
-                        if let Some(rest) = t.strip_prefix("fn ").or_else(|| t.strip_prefix("async fn ")) {
-                            let fn_name = rest
-                                .split('(')
-                                .next()
-                                .unwrap_or("")
-                                .trim();
+                        if let Some(rest) = t
+                            .strip_prefix("fn ")
+                            .or_else(|| t.strip_prefix("async fn "))
+                        {
+                            let fn_name = rest.split('(').next().unwrap_or("").trim();
                             if !fn_name.is_empty() {
                                 tests.push(fn_name.to_string());
                             }
@@ -216,7 +213,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let src = tmp.path().join("src");
         fs::create_dir_all(&src).unwrap();
-        fs::write(src.join("lib.rs"), "pub fn add(a: i32, b: i32) -> i32 { a + b }").unwrap();
+        fs::write(
+            src.join("lib.rs"),
+            "pub fn add(a: i32, b: i32) -> i32 { a + b }",
+        )
+        .unwrap();
 
         let h1 = compute_workspace_hash(tmp.path()).unwrap();
         let h2 = compute_workspace_hash(tmp.path()).unwrap();
@@ -224,7 +225,11 @@ mod tests {
         assert_eq!(h1.len(), 64);
 
         // Modifying file changes hash
-        fs::write(src.join("lib.rs"), "pub fn add(a: i32, b: i32) -> i32 { a + b + 1 }").unwrap();
+        fs::write(
+            src.join("lib.rs"),
+            "pub fn add(a: i32, b: i32) -> i32 { a + b + 1 }",
+        )
+        .unwrap();
         let h3 = compute_workspace_hash(tmp.path()).unwrap();
         assert_ne!(h1, h3);
     }

@@ -60,9 +60,9 @@ pub fn load_all_recipes(root: &Path) -> Vec<Recipe> {
         recipes_map.insert(recipe.name.clone(), recipe);
     }
 
-    // 2. Global recipes: ~/.scout/recipes/*.toml
+    // 2. Global recipes: ~/.rekh/recipes (or legacy ~/.scout/recipes)/*.toml
     if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-        let global_dir = PathBuf::from(home).join(".scout").join("recipes");
+        let global_dir = scout_core::paths::home_state_dir(&PathBuf::from(home)).join("recipes");
         load_dir_recipes(&global_dir, &mut recipes_map);
     }
 

@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+scout-core.workspace = true
 aho-corasick.workspace = true
 anyhow.workspace = true
 regex.workspace = true
@@ -15,3 +16,6 @@ xxhash-rust.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+
+[lints]
+workspace = true

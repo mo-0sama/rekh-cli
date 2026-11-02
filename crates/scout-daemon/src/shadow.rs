@@ -70,6 +70,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path, primary_root: &Path) {
         let name = entry.file_name().to_string_lossy().to_string();
         if name == ".git"
             || name == ".scout"
+            || name == ".rekh"
             || name == "target"
             || name == "node_modules"
             || name == "bin"
@@ -93,7 +94,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path, primary_root: &Path) {
 
 impl ShadowRunner {
     pub fn new(primary_root: &Path) -> Self {
-        let shadow_root = primary_root.join(".scout").join("shadow");
+        let shadow_root = scout_core::paths::state_dir(primary_root).join("shadow");
         Self {
             primary_root: primary_root.to_path_buf(),
             shadow_root,

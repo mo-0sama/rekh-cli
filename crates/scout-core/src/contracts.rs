@@ -249,11 +249,8 @@ impl SymbolicContract {
         let panics_str = if self.panics.is_empty() {
             "never".to_string()
         } else {
-            let mut unique_panics: Vec<&str> = self
-                .panics
-                .iter()
-                .map(|p| p.kind.as_str())
-                .collect();
+            let mut unique_panics: Vec<&str> =
+                self.panics.iter().map(|p| p.kind.as_str()).collect();
             unique_panics.dedup();
             unique_panics.join(", ")
         };

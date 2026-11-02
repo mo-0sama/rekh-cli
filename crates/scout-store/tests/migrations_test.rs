@@ -240,7 +240,9 @@ fn test_09_polyglot_bridges_save_and_route_lookup() {
     assert_eq!(get_routes.len(), 1);
     assert_eq!(get_routes[0].backend_line, 42);
 
-    let file_routes = store.find_bridges_by_file("backend/routes/user.rs").unwrap();
+    let file_routes = store
+        .find_bridges_by_file("backend/routes/user.rs")
+        .unwrap();
     assert_eq!(file_routes.len(), 2);
 }
 
@@ -261,9 +263,15 @@ fn test_10_migration_upgrade_from_v3_schema() {
 
     // Open via Store and verify upgraded to v4 without losing existing tables
     let store = Store::open(td.path()).unwrap();
-    let version: i64 = store.conn().pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    let version: i64 = store
+        .conn()
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
     assert_eq!(version, 4);
 
-    let has_blobs: bool = store.conn().query_row("SELECT 1 FROM blobs LIMIT 1", [], |_| Ok(true)).unwrap_or(false);
+    let has_blobs: bool = store
+        .conn()
+        .query_row("SELECT 1 FROM blobs LIMIT 1", [], |_| Ok(true))
+        .unwrap_or(false);
     assert!(!has_blobs); // Table exists and is empty
 }

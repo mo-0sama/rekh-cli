@@ -114,6 +114,7 @@ pub fn introspect_schema(root: &Path) -> Result<HashMap<String, TableSchema>> {
 
     // 1. Locate migration files: migrations/*.sql, sql/*.sql, db/migrations/*.sql
     let mut migration_files = Vec::new();
+    let mut orm_tables: Vec<TableSchema> = Vec::new();
     let walker = WalkBuilder::new(root)
         .hidden(false)
         .git_ignore(true)
@@ -121,9 +122,30 @@ pub fn introspect_schema(root: &Path) -> Result<HashMap<String, TableSchema>> {
 
     for entry in walker.flatten() {
         let path = entry.path();
+        if path.is_file() {
+            let fname = path.file_name().and_then(|f| f.to_str()).unwrap_or("");
+            if fname == "schema.prisma" {
+                if let Ok(src) = fs::read_to_string(path) {
+                    orm_tables.extend(crate::orm_schema::parse_prisma(&src));
+                }
+            } else if fname == "schema.rs" {
+                if let Ok(src) = fs::read_to_string(path) {
+                    if src.contains("table!") {
+                        orm_tables.extend(crate::orm_schema::parse_diesel(&src));
+                    }
+                }
+            } else if fname.ends_with("ModelSnapshot.cs") {
+                if let Ok(src) = fs::read_to_string(path) {
+                    orm_tables.extend(crate::orm_schema::parse_ef_snapshot(&src));
+                }
+            }
+        }
         if path.is_file() && path.extension().is_some_and(|e| e == "sql") {
             let path_str = path.to_string_lossy().to_ascii_lowercase();
-            if path_str.contains("migration") || path_str.contains("/sql/") || path_str.contains("/schema") {
+            if path_str.contains("migration")
+                || path_str.contains("/sql/")
+                || path_str.contains("/schema")
+            {
                 migration_files.push(path.to_path_buf());
             }
         }
@@ -149,10 +171,7 @@ pub fn introspect_schema(root: &Path) -> Result<HashMap<String, TableSchema>> {
     let mut table_stmt = conn.prepare(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
     )?;
-    let table_names: Vec<String> = table_stmt
-        .query_map([], |r| r.get(0))?
-        .flatten()
-        .collect();
+    let table_names: Vec<String> = table_stmt.query_map([], |r| r.get(0))?.flatten().collect();
 
     for tbl in table_names {
         let mut columns = Vec::new();
@@ -201,7 +220,8 @@ pub fn introspect_schema(root: &Path) -> Result<HashMap<String, TableSchema>> {
 
         for (idx_name, unique) in idx_rows.flatten() {
             let mut idx_cols = Vec::new();
-            if let Ok(mut info_stmt) = conn.prepare(&format!("PRAGMA index_info(\"{}\")", idx_name)) {
+            if let Ok(mut info_stmt) = conn.prepare(&format!("PRAGMA index_info(\"{}\")", idx_name))
+            {
                 let col_names = info_stmt.query_map([], |r| r.get::<_, String>(2))?;
                 for c in col_names.flatten() {
                     idx_cols.push(c);
@@ -226,7 +246,57 @@ pub fn introspect_schema(root: &Path) -> Result<HashMap<String, TableSchema>> {
         );
     }
 
+    // 4. Merge ORM-declared schemas; SQL migrations win when both describe a table.
+    for t in orm_tables {
+        tables.entry(t.name.clone()).or_insert(t);
+    }
+
     Ok(tables)
+}
+
+/// Renders the schema as a token-budgeted summary, largest tables first.
+pub fn render_schema(tables: &HashMap<String, TableSchema>, budget: usize) -> String {
+    let mut names: Vec<&String> = tables.keys().collect();
+    names.sort_by(|a, b| {
+        tables[*b]
+            .columns
+            .len()
+            .cmp(&tables[*a].columns.len())
+            .then_with(|| a.cmp(b))
+    });
+    let mut lines = vec![format!("### Database Schema ({} tables)", tables.len())];
+    let mut used = scout_pack::tokens::count(&lines[0]);
+    for (i, name) in names.iter().enumerate() {
+        let t = &tables[*name];
+        let fks: Vec<String> = t
+            .foreign_keys
+            .iter()
+            .map(|f| format!("{}->{}.{}", f.column, f.target_table, f.target_column))
+            .collect();
+        let line = format!(
+            "- **`{}`** ({} cols{}){}",
+            t.name,
+            t.columns.len(),
+            if t.primary_key.is_empty() {
+                String::new()
+            } else {
+                format!(", pk: {}", t.primary_key.join("+"))
+            },
+            if fks.is_empty() {
+                String::new()
+            } else {
+                format!(", fk: {}", fks.join(", "))
+            }
+        );
+        let cost = scout_pack::tokens::count(&line) + 1;
+        if used + cost > budget {
+            lines.push(format!("- ... [{} more tables elided]", names.len() - i));
+            break;
+        }
+        used += cost;
+        lines.push(line);
+    }
+    lines.join("\n")
 }
 
 /// Normalizes Postgres/MySQL dialects to standard SQLite compatible DDL.
@@ -259,9 +329,10 @@ pub fn audit_database(root: &Path) -> Result<DbAuditReport> {
     for (tbl_name, tbl) in &tables {
         // 1. Check declared foreign keys
         for fk in &tbl.foreign_keys {
-            let is_indexed = tbl.indexes.iter().any(|idx| {
-                idx.columns.first() == Some(&fk.column)
-            });
+            let is_indexed = tbl
+                .indexes
+                .iter()
+                .any(|idx| idx.columns.first() == Some(&fk.column));
             if !is_indexed && !tbl.primary_key.contains(&fk.column) {
                 unindexed_fks.push(UnindexedFkIssue {
                     table: tbl_name.clone(),
@@ -276,9 +347,10 @@ pub fn audit_database(root: &Path) -> Result<DbAuditReport> {
         for col in &tbl.columns {
             if (col.ends_with("_id") || col.ends_with("Id")) && !tbl.primary_key.contains(col) {
                 let has_declared_fk = tbl.foreign_keys.iter().any(|fk| fk.column == *col);
-                let is_indexed = tbl.indexes.iter().any(|idx| {
-                    idx.columns.first() == Some(col)
-                });
+                let is_indexed = tbl
+                    .indexes
+                    .iter()
+                    .any(|idx| idx.columns.first() == Some(col));
                 if !has_declared_fk && !is_indexed {
                     let target_candidate = col.trim_end_matches("_id").trim_end_matches("Id");
                     let target_plural = format!("{}s", target_candidate);
@@ -316,7 +388,11 @@ pub fn audit_database(root: &Path) -> Result<DbAuditReport> {
             let lang = Lang::from_path(path);
             if scout_code::get_language(lang).is_some() {
                 if let Ok(content) = fs::read_to_string(path) {
-                    let rel_path = path.strip_prefix(root).unwrap_or(path).to_string_lossy().to_string();
+                    let rel_path = path
+                        .strip_prefix(root)
+                        .unwrap_or(path)
+                        .to_string_lossy()
+                        .to_string();
                     check_n_plus_one_ast(&content, lang, &rel_path, &mut n1_findings);
                 }
             }
@@ -380,7 +456,13 @@ fn walk_n_plus_one(
             || text.contains("sqlx::query");
 
         if is_query {
-            let snippet = text.lines().next().unwrap_or(text).chars().take(80).collect::<String>();
+            let snippet = text
+                .lines()
+                .next()
+                .unwrap_or(text)
+                .chars()
+                .take(80)
+                .collect::<String>();
             findings.push(NPlusOneFinding {
                 file: file.to_string(),
                 line: node.start_position().row + 1,

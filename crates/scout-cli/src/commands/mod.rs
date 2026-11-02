@@ -1,16 +1,49 @@
 //! CLI command dispatches for next-gen engine tools:
-//! - Transaction atomic pipeline (`scout tx`)
-//! - Closed-loop auto-healer (`scout heal`)
-//! - Ephemeral runtime tracer (`scout trace`)
-//! - Call-graph regression bisector (`scout bisect`)
-//! - Synthetic test & mock generators (`scout test-gen`, `scout mock-gen`)
-//! - Boundary adversarial smoke fuzzer (`scout fuzz-smoke`)
-//! - AST codemods (`scout morph`, `scout mimic`)
-//! - Quality audits (`scout quality` - perf, semver, dead)
-//! - Evolutionary hotspot radar & DB/env tools (`scout hotspot`, `scout db-env`)
-//! - Vision token optimization & regression diffing (`scout vision`)
+//! - Transaction atomic pipeline (`rekh tx`)
+//! - Closed-loop auto-healer (`rekh heal`)
+//! - Ephemeral runtime tracer (`rekh trace`)
+//! - Call-graph regression bisector (`rekh bisect`)
+//! - Synthetic test & mock generators (`rekh test-gen`, `scout mock-gen`)
+//! - Boundary adversarial smoke fuzzer (`rekh fuzz-smoke`)
+//! - AST codemods (`rekh morph`, `rekh mimic`)
+//! - Quality audits (`rekh quality` - perf, semver, dead)
+//! - Evolutionary hotspot radar & DB/env tools (`rekh hotspot`, `scout db-env`)
+//! - Vision token optimization & regression diffing (`rekh vision`)
 
+pub mod api;
+pub mod brief;
+pub mod changes;
+pub mod completions;
+pub mod contracts;
+pub mod daemon;
+pub mod data;
+pub mod diff;
+pub mod eval;
+pub mod expand;
+pub mod gain;
+pub mod graph;
+pub mod history;
+pub mod hook;
+pub mod impact;
+pub mod index;
+pub mod man;
+pub mod memory;
+pub mod merge;
+pub mod outline;
+pub mod pack;
+pub mod patch;
+pub mod projects;
+pub mod read;
+pub mod recall;
+pub mod recipe;
+pub mod regression;
+pub mod remember;
+pub mod run;
+pub mod search;
+pub mod slice;
 pub mod standalone;
+pub mod test;
+pub mod web;
 
 use anyhow::Result;
 use clap::{Args, Subcommand};
@@ -150,7 +183,8 @@ pub fn run_trace(root: &Path, args: &TraceArgs) -> Result<String> {
         timeout: std::time::Duration::from_secs(args.timeout),
         max_events: scout_shell::trace_runner::MAX_TRACE_EVENTS,
     };
-    let timeline = scout_shell::trace_runner::TraceRunner::run_trace(&args.target, &args.test, &opts)?;
+    let timeline =
+        scout_shell::trace_runner::TraceRunner::run_trace(&args.target, &args.test, &opts)?;
     Ok(timeline.to_markdown_table())
 }
 
@@ -226,7 +260,11 @@ pub struct MockGenArgs {
 }
 
 pub fn run_mock_gen(args: &MockGenArgs) -> Result<String> {
-    let res = scout_code::mock_gen::generate_fake(&args.symbol, args.source.as_deref(), args.out.as_deref())?;
+    let res = scout_code::mock_gen::generate_fake(
+        &args.symbol,
+        args.source.as_deref(),
+        args.out.as_deref(),
+    )?;
     let summary = format!(
         "### Generated Fake for `{}`\n- Methods mocked: {}\n- Output written: {}\n\n```rust\n{}\n```",
         res.fake_struct_name,
@@ -288,7 +326,12 @@ pub enum MorphCmd {
 
 pub fn run_morph(root: &Path, cmd: &MorphCmd) -> Result<String> {
     let op = match cmd {
-        MorphCmd::AddParam { symbol, param_name, param_type, default_val } => MorphOp::AddParam {
+        MorphCmd::AddParam {
+            symbol,
+            param_name,
+            param_type,
+            default_val,
+        } => MorphOp::AddParam {
             symbol: symbol.clone(),
             decl: format!("{}: {}", param_name, param_type),
             call_arg: default_val.clone(),
@@ -298,7 +341,12 @@ pub fn run_morph(root: &Path, cmd: &MorphCmd) -> Result<String> {
             symbol: symbol.clone(),
             param_name: param_name.clone(),
         },
-        MorphCmd::ExtractFn { file, start, end, name } => MorphOp::ExtractFn {
+        MorphCmd::ExtractFn {
+            file,
+            start,
+            end,
+            name,
+        } => MorphOp::ExtractFn {
             path: file.clone(),
             start_line: *start,
             end_line: *end,
@@ -407,7 +455,8 @@ pub fn run_hotspot(root: &Path, args: &HotspotArgs) -> Result<String> {
     let hotspots = scout_data::hotspot::compute_hotspots(root, args.limit)?;
     let report = scout_data::hotspot::HotspotReport {
         top_hotspots: hotspots,
-        coupling_alerts: Vec::new(),
+        coupling_alerts: scout_data::hotspot::working_tree_coupling_alerts(root)
+            .unwrap_or_default(),
     };
     Ok(report.render(args.budget))
 }
@@ -438,13 +487,9 @@ pub enum DbEnvCmd {
 
 pub fn run_db_env(root: &Path, cmd: &DbEnvCmd) -> Result<String> {
     match cmd {
-        DbEnvCmd::DbSchema { budget: _ } => {
+        DbEnvCmd::DbSchema { budget } => {
             let tables = scout_data::db::introspect_schema(root)?;
-            let mut lines = vec!["### Database Schema".to_string()];
-            for (name, schema) in &tables {
-                lines.push(format!("- **Table `{}`**: {} columns, {} foreign keys", name, schema.columns.len(), schema.foreign_keys.len()));
-            }
-            Ok(lines.join("\n"))
+            Ok(scout_data::db::render_schema(&tables, *budget))
         }
         DbEnvCmd::DbAudit { budget } => {
             let audit = scout_data::db::audit_database(root)?;
@@ -454,16 +499,17 @@ pub fn run_db_env(root: &Path, cmd: &DbEnvCmd) -> Result<String> {
             let report = scout_data::env::check_env_drift(root)?;
             Ok(report.render(*budget))
         }
-        DbEnvCmd::Bridge { budget: _ } => {
+        DbEnvCmd::Bridge { budget } => {
             let mut store = Store::open(root)?;
-            let report = scout_code::bridge::scan_and_sync_polyglot_bridges(root, &mut store, &[], &[])?;
-            Ok(format!(
+            let report = scout_code::bridge::scan_workspace_bridges(root, &mut store)?;
+            let text = format!(
                 "### Polyglot Bridge Analysis\n- Matched pairs: {}\n- Unmatched backend routes: {}\n- Unmatched frontend calls: {}\n- DTO warnings: {}",
                 report.matched_bridges.len(),
                 report.unmatched_backend_routes.len(),
                 report.unmatched_frontend_calls.len(),
                 report.dto_drift_warnings.len()
-            ))
+            );
+            Ok(scout_pack::compress::compress(&text, *budget).text)
         }
     }
 }
@@ -488,13 +534,71 @@ pub enum VisionCmd {
         actual: PathBuf,
         #[arg(long)]
         no_crop: bool,
+        /// Write the diff visualisation to this PNG path.
+        #[arg(short = 'o', long)]
+        output: Option<PathBuf>,
     },
-    /// Extract representative keyframes from an image or animation.
+    /// Extract representative keyframes from an image or animation (GIF / animated WebP).
     Keyframes {
         image: PathBuf,
         #[arg(long, default_value_t = 6)]
         max_frames: usize,
     },
+}
+
+/// Animation tooling (`rekh gif ...`).
+#[derive(Subcommand, Debug, Clone)]
+pub enum GifCmd {
+    /// Extract representative keyframes from a GIF / animated WebP.
+    Keyframes {
+        image: PathBuf,
+        #[arg(long, default_value_t = 6)]
+        max_frames: usize,
+    },
+    /// Stitch keyframes into a labelled contact-sheet PNG.
+    Filmstrip {
+        image: PathBuf,
+        #[arg(long, default_value_t = 6)]
+        max_frames: usize,
+        /// Output PNG path (default: <image>.filmstrip.png).
+        #[arg(short = 'o', long)]
+        output: Option<PathBuf>,
+    },
+}
+
+pub fn run_gif(root: &Path, cmd: &GifCmd) -> Result<String> {
+    match cmd {
+        GifCmd::Keyframes { image, max_frames } => run_vision(
+            root,
+            &VisionCmd::Keyframes {
+                image: image.clone(),
+                max_frames: *max_frames,
+            },
+        ),
+        GifCmd::Filmstrip {
+            image,
+            max_frames,
+            output,
+        } => {
+            let p = root.join(image);
+            let frames = scout_vision::decode_frames(&p)?;
+            let kfs = scout_vision::extract_keyframes(&frames, *max_frames);
+            let sheet = scout_vision::create_filmstrip(&kfs);
+            let out = output.clone().unwrap_or_else(|| {
+                let mut s = image.clone().into_os_string();
+                s.push(".filmstrip.png");
+                PathBuf::from(s)
+            });
+            sheet.save(root.join(&out))?;
+            Ok(format!(
+                "### Filmstrip\n- Source: {} ({} frames decoded)\n- Keyframes: {}\n- Written: {}",
+                image.display(),
+                frames.len(),
+                kfs.len(),
+                out.display()
+            ))
+        }
+    }
 }
 
 pub fn run_vision(root: &Path, cmd: &VisionCmd) -> Result<String> {
@@ -503,7 +607,11 @@ pub fn run_vision(root: &Path, cmd: &VisionCmd) -> Result<String> {
             let p = root.join(image);
             let img = image::open(&p)?;
             let hash = scout_vision::compute_dhash(&img);
-            Ok(format!("### 64-bit dHash\n- Image: {}\n- Hash: `0x{:016x}`", image.display(), hash))
+            Ok(format!(
+                "### 64-bit dHash\n- Image: {}\n- Hash: `0x{:016x}`",
+                image.display(),
+                hash
+            ))
         }
         VisionCmd::Snap { image, provider } => {
             let p = root.join(image);
@@ -527,22 +635,39 @@ pub fn run_vision(root: &Path, cmd: &VisionCmd) -> Result<String> {
                 }
             ))
         }
-        VisionCmd::Diff { expected, actual, no_crop } => {
+        VisionCmd::Diff {
+            expected,
+            actual,
+            no_crop,
+            output,
+        } => {
             let p1 = root.join(expected);
             let p2 = root.join(actual);
             let img1 = image::open(&p1)?;
             let img2 = image::open(&p2)?;
-            let (_diff_img, stats) = scout_vision::visual_diff(&img1, &img2, !no_crop);
+            let (diff_img, stats) = scout_vision::visual_diff(&img1, &img2, !no_crop);
+            let written = match output {
+                Some(out) => {
+                    diff_img.save(root.join(out))?;
+                    format!("\n- Diff image: {}", out.display())
+                }
+                None => String::new(),
+            };
             Ok(format!(
-                "### Visual Regression Diff\n- Image A: {}\n- Image B: {}\n- Mismatched pixels: {}\n- Mismatch %: {:.2}%\n- Bounding box: {:?}",
-                expected.display(), actual.display(), stats.mismatched_pixels, stats.mismatch_percentage, stats.bounding_box
+                "### Visual Regression Diff\n- Image A: {}\n- Image B: {}\n- Mismatched pixels: {}\n- Mismatch %: {:.2}%\n- Bounding box: {:?}{}",
+                expected.display(), actual.display(), stats.mismatched_pixels, stats.mismatch_percentage, stats.bounding_box, written
             ))
         }
         VisionCmd::Keyframes { image, max_frames } => {
             let p = root.join(image);
-            let frames = vec![image::open(&p)?];
+            let frames = scout_vision::decode_frames(&p)?;
             let kfs = scout_vision::extract_keyframes(&frames, *max_frames);
-            Ok(format!("### Keyframes Extraction\n- Source: {}\n- Extracted keyframes: {}", image.display(), kfs.len()))
+            Ok(format!(
+                "### Keyframes Extraction\n- Source: {}\n- Frames decoded: {}\n- Extracted keyframes: {}",
+                image.display(),
+                frames.len(),
+                kfs.len()
+            ))
         }
     }
 }

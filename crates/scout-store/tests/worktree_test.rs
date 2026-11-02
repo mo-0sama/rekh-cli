@@ -44,7 +44,7 @@ fn test_worktree_resolves_store_to_main_tree() {
         .success());
 
     let canon_main = main_repo.canonicalize().unwrap();
-    let expected_store = canon_main.join(".scout");
+    let expected_store = canon_main.join(".rekh");
 
     // Test resolve_store_dir from worktree
     let resolved = resolve_store_dir(&worktree_dir);

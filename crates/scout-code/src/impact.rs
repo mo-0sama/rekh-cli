@@ -50,10 +50,9 @@ pub(crate) fn blast_grade(total_impact: usize) -> &'static str {
 /// Like [`analyze_impact`], then (with the `lsp` feature and an installed language server)
 /// replaces the name-matched direct callers with exact ones. Without the feature, or when the
 /// server is missing, slow, or fails, this is exactly [`analyze_impact`].
-#[allow(unused_variables)]
 pub fn analyze_impact_precise(
     conn: &Connection,
-    root: &std::path::Path,
+    _root: &std::path::Path,
     target: &str,
     max_depth: usize,
     min_confidence: f64,

@@ -274,7 +274,7 @@ fn format_value_preview(path: &str, val: &Value, redact: bool) -> String {
         Value::String(_) if redact && is_sensitive_path(path) => "\"<redacted>\"".to_string(),
         Value::String(s) => {
             let s = if redact {
-                scout_pack::redact::redact_secrets(s)
+                scout_pack::redactor::redact_secrets(s)
             } else {
                 s.clone()
             };

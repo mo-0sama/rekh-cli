@@ -49,7 +49,7 @@ fn test_runbook_auto_harvesting_end_to_end() {
         .unwrap()
         .parent()
         .unwrap()
-        .join("target/release/scout");
+        .join("target/release/rekh");
 
     let scout_bin_path = if scout_bin.exists() {
         scout_bin
@@ -59,7 +59,7 @@ fn test_runbook_auto_harvesting_end_to_end() {
             .unwrap()
             .parent()
             .unwrap()
-            .join("target/debug/scout")
+            .join("target/debug/rekh")
     };
 
     let sid = "runbook_e2e_session_test";
@@ -69,7 +69,7 @@ fn test_runbook_auto_harvesting_end_to_end() {
         .args(["brief", "fix the build", "--session", sid])
         .current_dir(td)
         .output()
-        .expect("scout brief failed");
+        .expect("rekh brief failed");
     let stdout1 = String::from_utf8_lossy(&out1.stdout);
     assert!(
         !stdout1.contains("Historical Fixes & Runbooks"),
@@ -86,7 +86,7 @@ fn test_runbook_auto_harvesting_end_to_end() {
         .args(["brief", "fix the build", "--session", sid])
         .current_dir(td)
         .output()
-        .expect("scout brief failed");
+        .expect("rekh brief failed");
     assert!(out2.status.success(), "Turn 2 should exit with 0");
 
     // Turn 3: Reintroduce error
@@ -99,7 +99,7 @@ fn test_runbook_auto_harvesting_end_to_end() {
         .args(["brief", "fix the build", "--session", sid])
         .current_dir(td)
         .output()
-        .expect("scout brief failed");
+        .expect("rekh brief failed");
     let stdout3 = String::from_utf8_lossy(&out3.stdout);
     assert!(
         stdout3.contains("Historical Fixes & Runbooks"),

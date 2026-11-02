@@ -3,7 +3,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn scout_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_scout")
+    env!("CARGO_BIN_EXE_rekh")
 }
 
 #[test]
@@ -30,7 +30,7 @@ pub fn calculate_diff(a: i32, b: i32) -> i32 {
 
     let session = "gain-test-session";
 
-    // Command 1: scout data
+    // Command 1: rekh data
     let out1 = Command::new(scout_bin())
         .args([
             "--root",
@@ -42,7 +42,7 @@ pub fn calculate_diff(a: i32, b: i32) -> i32 {
         .expect("data failed");
     assert!(out1.status.success());
 
-    // Command 2: scout read
+    // Command 2: rekh read
     let out2 = Command::new(scout_bin())
         .args([
             "--root",
@@ -56,7 +56,7 @@ pub fn calculate_diff(a: i32, b: i32) -> i32 {
         .expect("read failed");
     assert!(out2.status.success());
 
-    // Command 3: scout read again (dedup unchanged)
+    // Command 3: rekh read again (dedup unchanged)
     let out3 = Command::new(scout_bin())
         .args([
             "--root",

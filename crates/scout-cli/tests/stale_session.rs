@@ -31,7 +31,7 @@ fn delta_is_refused_against_a_pre_delta_session_record() {
             .unwrap();
     }
 
-    let out = Command::new(env!("CARGO_BIN_EXE_scout"))
+    let out = Command::new(env!("CARGO_BIN_EXE_rekh"))
         .args([
             "--root",
             root.to_str().unwrap(),

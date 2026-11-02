@@ -1,18 +1,18 @@
-# Scout
+# rekh
 
-Scout is a deterministic command-line tool (`scout`) that does the mechanical work
+rekh is a deterministic command-line tool (`rekh`) that does the mechanical work
 for an LLM coding agent: it runs commands, parses their errors, searches and maps
 code, fetches web docs, and keeps memories, then returns compact output that fits a
-token budget. It runs as a one-shot CLI, an interactive REPL (`scout repl`), and an MCP
-server (`scout mcp`).
+token budget. It runs as a one-shot CLI, an interactive REPL (`rekh repl`), and an MCP
+server (`rekh mcp`).
 
 **Platforms:** Linux and macOS. Windows is not supported yet: the daemon uses Unix sockets.
 
 ## Build and install
 
 ```bash
-cargo build --release          # binary: target/release/scout
-cargo install --path crates/scout-cli   # or install `scout` onto your PATH
+cargo build --release          # binary: target/release/rekh
+cargo install --path crates/scout-cli   # or install `rekh` onto your PATH
 ```
 
 ### Optional features
@@ -21,7 +21,7 @@ cargo install --path crates/scout-cli   # or install `scout` onto your PATH
 | --- | --- | --- |
 | `cpp` | C++ parsing (symbols, outline, slice, contracts) | +3.45 MB |
 | `kotlin` | Kotlin parsing | +3.47 MB |
-| `lsp` | Exact callers in `scout impact` from an installed language server | none when off |
+| `lsp` | Exact callers in `rekh impact` from an installed language server | none when off |
 
 ```bash
 cargo build --release -p scout-cli --features cpp,kotlin,lsp
@@ -31,11 +31,11 @@ Release binaries are built with `cpp,kotlin`. The default build is 37,011,744 by
 
 ### Automated install
 
-`install.sh` downloads a release archive, verifies its SHA-256, and installs `scout`. It has no
+`install.sh` downloads a release archive, verifies its SHA-256, and installs `rekh`. It has no
 default repository: set `REPO` to the GitHub `owner/name` that publishes your releases.
 
 ```bash
-REPO=OWNER/scout sh install.sh     # replace OWNER; INSTALL_DIR defaults to /usr/local/bin
+REPO=OWNER/rekh sh install.sh     # replace OWNER; INSTALL_DIR defaults to /usr/local/bin
 ```
 
 ### Cutting a release
@@ -67,7 +67,7 @@ These work on every command:
 | Option | Description |
 | --- | --- |
 | `--root <ROOT>` | Workspace root. Default: nearest git root above the current directory. |
-| `--store <STORE>` | Custom `.scout` store directory. Also settable with `SCOUT_STORE`. |
+| `--store <STORE>` | Custom `.rekh` store directory. Also settable with `REKH_STORE`. |
 | `--json` | Machine-readable JSON output. |
 | `--json-fields <a,b,...>` | Only emit the listed JSON fields. Default: `all`. |
 | `--pretty` | Indent `--json` output. Default is compact, which costs fewer tokens. |
@@ -76,24 +76,28 @@ These work on every command:
 
 ## Where state lives
 
-- **Store:** `.scout/` in the workspace root holds the file index, cached command
+> **Renamed from `scout`.** The binary is `rekh`; crates keep their `scout-*` names. Every
+> `REKH_*` variable falls back to the old `SCOUT_*` name, and an existing `.scout/` state
+> directory (workspace or `~`) keeps being used until a `.rekh/` exists. No migration step is required.
+
+- **Store:** `.rekh/` in the workspace root holds the file index, cached command
   results, memories, and content-addressed (zstd) output blobs. It is git-ignored.
-- **Worktrees:** a git worktree resolves to the main repository's `.scout/`.
+- **Worktrees:** a git worktree resolves to the main repository's `.rekh/`.
 - **Environment variables:**
-  - `SCOUT_STORE`: store directory override.
-  - `SCOUT_HOME`: parent directory for a store (`<SCOUT_HOME>/.scout`).
-  - `SCOUT_SESSION`: default session ID for `run`, `test`, `brief`, `repl`, and `recipe run`.
-  - `SCOUT_SEARXNG_URL`: SearXNG instance for `web search`.
-  - `SCOUT_BRAVE_API_KEY`: Brave Search API key for `web search`.
+  - `REKH_STORE`: store directory override.
+  - `REKH_HOME`: parent directory for a store (`<REKH_HOME>/.rekh`).
+  - `REKH_SESSION`: default session ID for `run`, `test`, `brief`, `repl`, and `recipe run`.
+  - `REKH_SEARXNG_URL`: SearXNG instance for `web search`.
+  - `REKH_BRAVE_API_KEY`: Brave Search API key for `web search`.
 
 ## Configuration and ignore files
 
-- **`scout.toml`**: placed in the workspace root. Supports:
+- **`rekh.toml`** (legacy `scout.toml` still read): placed in the workspace root. Supports:
   - `[budgets]`: per-command token budgets (`run`, `test`, `brief`, `pack`, `search`, `map`, `recall`, `repl`, `eval`, `impact`).
   - `[recipes] dirs = [...]`: additional directories containing custom recipe `.toml` files.
   - `[index] ignore = [...]`: patterns to ignore during file indexing and code search.
-- **`.scoutignore`**: uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
-- **Precedence**: CLI flag > environment variable (`SCOUT_BUDGET_<CMD>` or `SCOUT_BUDGET`) > `scout.toml` > built-in default.
+- **`.rekhignore`** (legacy `.scoutignore` still honoured): uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
+- **Precedence**: CLI flag > environment variable (`REKH_BUDGET_<CMD>` or `REKH_BUDGET`) > `rekh.toml` > built-in default.
 
 ## Supported languages
 
@@ -105,13 +109,13 @@ Symbols, repo map, outline, skeletons, contracts, and program slicing:
 | C++ | `--features cpp` |
 | Kotlin | `--features kotlin` |
 
-`scout doctor` lists the grammars in your build.
+`rekh doctor` lists the grammars in your build.
 
 ## Commands
 
 ### Run and test
 
-**`scout run <command...>`** runs a shell command and reports parsed errors, failing
+**`rekh run <command...>`** runs a shell command and reports parsed errors, failing
 tests, and a short summary instead of raw output.
 
 | Option | Default | Description |
@@ -123,7 +127,7 @@ tests, and a short summary instead of raw output.
 | `--allow-unsafe` | off | Skip the destructive-command guard. |
 | `--session <ID>` | | Session for turn tracking, runbooks, and delta diagnostics (highlights new/fixed errors and collapses unchanged failures across turns). |
 
-The exit status mirrors the command's status (so `scout run cargo test && ...` works).
+The exit status mirrors the command's status (so `rekh run cargo test && ...` works).
 A timeout exits with `124`, like `timeout(1)`.
 
 Parsers recognize: `cargo`, ORM tools, `dotnet`, `docker`, `terraform`, JVM build tools,
@@ -136,7 +140,7 @@ diagnostics into **New**, **Fixed**, and collapses unchanged failures into
 `Still failing: N unchanged diagnostic(s)`, saving substantial token budget during
 iterative debug loops.
 
-**`scout test [args...]`** auto-detects the project's test runner (`cargo test`,
+**`rekh test [args...]`** auto-detects the project's test runner (`cargo test`,
 `dotnet test`, `pytest`, and others) and forwards extra arguments to it. It accepts
 the same options as `run`.
 
@@ -156,7 +160,7 @@ This is a last-line guard, not a sandbox.
 
 ### Briefs
 
-**`scout brief <task>`** gathers everything relevant to a task and emits one
+**`rekh brief <task>`** gathers everything relevant to a task and emits one
 token-budgeted Brief for an LLM.
 
 | Option | Default | Description |
@@ -172,13 +176,13 @@ token-budgeted Brief for an LLM.
 
 ### Text tools
 
-**`scout pack [FILE]`** compresses a file or stdin to fit a token budget.
+**`rekh pack [FILE]`** compresses a file or stdin to fit a token budget.
 Options: `--budget` (default `1000`), `--redact-secrets` (removes API keys, private
 certificates, JWTs, AWS credentials, and passwords).
 
-**`scout tokens [FILE]`** counts o200k tokens in a file or stdin.
+**`rekh tokens [FILE]`** counts o200k tokens in a file or stdin.
 
-**`scout expand <HANDLE>`** prints the full content behind an expand handle such as
+**`rekh expand <HANDLE>`** prints the full content behind an expand handle such as
 `h:9cd6ccec7e6b`, which Briefs emit in place of large outputs.
 
 | Option | Description |
@@ -187,20 +191,20 @@ certificates, JWTs, AWS credentials, and passwords).
 | `--grep <REGEX>` | Only matching lines, with line numbers. |
 | `--session <ID>` | Session identifier for turn tracking and read deduplication (`unchanged since turn N [h:...]`). |
 
-**`scout web fetch <URL>`** fetches a page and extracts clean Markdown, reduced to a
+**`rekh web fetch <URL>`** fetches a page and extracts clean Markdown, reduced to a
 budget. Options: `--query <Q>` to focus the extraction, `--budget` (default `1200`).
 
-**`scout web search <QUERY>`** searches with a privacy-respecting provider (SearXNG or
+**`rekh web search <QUERY>`** searches with a privacy-respecting provider (SearXNG or
 Brave; see environment variables) and fetches the top results.
 Options: `--fetch <N>` (default `3`), `--budget` (default `2000`).
 
 ### Data, files, changes, and questions
 
 These four commands exist to send an LLM less: they read large inputs, pick the cheapest faithful
-view, and say how much was left out. All of them have MCP tools (`scout_data`, `scout_read`,
-`scout_changes`, `scout_ask`).
+view, and say how much was left out. All of them have MCP tools (`rekh_data`, `rekh_read`,
+`rekh_changes`, `rekh_ask`).
 
-**`scout data [FILE]`** reads JSON, NDJSON, CSV or TSV from a file or stdin. The format is detected
+**`rekh data [FILE]`** reads JSON, NDJSON, CSV or TSV from a file or stdin. The format is detected
 from the content, not the extension.
 
 | Option | Description |
@@ -213,7 +217,7 @@ from the content, not the extension.
 | `--budget <N>` | Token budget (default `1500`). |
 | `--no-redact` | Skip secret redaction (on by default). |
 
-**`scout data diff <A> <B>`** diffs two structured files (`.json`, `.toml`, `.yaml`, `.csv`, `.tsv`) structurally:
+**`rekh data diff <A> <B>`** diffs two structured files (`.json`, `.toml`, `.yaml`, `.csv`, `.tsv`) structurally:
 it matches objects by key path or record ID (`id`, `key`, `name`, `uuid`), and prints granular additions (`+`),
 modifications (`~`), and deletions (`-`) with an expand handle for the full diff.
 
@@ -221,7 +225,7 @@ TOON (Token-Oriented Object Notation) writes a uniform array of objects as a hea
 per element, so field names are paid for once: `users[2]{id,name}:` then `1,Ada` and `2,Bob`. Which
 encoding wins depends on the data, so `auto` measures instead of assuming; flat uniform data usually
 ends up as CSV or TOON, deeply nested data as compact JSON.
-When the result still exceeds the budget Scout keeps the head and tail rows, **anomalous** rows (rare
+When the result still exceeds the budget rekh keeps the head and tail rows, **anomalous** rows (rare
 values, missing keys, numeric outliers), and one representative per near-duplicate cluster, then
 says `… N of M rows omitted`. Repeated long strings become `$1` references with a legend. Where rows were
 left out, an expand handle for the full input is printed. Input that is not structured falls back to
@@ -232,11 +236,11 @@ Query subset: paths `.a.b`, `.a[0]`, `.a[-1]`, `.a[]`, `.a[2:5]`, `.["odd key"]`
 `map(...)`, `{id, n: .a.b}`, `length`, `keys`, `first`, `last`, `reverse`, `sort_by(.f)`, `count_by(.f)`,
 `limit(N)`, chained with `|`. It is not full jq.
 
-**`scout read <PATH>`** reads a file the cheapest faithful way, chosen by content:
+**`rekh read <PATH>`** reads a file the cheapest faithful way, chosen by content:
 
 | Input | View |
 | --- | --- |
-| Code | Outline with expand handles (like `scout outline`). Delta diff when re-reading with `--session`. |
+| Code | Outline with expand handles (like `rekh outline`). Delta diff when re-reading with `--session`. |
 | OpenAPI / Swagger (JSON / YAML) | `METHOD /path → req schema / resp codes+schema` table, plus component list. |
 | SQL DDL / migrations | `table(col type [pk/fk→t.c], …)`. |
 | Protocol Buffers (`.proto`) | Messages, fields, services, and RPCs. |
@@ -255,7 +259,7 @@ inside the workspace root. When the output is smaller than the file, a `[full fi
 attached. A warning leads the output if the file contains bidirectional control characters
 (the "Trojan Source" trick that makes code display differently from how it runs).
 
-**`scout changes [--since REV]`** summarizes git changes with the noise taken out:
+**`rekh changes [--since REV]`** summarizes git changes with the noise taken out:
 lockfile churn becomes `serde 1.0.190 → 1.0.193`, `+ tokio 1.40.0`, `- oldpkg 0.1.0`; generated and vendored
 files collapse to one count line; files whose token stream is unchanged are listed as *formatting only*;
 a symbol deleted in one file and re-added in another is a *move*, not a delete plus an add; modified
@@ -264,7 +268,7 @@ symbols are ranked by signature change and caller count; untracked files are inc
 from the crate or top directory). The draft is a heuristic starting point, not a summary.
 Options: `--since <REV>` (default: working tree vs `HEAD`), `--budget` (default `1500`).
 
-**`scout ask <QUESTION>`** answers factual questions without calling an LLM:
+**`rekh ask <QUESTION>`** answers factual questions without calling an LLM:
 
 | Question | Source |
 | --- | --- |
@@ -282,11 +286,11 @@ instead of guessing. Reference counts are name-based, not type-resolved, so the 
 
 ### API, duplicates, and unused analysis
 
-- **`scout api <NAME> [--lang rust|ts|py]`**: Offline API lookup of signatures and doc comments from dependency sources already on disk: the Cargo registry (version taken from `Cargo.lock`), `node_modules` (installed version, with a warning when `package-lock.json` pins a different one) and virtualenv `site-packages` (version from `dist-info`). Public top-level items rank first. Package names are validated, symlinks are not followed, and only the resolved dependency directory is read (MCP tool: `scout_api`).
-- **`scout data diff <a> <b>`**: key-path diff of two JSON, NDJSON, CSV, TOML or YAML files. Values under secret-named keys (`password`, `token`, `api_key`, ...) are masked and long strings capped; pass `--no-redact` **before** `diff` (`scout data --no-redact diff a b`) to see them.
-- **`scout dupes`**: Code duplication detection using tree-sitter leaf-token simhashing across function bodies (Hamming distance $\le$ 3, $\ge$ 8 lines).
-- **`scout unused`**: Lists public or exported symbols that have no references outside their own definition (excluding tests, main, trait impls, no_mangle). Matching is by name, so treat the list as candidates. Calls inside Rust macro arguments (`println!(..)`) are seen; other languages' macros are not.
-- **`scout gain [--session S] [--since DAYS]`**: Reports tokens raw versus sent per command, the handle expand rate, and the files re-read most often.
+- **`rekh api <NAME> [--lang rust|ts|py]`**: Offline API lookup of signatures and doc comments from dependency sources already on disk: the Cargo registry (version taken from `Cargo.lock`), `node_modules` (installed version, with a warning when `package-lock.json` pins a different one) and virtualenv `site-packages` (version from `dist-info`). Public top-level items rank first. Package names are validated, symlinks are not followed, and only the resolved dependency directory is read (MCP tool: `rekh_api`).
+- **`rekh data diff <a> <b>`**: key-path diff of two JSON, NDJSON, CSV, TOML or YAML files. Values under secret-named keys (`password`, `token`, `api_key`, ...) are masked and long strings capped; pass `--no-redact` **before** `diff` (`rekh data --no-redact diff a b`) to see them.
+- **`rekh dupes`**: Code duplication detection using tree-sitter leaf-token simhashing across function bodies (Hamming distance $\le$ 3, $\ge$ 8 lines).
+- **`rekh unused`**: Lists public or exported symbols that have no references outside their own definition (excluding tests, main, trait impls, no_mangle). Matching is by name, so treat the list as candidates. Calls inside Rust macro arguments (`println!(..)`) are seen; other languages' macros are not.
+- **`rekh gain [--session S] [--since DAYS]`**: Reports tokens raw versus sent per command, the handle expand rate, and the files re-read most often.
 - **`--cache-stable`**: Produces byte-deterministic cache-friendly outputs with volatile timing/turn metadata consolidated into the footer.
 
 #### Arabic and other non-Latin text
@@ -294,16 +298,16 @@ instead of guessing. Reference counts are name-based, not type-resolved, so the 
 Search, routing and reading handle Arabic. Text is normalized (diacritics and tatweel removed, alef
 forms, `ى`/`ي`, `ة`/`ه` folded, Arabic-Indic digits mapped to ASCII, presentation forms mapped to base
 letters), stemmed with a light stemmer, and Arabic stopwords are dropped, so `المكتبات`, `مكتبة` and
-`مُكْتَبَة` find each other in `scout search`. Other non-ASCII words (Cyrillic, accented Latin, CJK) are now
+`مُكْتَبَة` find each other in `rekh search`. Other non-ASCII words (Cyrillic, accented Latin, CJK) are now
 indexed too; they were skipped before. Indexes built by older versions are rebuilt automatically the next
-time `scout index` runs. Limits: the stemmer is a light affix stripper (no root extraction, no
+time `rekh index` runs. Limits: the stemmer is a light affix stripper (no root extraction, no
 dictionary); a comment outside any function is not indexed for code files (true for every language).
 
 ### Code index and search
 
-**`scout index`** updates or inspects the repository file index.
+**`rekh index`** updates or inspects the repository file index.
 
-**`scout search <QUERY>`** runs hybrid search: BM25 lexical, exact matching, and MMR
+**`rekh search <QUERY>`** runs hybrid search: BM25 lexical, exact matching, and MMR
 reranking.
 
 | Option | Default | Description |
@@ -316,75 +320,75 @@ reranking.
 | `--changed` | off | Only files with uncommitted changes (needs a git repo). |
 | `--since <REV>` | | Only files changed since `REV`, e.g. `HEAD~3` or `main` (needs a git repo). |
 
-**`scout map`** emits a PageRank repo map under a token budget.
+**`rekh map`** emits a PageRank repo map under a token budget.
 Options: `--budget` (default `2000`), `--focus <PATH>`, `--contracts`, `--scope`.
 
-**`scout outline <PATH>`** generates a signature-only outline for a file or directory with `[h:...]` expand handles per folded body (bodies stored in blob storage for instant `scout expand`). When given a directory, files are ranked by PageRank.
+**`rekh outline <PATH>`** generates a signature-only outline for a file or directory with `[h:...]` expand handles per folded body (bodies stored in blob storage for instant `rekh expand`). When given a directory, files are ranked by PageRank.
 Options: `--budget <N>` (default `1500`), `--session <ID>` (read deduplication across turns), `--json`.
 
-**`scout projects`** lists sub-projects detected in a multi-root workspace.
+**`rekh projects`** lists sub-projects detected in a multi-root workspace.
 
 ### Code analysis
 
-**`scout slice <FILE:LINE>`** computes a static program slice around a bug location.
+**`rekh slice <FILE:LINE>`** computes a static program slice around a bug location.
 Backward slices (default) show the lines that cause the value; `--forward` shows
 downstream dataflow. Options: `--var <NAME>` to slice on one variable, `--callers` to
 include one-hop caller sites.
 
-**`scout impact <SYMBOL|FILE>`** runs a transitive blast-radius analysis.
+**`rekh impact <SYMBOL|FILE>`** runs a transitive blast-radius analysis.
 Options: `--depth` (default `3`), `--budget` (default `1500`).
 Callers are matched by name, so unrelated functions with the same name can show up. A build with
 `--features lsp` asks an installed language server (`rust-analyzer`, `gopls`, `clangd`,
 `pyright-langserver`, `typescript-language-server`, ...) for the exact direct callers of a symbol and
 replaces the name matches with them. If no server is installed, or it fails or takes longer than 2 s
-(`SCOUT_LSP_TIMEOUT_MS`), the name-matched result is used unchanged. `SCOUT_LSP=0` turns it off and
-`SCOUT_LSP_CMD="prog args"` overrides the server command. Only direct callers are refined.
+(`REKH_LSP_TIMEOUT_MS`), the name-matched result is used unchanged. `REKH_LSP=0` turns it off and
+`REKH_LSP_CMD="prog args"` overrides the server command. Only direct callers are refined.
 
-**`scout diff [REV]`** computes a symbol-level git change summary (added, removed, and modified functions/types with caller counts from impact analysis) under a token budget. Defaults to working tree vs. `HEAD`.
+**`rekh diff [REV]`** computes a symbol-level git change summary (added, removed, and modified functions/types with caller counts from impact analysis) under a token budget. Defaults to working tree vs. `HEAD`.
 Options: `--budget <N>` (default `1200`), `--json`.
 
-**`scout history <SYMBOL|FILE:LINE>`** shows the git history of one symbol: the commits that touched
+**`rekh history <SYMBOL|FILE:LINE>`** shows the git history of one symbol: the commits that touched
 its line range, newest first, each with author, date, subject, and a short hunk (`git log -L`).
 Options: `--max-commits <N>` (default `10`), `--budget <N>` (default `1000`), `--json`. The line range
-comes from the index, so run `scout index` after editing files.
+comes from the index, so run `rekh index` after editing files.
 
-**`scout graph scc`** detects strongly connected components (Tarjan).
-**`scout graph cycles`** reports circular dependencies and a suggested topological order.
+**`rekh graph scc`** detects strongly connected components (Tarjan).
+**`rekh graph cycles`** reports circular dependencies and a suggested topological order.
 
-**`scout contracts <FILE|SYMBOL>`** lists symbolic contracts, panic sites, and guard
+**`rekh contracts <FILE|SYMBOL>`** lists symbolic contracts, panic sites, and guard
 annotations.
 
-**`scout regression [--trace <FILE>]`** correlates a failure (stack trace or log file
+**`rekh regression [--trace <FILE>]`** correlates a failure (stack trace or log file
 passed with `--trace`) with recent diffs to find likely culprits.
 
-**`scout patch apply <FILE> <DIFF>`** applies a unified diff or replacement hunk to a
+**`rekh patch apply <FILE> <DIFF>`** applies a unified diff or replacement hunk to a
 file, verifying scope.
 Options: `--validate-ast` (check syntax before writing), `--force` (apply even when the
 language grammar is unsupported).
 
-**`scout merge [FILE]`** performs a 3-way AST merge. It merges non-overlapping symbol
+**`rekh merge [FILE]`** performs a 3-way AST merge. It merges non-overlapping symbol
 additions and resolves git conflicts in place. Use `--base`, `--ours`, `--theirs` for an
 explicit 3-way merge, and `-o <OUTPUT>` to write elsewhere.
 
 ### Memory
 
-**`scout remember <CONTENT>`** stores a memory with automatic deduplication.
+**`rekh remember <CONTENT>`** stores a memory with automatic deduplication.
 Options: `--kind` (default `semantic`), `--importance` (default `1`), `--scope`
 (default `workspace`), `--tags a,b`, `--key <KEY>`.
 
-**`scout recall <QUERY>`** returns relevant memories, scored by BM25, recency, and
+**`rekh recall <QUERY>`** returns relevant memories, scored by BM25, recency, and
 importance. Options: `--limit` (default `8`), `--budget` (default `500`), `--scope`,
 `--kind`.
 
-**`scout memory consolidate`** merges old episodic memories into semantic ones and
+**`rekh memory consolidate`** merges old episodic memories into semantic ones and
 prunes dead entries.
 
 ### Recipes
 
-Recipes are declarative task pipelines. Scout routes free-text tasks to a recipe
+Recipes are declarative task pipelines. rekh routes free-text tasks to a recipe
 automatically.
 
-**`scout recipe list`** lists built-in, global, and workspace recipes:
+**`rekh recipe list`** lists built-in, global, and workspace recipes:
 
 | Recipe | Purpose |
 | --- | --- |
@@ -397,26 +401,26 @@ automatically.
 | `diagnose-tests` | Run tests, parse failures, extract failing code. |
 | `git-review` | Summarize the diff, review hunks, inspect touched symbols. |
 
-**`scout recipe run <NAME> [TASK]`** runs one recipe. Options: `--budget` (default
+**`rekh recipe run <NAME> [TASK]`** runs one recipe. Options: `--budget` (default
 `4000`), `--session <ID>`.
 
 ### Daemon, MCP, and evaluation
 
-**`scout daemon start [--foreground]`** starts the background daemon (in the
-background by default). **`scout daemon stop`** stops it. **`scout daemon status`**
+**`rekh daemon start [--foreground]`** starts the background daemon (in the
+background by default). **`rekh daemon stop`** stops it. **`rekh daemon status`**
 reports whether it is running.
 
-**`scout mcp`** runs Scout as a Model Context Protocol server over stdio (22 tools). Tool results carry
+**`rekh mcp`** runs rekh as a Model Context Protocol server over stdio (35 tools, `rekh_*`). Tool results carry
 the answer as text only. Clients that also want the JSON payload pass `"structured": true` in the tool
-arguments, or start the server with `SCOUT_MCP_STRUCTURED=1`; keeping it opt-in halves the payload
-(measured: 413 vs 845 tokens for a `scout_data` call).
+arguments, or start the server with `REKH_MCP_STRUCTURED=1`; keeping it opt-in halves the payload
+(measured: 413 vs 845 tokens for a `rekh_data` call).
 
-**`scout eval`** measures token savings and fact retention across tasks in a TOML
+**`rekh eval`** measures token savings and fact retention across tasks in a TOML
 file. Options: `--tasks <FILE>` (default `eval/tasks.toml`), `--budget` (default `2000`).
 The `eval/` directory also holds routing test sets (`routing*.toml`).
-Benchmark (`bash eval/bench.sh`, which needs `jq`, prints a per-task table of raw tokens vs Scout
+Benchmark (`bash eval/bench.sh`, which needs `jq`, prints a per-task table of raw tokens vs rekh
 tokens; `repomix` and `aider` are included when installed). Last run on this repository:
-- **Median token reduction:** 76% (raw files and command output vs Scout briefs)
+- **Median token reduction:** 76% (raw files and command output vs rekh briefs)
 - **Fact retention:** 14/15 tasks (`project-detection` misses its facts: a retrieval ranking gap)
 - **Routing accuracy:** 15/15 (100%) on the eval set; 23/30 (76.7%) on the frozen blind set
   `eval/routing_blind3.toml`
@@ -427,7 +431,7 @@ Data and file reading (`cargo test -p scout-cli --test eval_data -- --nocapture`
 one planted fact per case, budgets of 300 to 1200 tokens). The last column runs the previous line-based
 compressor at the same budget with the same fact check:
 
-| Case | Raw tokens | Scout tokens | Reduction | Planted fact kept | Old compressor keeps it |
+| Case | Raw tokens | rekh tokens | Reduction | Planted fact kept | Old compressor keeps it |
 | --- | ---: | ---: | ---: | --- | --- |
 | API JSON, 2500 records, pretty | 172024 | 1176 | 99.3% | yes | yes |
 | Same data, minified to one line | 94511 | 1176 | 98.8% | yes | no |
@@ -438,47 +442,47 @@ compressor at the same budget with the same fact check:
 | Java stack-trace log, 120 traces | 12120 | 233 | 98.1% | yes | yes |
 | API JSON, `--shape` | 172024 | 126 | 99.9% | yes | no |
 
-These reductions are budget-capped: Scout is fitting a budget and keeping the most informative rows, not
+These reductions are budget-capped: rekh is fitting a budget and keeping the most informative rows, not
 reproducing the file. They show that the key fact survives, not that nothing was dropped. The last row
 asks a different question (the schema), so the old compressor is not a fair comparison there.
 Routing accuracy on the frozen Arabic blind set `eval/routing_arabic.toml` is 23/30 (76.7%), up from
 4/30 (13.3%) before Arabic support.
 
-**`scout completions <bash|zsh|fish|powershell|elvish>`** generates shell completion scripts for the specified shell.
+**`rekh completions <bash|zsh|fish|powershell|elvish>`** generates shell completion scripts for the specified shell.
 
-**`scout man`** renders the troff man page for the scout CLI.
+**`rekh man`** renders the troff man page for the rekh CLI.
 
-**`scout doctor`** runs diagnostic health checks on workspace root, git availability, store path and size, index freshness (files indexed and age), daemon status, search API key presence, and supported tree-sitter grammars. Prints a one-line fix for each failing check and exits with code 1 on failure, 0 on success. Supports `--json`.
+**`rekh doctor`** runs diagnostic health checks on workspace root, git availability, store path and size, index freshness (files indexed and age), daemon status, search API key presence, and supported tree-sitter grammars. Prints a one-line fix for each failing check and exits with code 1 on failure, 0 on success. Supports `--json`.
 
-**`scout hook <install|uninstall|rewrite>`** manages a Claude Code `PreToolUse` hook for `Bash` that
-routes noisy build and test commands through `scout run --budget <N> -- <cmd>`.
-- `scout hook install [--claude-code] [--print] [--settings <PATH>] [--budget <N>] [--auto-allow]`:
+**`rekh hook <install|uninstall|rewrite>`** manages a Claude Code `PreToolUse` hook for `Bash` that
+routes noisy build and test commands through `rekh run --budget <N> -- <cmd>`.
+- `rekh hook install [--claude-code] [--print] [--settings <PATH>] [--budget <N>] [--auto-allow]`:
   adds the hook to `.claude/settings.json` (merging with your existing hooks; a settings file that is
   not valid JSON is refused, never overwritten). `--print` only shows the snippet.
-- `scout hook uninstall [--settings <PATH>]`: removes only Scout's entry. Settings you changed after
+- `rekh hook uninstall [--settings <PATH>]`: removes only rekh's entry. Settings you changed after
   installing are kept; if nothing else differs, the original file is restored byte for byte.
-- `scout hook rewrite [--budget <N>] [--auto-allow]`: the hook itself. It reads the `PreToolUse` JSON on
+- `rekh hook rewrite [--budget <N>] [--auto-allow]`: the hook itself. It reads the `PreToolUse` JSON on
   stdin and rewrites simple `cargo`, `dotnet`, `npm|pnpm|yarn`, `pytest`, `go`, `tsc`, `eslint`,
   `gradle`, `mvn` and `git status` commands (leading `VAR=value` assignments are kept). It also turns a
   plain `cat <file>` of a data, log or lock file (`.json .jsonl .ndjson .csv .tsv .log`, lockfiles) of at
-  least 16 KB inside the working directory into `scout read`; small files, flags, several arguments, globs
+  least 16 KB inside the working directory into `rekh read`; small files, flags, several arguments, globs
   and paths outside the working directory are left alone.
 
 The hook only ever **asks**: a rewritten command is returned with `permissionDecision: "ask"`, so Claude
 Code still confirms it. Everything else (other tools, interactive programs, pipes, `&&`/`;`, redirects,
-`$(...)`, anything not on the list, and anything starting with `scout`) gets no output at all, which
+`$(...)`, anything not on the list, and anything starting with `rekh`) gets no output at all, which
 leaves Claude Code's normal permission handling untouched. Pass `--auto-allow` to skip the prompt for
 rewritten commands only.
 
 ## Interactive shell (REPL)
 
 ```bash
-scout repl [--budget 4000] [--session <ID>]
+rekh repl [--budget 4000] [--session <ID>]
 ```
 
 The REPL keeps a session across turns and prints delta briefs, so repeated context is
-elided. The session ID defaults to `repl-<pid>` unless `--session` or `SCOUT_SESSION` is
-set. The prompt is `scout> `.
+elided. The session ID defaults to `repl-<pid>` unless `--session` or `REKH_SESSION` is
+set. The prompt is `rekh> `.
 
 ### REPL commands
 
@@ -496,13 +500,13 @@ set. The prompt is `scout> `.
 ## Output examples
 
 ```bash
-scout run cargo test                 # parsed failures and a summary, not raw output
-scout brief "fix the login bug" --run "cargo test" --budget 2000
-scout search "parse config" --limit 5 --json
-scout expand h:9cd6ccec7e6b --lines 40:80
-scout impact PaymentService --depth 2
-scout remember "Use tokio runtime for IO" --tags architecture --importance 3
-scout recall "runtime"
+rekh run cargo test                 # parsed failures and a summary, not raw output
+rekh brief "fix the login bug" --run "cargo test" --budget 2000
+rekh search "parse config" --limit 5 --json
+rekh expand h:9cd6ccec7e6b --lines 40:80
+rekh impact PaymentService --depth 2
+rekh remember "Use tokio runtime for IO" --tags architecture --importance 3
+rekh recall "runtime"
 ```
 
 ## Development

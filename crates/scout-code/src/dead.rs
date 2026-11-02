@@ -94,8 +94,14 @@ pub fn scan_dead_code(root: &Path) -> Result<DeadCodeReport> {
             let lang = Lang::from_path(path);
             if crate::get_language(lang).is_some() {
                 if let Ok(content) = fs::read_to_string(path) {
-                    let rel_path = path.strip_prefix(root).unwrap_or(path).to_string_lossy().to_string();
-                    if let Ok(extracted) = crate::symbols::extract_symbols(&rel_path, &content, lang) {
+                    let rel_path = path
+                        .strip_prefix(root)
+                        .unwrap_or(path)
+                        .to_string_lossy()
+                        .to_string();
+                    if let Ok(extracted) =
+                        crate::symbols::extract_symbols(&rel_path, &content, lang)
+                    {
                         for s in &extracted.symbols {
                             all_defined_names.insert(s.name.clone());
                             let byte_length = s.line_end.saturating_sub(s.line_start) as usize + 1;
@@ -113,20 +119,30 @@ pub fn scan_dead_code(root: &Path) -> Result<DeadCodeReport> {
                                 || s.name == "run"
                                 || s.name.starts_with("test_")
                                 || (rel_path.ends_with("lib.rs") && s.signature.starts_with("pub"))
-                                || (rel_path.ends_with("index.ts") && s.signature.starts_with("export"));
+                                || (rel_path.ends_with("index.ts")
+                                    && s.signature.starts_with("export"));
 
                             if is_entrypoint {
                                 live_frontier.push_back(s.name.clone());
                             }
 
-                            symbols_by_name.entry(s.name.clone()).or_default().push(dead_sym);
+                            symbols_by_name
+                                .entry(s.name.clone())
+                                .or_default()
+                                .push(dead_sym);
                         }
 
                         // Map references within symbol boundaries as outgoing call graph edges
                         for s in &extracted.symbols {
                             for r in &extracted.refs {
-                                if r.line >= s.line_start && r.line <= s.line_end && r.name != s.name {
-                                    call_graph.entry(s.name.clone()).or_default().insert(r.name.clone());
+                                if r.line >= s.line_start
+                                    && r.line <= s.line_end
+                                    && r.name != s.name
+                                {
+                                    call_graph
+                                        .entry(s.name.clone())
+                                        .or_default()
+                                        .insert(r.name.clone());
                                 }
                             }
                         }
@@ -164,7 +180,11 @@ pub fn scan_dead_code(root: &Path) -> Result<DeadCodeReport> {
     }
 
     // Sort dead symbols by path and line_start for deterministic reporting
-    dead_symbols.sort_by(|a, b| a.path.cmp(&b.path).then_with(|| a.line_start.cmp(&b.line_start)));
+    dead_symbols.sort_by(|a, b| {
+        a.path
+            .cmp(&b.path)
+            .then_with(|| a.line_start.cmp(&b.line_start))
+    });
 
     let dead_dependencies = audit_unused_dependencies(root);
 
@@ -177,56 +197,166 @@ pub fn scan_dead_code(root: &Path) -> Result<DeadCodeReport> {
     })
 }
 
-fn audit_unused_dependencies(root: &Path) -> Vec<DeadDependency> {
-    let mut dead = Vec::new();
-    let mut cargo_files = Vec::new();
+/// Concatenated text of every file under `root` (gitignore-aware) whose extension is in `exts`.
+fn source_corpus(root: &Path, exts: &[&str]) -> String {
+    let mut corpus = String::new();
+    for entry in WalkBuilder::new(root).git_ignore(true).build().flatten() {
+        let path = entry.path();
+        if path.is_file()
+            && path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| exts.contains(&e))
+        {
+            if let Ok(code) = fs::read_to_string(path) {
+                corpus.push_str(&code);
+                corpus.push('\n');
+            }
+        }
+    }
+    corpus
+}
 
-    let walker = WalkBuilder::new(root)
+fn rel(root: &Path, p: &Path) -> String {
+    p.strip_prefix(root)
+        .unwrap_or(p)
+        .to_string_lossy()
+        .to_string()
+}
+
+/// Dormant dependencies across Cargo (`Cargo.toml`), npm (`package.json`) and NuGet (`*.csproj`).
+fn audit_unused_dependencies(root: &Path) -> Vec<DeadDependency> {
+    let mut cargo_files = Vec::new();
+    let mut package_jsons = Vec::new();
+    let mut csprojs = Vec::new();
+    for entry in WalkBuilder::new(root)
         .hidden(false)
         .git_ignore(true)
-        .build();
-
-    for entry in walker.flatten() {
+        .build()
+        .flatten()
+    {
         let p = entry.path();
-        if p.is_file() && p.file_name().is_some_and(|f| f == "Cargo.toml") {
-            cargo_files.push(p.to_path_buf());
+        if !p.is_file() || p.components().any(|c| c.as_os_str() == "node_modules") {
+            continue;
+        }
+        match p.file_name().and_then(|f| f.to_str()) {
+            Some("Cargo.toml") => cargo_files.push(p.to_path_buf()),
+            Some("package.json") => package_jsons.push(p.to_path_buf()),
+            Some(n) if n.ends_with(".csproj") => csprojs.push(p.to_path_buf()),
+            _ => {}
         }
     }
 
-    for cargo_toml in cargo_files {
-        if let Ok(manifest_content) = fs::read_to_string(&cargo_toml) {
-            if let Ok(toml::Value::Table(parsed)) = manifest_content.parse::<toml::Value>() {
-                if let Some(toml::Value::Table(deps)) = parsed.get("dependencies") {
-                    for dep_name in deps.keys() {
-                        let normalized = dep_name.replace('-', "_");
-                        let code_walker = WalkBuilder::new(root).git_ignore(true).build();
-                        let mut found = false;
-                        for entry in code_walker.flatten() {
-                            let path = entry.path();
-                            if path.is_file() && path.extension().is_some_and(|e| e == "rs") && path != cargo_toml {
-                                if let Ok(code) = fs::read_to_string(path) {
-                                    if code.contains(&format!("use {};", normalized))
-                                        || code.contains(&format!("use {}::", normalized))
-                                        || code.contains(&format!("extern crate {};", normalized))
-                                        || code.contains(&format!("{}::", normalized))
-                                    {
-                                        found = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        if !found && dep_name != "scout-core" && dep_name != "scout-store" && dep_name != "anyhow" {
-                            dead.push(DeadDependency {
-                                manifest_path: cargo_toml.strip_prefix(root).unwrap_or(&cargo_toml).to_string_lossy().to_string(),
-                                package_name: dep_name.clone(),
-                            });
-                        }
-                    }
+    let mut dead = Vec::new();
+
+    if !cargo_files.is_empty() {
+        let corpus = source_corpus(root, &["rs"]);
+        for cargo_toml in cargo_files {
+            let Ok(manifest) = fs::read_to_string(&cargo_toml) else {
+                continue;
+            };
+            let Ok(toml::Value::Table(parsed)) = manifest.parse::<toml::Value>() else {
+                continue;
+            };
+            let Some(toml::Value::Table(deps)) = parsed.get("dependencies") else {
+                continue;
+            };
+            for (dep_name, spec) in deps {
+                // `package = "real-name"` renames: the import uses the key, but check both.
+                let real = spec
+                    .get("package")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or(dep_name);
+                let used = [dep_name.as_str(), real].iter().any(|n| {
+                    let norm = n.replace('-', "_");
+                    corpus.contains(&format!("use {norm};"))
+                        || corpus.contains(&format!("use {norm}::"))
+                        || corpus.contains(&format!("extern crate {norm};"))
+                        || corpus.contains(&format!("{norm}::"))
+                        || corpus.contains(&format!("{norm}!"))
+                });
+                if !used {
+                    dead.push(DeadDependency {
+                        manifest_path: rel(root, &cargo_toml),
+                        package_name: dep_name.clone(),
+                    });
                 }
             }
         }
     }
+
+    if !package_jsons.is_empty() {
+        let corpus = source_corpus(
+            root,
+            &["js", "jsx", "mjs", "cjs", "ts", "tsx", "vue", "svelte"],
+        );
+        for pj in package_jsons {
+            let Ok(text) = fs::read_to_string(&pj) else {
+                continue;
+            };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+                continue;
+            };
+            let Some(deps) = v.get("dependencies").and_then(|d| d.as_object()) else {
+                continue;
+            };
+            for name in deps.keys() {
+                if name.starts_with("@types/") {
+                    continue;
+                }
+                let used = ["'", "\"", "`"].iter().any(|q| {
+                    corpus.contains(&format!("{q}{name}{q}"))
+                        || corpus.contains(&format!("{q}{name}/"))
+                });
+                if !used {
+                    dead.push(DeadDependency {
+                        manifest_path: rel(root, &pj),
+                        package_name: name.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    if !csprojs.is_empty() {
+        let corpus = source_corpus(root, &["cs", "cshtml", "razor"]);
+        let usings: Vec<&str> = corpus
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("using "))
+            .map(|u| u.trim_end_matches(';').trim())
+            .collect();
+        let build_only = [
+            "Analyzers",
+            "Test.Sdk",
+            "coverlet",
+            ".runner",
+            "SourceLink",
+            "StyleCop",
+            "Roslynator",
+        ];
+        let re = regex::Regex::new(r#"<PackageReference\s+[^>]*?Include="([^"]+)""#).unwrap();
+        for cs in csprojs {
+            let Ok(text) = fs::read_to_string(&cs) else {
+                continue;
+            };
+            for c in re.captures_iter(&text) {
+                let id = &c[1];
+                if build_only.iter().any(|b| id.contains(b)) {
+                    continue;
+                }
+                let used = usings.iter().any(|u| {
+                    u.starts_with(id) || (id.starts_with(u) && u.matches('.').count() >= 1)
+                }) || corpus.contains(&format!("{id}."));
+                if !used {
+                    dead.push(DeadDependency {
+                        manifest_path: rel(root, &cs),
+                        package_name: id.to_string(),
+                    });
+                }
+            }
+        }
+    }
+
     dead
 }
 
@@ -270,7 +400,10 @@ pub fn clean_dead_code(root: &Path) -> Result<DeadCodeReport> {
                 let end_line_idx = s.line_end;
 
                 let start_byte = line_starts.get(start_line_idx).copied().unwrap_or(0);
-                let end_byte = line_starts.get(end_line_idx).copied().unwrap_or(content.len());
+                let end_byte = line_starts
+                    .get(end_line_idx)
+                    .copied()
+                    .unwrap_or(content.len());
 
                 if start_byte < end_byte && end_byte <= content.len() {
                     edits.push(crate::morph::TextEdit {
@@ -352,7 +485,8 @@ fn orphan_helper() {
     println!("orphan");
 }
 "#,
-        ).unwrap();
+        )
+        .unwrap();
 
         let report = scan_dead_code(root).unwrap();
         let dead_names: Vec<String> = report.dead_symbols.into_iter().map(|s| s.name).collect();
@@ -360,5 +494,40 @@ fn orphan_helper() {
         assert!(dead_names.contains(&"orphan_helper".to_string()));
         assert!(!dead_names.contains(&"live_fn".to_string()));
         assert!(!dead_names.contains(&"live_helper".to_string()));
+    }
+
+    #[test]
+    fn test_unused_dependencies_across_ecosystems() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        fs::write(
+            r.join("Cargo.toml"),
+            "[package]\nname=\"x\"\nversion=\"0.1.0\"\n[dependencies]\nserde=\"1\"\nghostcrate=\"1\"\n",
+        )
+        .unwrap();
+        fs::create_dir_all(r.join("src")).unwrap();
+        fs::write(
+            r.join("src/main.rs"),
+            "use serde::Serialize;\nfn main() {}\n",
+        )
+        .unwrap();
+        fs::write(
+            r.join("package.json"),
+            r#"{"dependencies":{"left-pad":"1","ghost-npm":"1","@types/node":"1"}}"#,
+        )
+        .unwrap();
+        fs::write(r.join("a.ts"), "import pad from 'left-pad';\n").unwrap();
+        fs::write(
+            r.join("a.csproj"),
+            r#"<Project><ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13" /><PackageReference Include="Ghost.Pkg" Version="1" /><PackageReference Include="coverlet.collector" Version="1" /></ItemGroup></Project>"#,
+        )
+        .unwrap();
+        fs::write(r.join("a.cs"), "using Newtonsoft.Json;\nclass A {}\n").unwrap();
+        let mut names: Vec<String> = audit_unused_dependencies(r)
+            .into_iter()
+            .map(|d| d.package_name)
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["Ghost.Pkg", "ghost-npm", "ghostcrate"]);
     }
 }

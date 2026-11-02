@@ -16,7 +16,6 @@ pub use tokenizer::{split_identifier, CodeTokenizer};
 
 use anyhow::Result;
 use scout_core::Item;
-use scout_pack::budget::select;
 use scout_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -94,7 +93,7 @@ pub fn search_with_components_filtered(
     scope: Option<&str>,
     file_filter: Option<&HashSet<PathBuf>>,
 ) -> Result<SearchResult> {
-    let trace = std::env::var("SCOUT_TRACE").is_ok();
+    let trace = scout_core::paths::env_var("SCOUT_TRACE").is_ok();
     let started = Instant::now();
     let mut hit_lists = Vec::new();
     let mut lex_files = Vec::new();
@@ -108,9 +107,11 @@ pub fn search_with_components_filtered(
     // Load .scoutignore and scout.toml [index] ignore patterns
     let config = scout_core::ScoutConfig::load(root);
     let mut builder_ig = ignore::gitignore::GitignoreBuilder::new(root);
-    let scoutignore_path = root.join(".scoutignore");
-    if scoutignore_path.exists() {
-        let _ = builder_ig.add(&scoutignore_path);
+    for name in [".scoutignore", ".rekhignore"] {
+        let p = root.join(name);
+        if p.exists() {
+            let _ = builder_ig.add(&p);
+        }
     }
     for pat in &config.index.ignore {
         let _ = builder_ig.add_line(None, pat);
@@ -148,7 +149,7 @@ pub fn search_with_components_filtered(
     }
     if trace {
         eprintln!(
-            "[SCOUT_TRACE] lexical search: {:.2}ms",
+            "[REKH_TRACE] lexical search: {:.2}ms",
             t_lex.elapsed().as_secs_f64() * 1000.0
         );
     }
@@ -187,7 +188,7 @@ pub fn search_with_components_filtered(
     }
     if trace {
         eprintln!(
-            "[SCOUT_TRACE] exact search: {:.2}ms",
+            "[REKH_TRACE] exact search: {:.2}ms",
             t_exact.elapsed().as_secs_f64() * 1000.0
         );
     }
@@ -211,7 +212,7 @@ pub fn search_with_components_filtered(
     }
     if trace {
         eprintln!(
-            "[SCOUT_TRACE] fuse & rerank: {:.2}ms",
+            "[REKH_TRACE] fuse & rerank: {:.2}ms",
             t_fuse.elapsed().as_secs_f64() * 1000.0
         );
     }
@@ -230,7 +231,7 @@ pub fn search_with_components_filtered(
     }
     if trace {
         eprintln!(
-            "[SCOUT_TRACE] format candidates: {:.2}ms",
+            "[REKH_TRACE] format candidates: {:.2}ms",
             t_fmt.elapsed().as_secs_f64() * 1000.0
         );
     }
@@ -246,7 +247,8 @@ pub fn search_with_components_filtered(
         })
         .collect();
     let raw_tokens: usize = candidates.iter().map(|c| c.tokens).sum();
-    let keep = select(&candidates, budget);
+    let texts: Vec<&str> = items.iter().map(|it| it.text.as_str()).collect();
+    let keep = scout_pack::select_diverse(&candidates, &texts, budget);
     let packed_tokens: usize = candidates
         .iter()
         .zip(keep.iter())
@@ -256,7 +258,7 @@ pub fn search_with_components_filtered(
     items.retain(|_| flags.next().unwrap_or(false));
     if trace {
         eprintln!(
-            "[SCOUT_TRACE] budget packing: {:.2}ms",
+            "[REKH_TRACE] budget packing: {:.2}ms",
             t_pack.elapsed().as_secs_f64() * 1000.0
         );
     }
@@ -314,12 +316,12 @@ pub fn search_filtered(
             });
         }
     }
-    let trace = std::env::var("SCOUT_TRACE").is_ok();
+    let trace = scout_core::paths::env_var("SCOUT_TRACE").is_ok();
     let t0 = Instant::now();
     let store = Store::open(root)?;
     if trace {
         eprintln!(
-            "[SCOUT_TRACE] Store::open: {:.2}ms",
+            "[REKH_TRACE] Store::open: {:.2}ms",
             t0.elapsed().as_secs_f64() * 1000.0
         );
     }
@@ -327,7 +329,7 @@ pub fn search_filtered(
     let lexical = LexicalIndex::open_or_create(root)?;
     if trace {
         eprintln!(
-            "[SCOUT_TRACE] LexicalIndex::open_or_create: {:.2}ms",
+            "[REKH_TRACE] LexicalIndex::open_or_create: {:.2}ms",
             t1.elapsed().as_secs_f64() * 1000.0
         );
     }

@@ -241,7 +241,12 @@ pub fn check_state_oscillation(
                AND git_diff_hash = ?3
                AND error_signature_hash = ?4
              ORDER BY turn_seq DESC LIMIT 1",
-            params![session_id, prior_turn_threshold as i64, git_diff_hash, error_signature_hash],
+            params![
+                session_id,
+                prior_turn_threshold as i64,
+                git_diff_hash,
+                error_signature_hash
+            ],
             |r| r.get(0),
         )
         .optional()?;

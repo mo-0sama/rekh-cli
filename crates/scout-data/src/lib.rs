@@ -8,6 +8,7 @@ pub mod db;
 pub mod diff;
 pub mod env;
 pub mod hotspot;
+pub mod orm_schema;
 pub mod parse;
 pub mod query;
 pub mod sample;

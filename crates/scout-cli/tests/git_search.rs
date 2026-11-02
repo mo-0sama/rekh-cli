@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn scout_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_scout")
+    env!("CARGO_BIN_EXE_rekh")
 }
 
 fn git(root: &Path, args: &[&str]) {
@@ -45,7 +45,7 @@ fn search(root: &Path, extra: &[&str]) -> (bool, String, String) {
         .args(&args)
         .env("SCOUT_STORE", root.join(".scout"))
         .output()
-        .expect("scout search");
+        .expect("rekh search");
     (
         out.status.success(),
         String::from_utf8_lossy(&out.stdout).into_owned(),

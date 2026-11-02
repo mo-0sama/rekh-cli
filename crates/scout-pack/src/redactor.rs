@@ -109,17 +109,35 @@ impl AhoRedactor {
                     kind: AnchorKind::SlackToken,
                 });
             }
-            for prefix in &["sk_live_", "pk_live_", "rk_live_", "sk_test_", "pk_test_", "sk-proj-", "sk-ant-"] {
+            for prefix in &[
+                "sk_live_", "pk_live_", "rk_live_", "sk_test_", "pk_test_", "sk-proj-", "sk-ant-",
+            ] {
                 anchors.push(AnchorPattern {
                     pattern: prefix.to_string(),
                     kind: AnchorKind::StripeAiToken,
                 });
             }
             for kw in &[
-                "api_key=", "api_key: ", "api_key:", "api_key = ", "apikey=", "apikey: ", "apikey:",
-                "secret_key=", "secret_key: ", "secret_key:", "secret_key = ",
-                "secretkey=", "secretkey: ", "secretkey:",
-                "auth_token=", "auth_token: ", "auth_token:", "authtoken=", "authtoken: ", "authtoken:",
+                "api_key=",
+                "api_key: ",
+                "api_key:",
+                "api_key = ",
+                "apikey=",
+                "apikey: ",
+                "apikey:",
+                "secret_key=",
+                "secret_key: ",
+                "secret_key:",
+                "secret_key = ",
+                "secretkey=",
+                "secretkey: ",
+                "secretkey:",
+                "auth_token=",
+                "auth_token: ",
+                "auth_token:",
+                "authtoken=",
+                "authtoken: ",
+                "authtoken:",
             ] {
                 anchors.push(AnchorPattern {
                     pattern: kw.to_string(),
@@ -152,7 +170,16 @@ impl AhoRedactor {
         }
 
         if config.redact_passwords {
-            for p in &["password=", "password: ", "password = ", "pwd=", "pwd: ", "pwd = ", "secret=", "secret: "] {
+            for p in &[
+                "password=",
+                "password: ",
+                "password = ",
+                "pwd=",
+                "pwd: ",
+                "pwd = ",
+                "secret=",
+                "secret: ",
+            ] {
                 anchors.push(AnchorPattern {
                     pattern: p.to_string(),
                     kind: AnchorKind::PasswordAssign,
@@ -214,7 +241,10 @@ impl AhoRedactor {
                     let end_pos = mat.start() + 20;
                     if end_pos <= input.len() {
                         let candidate_bytes = &bytes[mat.start()..end_pos];
-                        if candidate_bytes.iter().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase()) {
+                        if candidate_bytes
+                            .iter()
+                            .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())
+                        {
                             // Check trailing boundary
                             if end_pos == input.len() || !is_ident_char(bytes[end_pos]) {
                                 output.push_str(&input[last_idx..mat.start()]);
@@ -263,7 +293,9 @@ impl AhoRedactor {
                         continue;
                     }
                     let mut end = mat.end();
-                    while end < input.len() && (is_ident_char(bytes[end]) || bytes[end] == b'-' || bytes[end] == b'.') {
+                    while end < input.len()
+                        && (is_ident_char(bytes[end]) || bytes[end] == b'-' || bytes[end] == b'.')
+                    {
                         end += 1;
                     }
                     output.push_str(&input[last_idx..mat.start()]);
@@ -316,7 +348,10 @@ impl AhoRedactor {
                     let mut val_end = val_start;
 
                     if let Some(q) = quote_char {
-                        while val_end < input.len() && bytes[val_end] != q && bytes[val_end] != b'\n' {
+                        while val_end < input.len()
+                            && bytes[val_end] != q
+                            && bytes[val_end] != b'\n'
+                        {
                             val_end += 1;
                         }
                         if val_end < input.len() && bytes[val_end] == q {
@@ -358,7 +393,10 @@ impl AhoRedactor {
                     let mut val_end = val_start;
 
                     if let Some(q) = quote_char {
-                        while val_end < input.len() && bytes[val_end] != q && bytes[val_end] != b'\n' {
+                        while val_end < input.len()
+                            && bytes[val_end] != q
+                            && bytes[val_end] != b'\n'
+                        {
                             val_end += 1;
                         }
                         if val_end < input.len() && bytes[val_end] == q {
@@ -491,7 +529,8 @@ mod tests {
 
     #[test]
     fn test_redact_connection_string_pwd() {
-        let input = "Server=myServerAddress;Database=myDataBase;Uid=myUsername;Pwd=mySecretPassword123;";
+        let input =
+            "Server=myServerAddress;Database=myDataBase;Uid=myUsername;Pwd=mySecretPassword123;";
         let redacted = redact_secrets(input);
         assert!(!redacted.contains("mySecretPassword123"));
         assert!(redacted.contains("Pwd=[REDACTED_CREDENTIAL]"));
@@ -503,7 +542,9 @@ mod tests {
         let input = format!("Authorization: Bearer {}", jwt);
         let redacted = redact_secrets(&input);
         assert!(!redacted.contains("eyJhbGci"));
-        assert!(redacted.contains("[REDACTED_JWT_TOKEN]") || redacted.contains("[REDACTED_SECRET]"));
+        assert!(
+            redacted.contains("[REDACTED_JWT_TOKEN]") || redacted.contains("[REDACTED_SECRET]")
+        );
 
         // Direct standalone JWT
         let raw_input = format!("Token is {}", jwt);
@@ -514,7 +555,8 @@ mod tests {
 
     #[test]
     fn test_redact_pem_private_key() {
-        let input = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA...\n-----END RSA PRIVATE KEY-----\n";
+        let input =
+            "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA...\n-----END RSA PRIVATE KEY-----\n";
         let redacted = redact_secrets(input);
         assert!(!redacted.contains("MIIEowIBAAKCAQEA"));
         assert!(redacted.contains("[REDACTED_PRIVATE_KEY]"));
@@ -537,7 +579,9 @@ mod tests {
     #[test]
     fn test_custom_literals() {
         let mut config = RedactorConfig::default();
-        config.custom_literals.push("super-secret-company-uuid-9999".to_string());
+        config
+            .custom_literals
+            .push("super-secret-company-uuid-9999".to_string());
         let redactor = AhoRedactor::with_config(config);
 
         let input = "The token is super-secret-company-uuid-9999 in prod.";

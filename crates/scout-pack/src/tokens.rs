@@ -58,8 +58,8 @@ fn bpe() -> &'static CoreBPE {
         match init_bpe_fast() {
             Ok(b) => b,
             Err(e) => {
-                if std::env::var("SCOUT_TRACE").is_ok() {
-                    eprintln!("[SCOUT_TRACE] Fast BPE tokenizer init failed: {e:#}; falling back to tiktoken_rs");
+                if scout_core::paths::env_var("SCOUT_TRACE").is_ok() {
+                    eprintln!("[REKH_TRACE] Fast BPE tokenizer init failed: {e:#}; falling back to tiktoken_rs");
                 }
                 tiktoken_rs::o200k_base().expect("embedded o200k vocabulary")
             }

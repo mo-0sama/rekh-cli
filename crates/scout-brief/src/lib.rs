@@ -2,15 +2,17 @@
 //! renders it. Stable sections (workspace facts) go first so the prompt prefix stays
 //! byte-identical across turns and provider prompt caches hit.
 
+pub mod cache_align;
 pub mod circuit_breaker;
 pub mod delta;
 pub use circuit_breaker::{compute_state_hash, record_and_check_loop, LoopAlert};
 pub use delta::{apply_delta, BriefSnapshot, SectionSnapshot};
 
-use scout_core::{Brief, Diagnostic, Item, Provenance, Section, Severity, Stats};
-use scout_pack::budget::{self, Candidate};
-use scout_pack::tokens;
 use scout_core::run::RunReport;
+use scout_core::{Brief, Diagnostic, Item, Provenance, Section, Severity, Stats};
+use scout_pack::budget::Candidate;
+use scout_pack::select_diverse;
+use scout_pack::tokens;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -304,25 +306,7 @@ pub fn assemble_with_quotas(
     elapsed_ms: u64,
     quotas: &std::collections::HashMap<String, f64>,
 ) -> Brief {
-    sections.sort_by(|a, b| match (a.stable, b.stable) {
-        (true, false) => std::cmp::Ordering::Less,
-        (false, true) => std::cmp::Ordering::Greater,
-        (true, true) => {
-            let priority = |s: &Section| {
-                if s.title.contains("Workspace") {
-                    0
-                } else if s.title.contains("Repo Map") || s.title.contains("Map") {
-                    1
-                } else if s.title.contains("Type Shapes") {
-                    2
-                } else {
-                    3
-                }
-            };
-            priority(a).cmp(&priority(b))
-        }
-        (false, false) => std::cmp::Ordering::Equal,
-    });
+    cache_align::align_for_cache(&mut sections);
 
     let evidence = raw_tokens > 0 && sections.iter().any(|s| !s.stable && !s.items.is_empty());
 
@@ -352,16 +336,20 @@ pub fn assemble_with_quotas(
 
     if !use_quotas {
         let mut cands = Vec::new();
+        let mut rendered: Vec<String> = Vec::new();
         for s in &sections {
             for item in &s.items {
+                let text = render_item(item);
                 cands.push(Candidate {
-                    tokens: tokens::count(&render_item(item)),
+                    tokens: tokens::count(&text),
                     score: item.score,
                     pinned: item.pinned,
                 });
+                rendered.push(text);
             }
         }
-        let keep = budget::select(&cands, available_content);
+        let texts: Vec<&str> = rendered.iter().map(String::as_str).collect();
+        let keep = select_diverse(&cands, &texts, available_content);
 
         let mut flags = keep.into_iter();
         for s in &mut sections {
@@ -387,15 +375,19 @@ pub fn assemble_with_quotas(
 
         // 2. Measure pinned tokens and unpinned demand per section
         let mut section_cands: Vec<Vec<Candidate>> = Vec::new();
+        let mut section_texts: Vec<Vec<String>> = Vec::new();
         let mut pinned_tokens_per_sec: Vec<usize> = Vec::new();
         let mut demand_tokens_per_sec: Vec<usize> = Vec::new();
 
         for s in &sections {
             let mut cands = Vec::new();
+            let mut texts = Vec::new();
             let mut pinned = 0usize;
             let mut demand = 0usize;
             for item in &s.items {
-                let cost = tokens::count(&render_item(item));
+                let text = render_item(item);
+                let cost = tokens::count(&text);
+                texts.push(text);
                 cands.push(Candidate {
                     tokens: cost,
                     score: item.score,
@@ -410,6 +402,7 @@ pub fn assemble_with_quotas(
             pinned_tokens_per_sec.push(pinned);
             demand_tokens_per_sec.push(demand);
             section_cands.push(cands);
+            section_texts.push(texts);
         }
 
         let total_pinned: usize = pinned_tokens_per_sec.iter().sum();
@@ -450,7 +443,8 @@ pub fn assemble_with_quotas(
         // 5. Select items inside each section under its adapted budget
         for (i, s) in sections.iter_mut().enumerate() {
             let sec_budget = pinned_tokens_per_sec[i] + allocated_unpinned[i];
-            let keep = budget::select(&section_cands[i], sec_budget);
+            let texts: Vec<&str> = section_texts[i].iter().map(String::as_str).collect();
+            let keep = select_diverse(&section_cands[i], &texts, sec_budget);
             let before = s.items.len();
             let mut flags = keep.into_iter();
             s.items.retain(|_| flags.next().unwrap_or(false));

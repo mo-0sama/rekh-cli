@@ -5,9 +5,9 @@ use scout_core::heal::HealReport;
 use scout_core::{Diagnostic, Severity};
 use scout_shell::heal::{
     harvest_channel_1_suggestions, harvest_channel_2_imports, harvest_channel_3_typos,
-    ingest_diagnostics, parse_cargo_json,
+    ingest_diagnostics,
 };
-use scout_shell::speculative::{
+use scout_shell::speculative_cache::{
     compute_workspace_hash, precompute_impacted_tests, save_speculative_cache, SpeculativeCache,
 };
 use scout_store::Store;
@@ -24,15 +24,7 @@ pub fn run_speculative_cycle(
     let start = Instant::now();
 
     // 1. Determine check command with JSON output
-    let check_cmd = if primary_root.join("Cargo.toml").exists() {
-        "cargo check --message-format=json --all-targets".to_string()
-    } else if primary_root.join("package.json").exists() {
-        "npx tsc --noEmit --pretty false".to_string()
-    } else if primary_root.join("go.mod").exists() {
-        "go vet ./...".to_string()
-    } else {
-        "cargo check --message-format=json --all-targets".to_string()
-    };
+    let check_cmd = scout_shell::heal::default_check_command(primary_root);
 
     // 2. Execute compiler in shadow workspace
     let parts: Vec<&str> = check_cmd.split_whitespace().collect();
@@ -59,7 +51,7 @@ pub fn run_speculative_cycle(
     let mut candidate_edits = Vec::new();
 
     // Channel 1: Compiler suggestions
-    let compiler_items = parse_cargo_json(&stdout, primary_root);
+    let compiler_items = diagnostics.clone();
     candidate_edits.extend(harvest_channel_1_suggestions(&compiler_items));
 
     // Channel 2 & 3: Missing imports & Typos via Store if available
@@ -151,7 +143,11 @@ mod tests {
         // Copy to shadow
         let shadow_src = shadow.join("src");
         fs::create_dir_all(&shadow_src).unwrap();
-        fs::write(shadow_src.join("main.rs"), "fn main() {}\n#[test]\nfn test_dummy() {}\n").unwrap();
+        fs::write(
+            shadow_src.join("main.rs"),
+            "fn main() {}\n#[test]\nfn test_dummy() {}\n",
+        )
+        .unwrap();
         fs::write(
             shadow.join("Cargo.toml"),
             "[package]\nname = \"dummy\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",

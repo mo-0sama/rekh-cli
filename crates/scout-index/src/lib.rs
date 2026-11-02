@@ -92,7 +92,7 @@ impl Index {
     /// sets `incomplete: true`, and returns partial counts.
     pub fn refresh_budgeted(&self, budget: Option<Duration>) -> Result<RefreshStats> {
         let started = Instant::now();
-        let env_budget = std::env::var("SCOUT_INDEX_BUDGET_MS")
+        let env_budget = scout_core::paths::env_var("SCOUT_INDEX_BUDGET_MS")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .map(Duration::from_millis);
@@ -132,6 +132,7 @@ impl Index {
             .git_global(true)
             .git_exclude(true)
             .add_custom_ignore_filename(".scoutignore")
+            .add_custom_ignore_filename(".rekhignore")
             .filter_entry({
                 let gi = custom_ignore.clone();
                 move |entry| {
@@ -145,6 +146,7 @@ impl Index {
                         let name = entry.file_name().to_str().unwrap_or("");
                         if name == ".git"
                             || name == ".scout"
+                            || name == ".rekh"
                             || name == ".agents"
                             || name == "target"
                             || name == "node_modules"

@@ -3,7 +3,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn scout_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_scout")
+    env!("CARGO_BIN_EXE_rekh")
 }
 
 #[test]

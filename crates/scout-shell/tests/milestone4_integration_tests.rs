@@ -188,24 +188,67 @@ pub fn process_data(input: Vec<i32>) -> i32 {
     let instrumented = inject_ast_probes(source, Lang::Rust, "process_data").unwrap();
 
     // Check presence of all 4 probe types
-    assert!(instrumented.contains("\\\"kind\\\": \\\"entry\\\""));
-    assert!(instrumented.contains("\\\"kind\\\": \\\"mutation\\\""));
-    assert!(instrumented.contains("\\\"kind\\\": \\\"branch\\\""));
-    assert!(instrumented.contains("\\\"kind\\\": \\\"loop\\\""));
+    for kind in ["entry", "mutation", "branch", "loop"] {
+        assert!(
+            instrumented.contains(&format!("\"{kind}\"")),
+            "missing {kind} probe"
+        );
+    }
+}
+
+#[test]
+fn test_trace_runner_python_end_to_end_jsonl_with_cap() {
+    if std::process::Command::new("python3")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("m.py"),
+        "def f(n):\n    t = 0\n    for i in range(n):\n        t = t + i\n    return t\n",
+    )
+    .unwrap();
+    let opts = scout_shell::TraceOptions {
+        cwd: dir.path().to_path_buf(),
+        max_events: 20,
+        ..Default::default()
+    };
+    let tl =
+        scout_shell::TraceRunner::run_trace("m.py::f", "python3 -c 'import m; m.f(1000)'", &opts)
+            .unwrap();
+    assert!(!tl.events.is_empty(), "expected probe events");
+    assert!(tl.events.len() <= 20, "in-process cap must hold");
+    assert!(tl.truncated);
+    // Original source restored byte-for-byte.
+    let after = std::fs::read_to_string(dir.path().join("m.py")).unwrap();
+    assert!(!after.contains("__rekh_trace"));
 }
 
 #[test]
 fn test_trace_anomaly_detection_comprehensive() {
     let mut timeline = TraceTimeline::new("test_anomalies", "evaluate");
     // Sudden zeroing: 100 -> 0
-    timeline.events.push(TraceEvent::mutation(10, "accumulator", "100.0"));
-    timeline.events.push(TraceEvent::mutation(15, "accumulator", "0.0"));
+    timeline
+        .events
+        .push(TraceEvent::mutation(10, "accumulator", "100.0"));
+    timeline
+        .events
+        .push(TraceEvent::mutation(15, "accumulator", "0.0"));
     // NaN transition
-    timeline.events.push(TraceEvent::mutation(20, "quotient", "NaN"));
+    timeline
+        .events
+        .push(TraceEvent::mutation(20, "quotient", "NaN"));
     // Inf transition
-    timeline.events.push(TraceEvent::mutation(25, "rate", "Infinity"));
+    timeline
+        .events
+        .push(TraceEvent::mutation(25, "rate", "Infinity"));
     // Null transition
-    timeline.events.push(TraceEvent::mutation(30, "node", "None"));
+    timeline
+        .events
+        .push(TraceEvent::mutation(30, "node", "None"));
 
     detect_anomalies(&mut timeline);
     assert_eq!(timeline.anomalies.len(), 4);
@@ -233,7 +276,10 @@ fn test_fuzz_smoke_catches_adversarial_panics() {
     };
     let report1 = fuzz_in_memory("div_zero", div_zero);
     assert!(!report1.is_clean());
-    assert!(report1.failures.iter().any(|f| f.input_repr == "0" || f.input_repr == "-0"));
+    assert!(report1
+        .failures
+        .iter()
+        .any(|f| f.input_repr == "0" || f.input_repr == "-0"));
 
     // 2. Buggy function with unchecked index on multi-byte UTF-8
     let char_slicing = |s: &str| {

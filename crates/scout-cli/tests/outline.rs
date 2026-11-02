@@ -3,7 +3,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn scout_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_scout")
+    env!("CARGO_BIN_EXE_rekh")
 }
 
 #[test]
@@ -38,7 +38,7 @@ impl Calculator {
             sample_rs.to_str().unwrap(),
         ])
         .output()
-        .expect("scout outline command failed");
+        .expect("rekh outline command failed");
 
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
@@ -58,7 +58,7 @@ impl Calculator {
     let expand_output = Command::new(scout_bin())
         .args(["--root", root.to_str().unwrap(), "expand", handle])
         .output()
-        .expect("scout expand failed");
+        .expect("rekh expand failed");
 
     assert!(expand_output.status.success());
     let expand_text = String::from_utf8(expand_output.stdout).unwrap();
@@ -92,7 +92,7 @@ class PaymentProcessor:
             sample_py.to_str().unwrap(),
         ])
         .output()
-        .expect("scout outline --json failed");
+        .expect("rekh outline --json failed");
 
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
@@ -128,7 +128,7 @@ fn test_cli_outline_directory_mode() {
             "1000",
         ])
         .output()
-        .expect("scout outline dir failed");
+        .expect("rekh outline dir failed");
 
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();

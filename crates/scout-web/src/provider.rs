@@ -17,13 +17,13 @@ pub trait SearchProvider: Send + Sync {
 }
 
 pub fn default_provider() -> Box<dyn SearchProvider> {
-    if let Ok(searxng_url) = std::env::var("SCOUT_SEARXNG_URL") {
+    if let Ok(searxng_url) = scout_core::paths::env_var("SCOUT_SEARXNG_URL") {
         if !searxng_url.trim().is_empty() {
             return Box::new(SearXngProvider::new(searxng_url));
         }
     }
 
-    if let Ok(brave_key) = std::env::var("SCOUT_BRAVE_API_KEY") {
+    if let Ok(brave_key) = scout_core::paths::env_var("SCOUT_BRAVE_API_KEY") {
         if !brave_key.trim().is_empty() {
             return Box::new(BraveProvider::new(brave_key));
         }

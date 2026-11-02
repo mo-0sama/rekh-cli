@@ -12,7 +12,7 @@ pub mod parsers;
 pub mod policy;
 pub mod regression;
 pub mod runner;
-pub mod speculative;
+pub mod speculative_cache;
 pub mod trace_runner;
 pub mod tx;
 
@@ -21,15 +21,15 @@ pub use bisect::{
     IsolatedHunk,
 };
 pub use fuzz_smoke::{
-    execute_fuzz_smoke, fuzz_in_memory, fuzz_in_memory_with_options, generate_128_adversarial_cases,
-    run_smoke_fuzz, shrink_failing_vector, FuzzFailure, FuzzFailureKind, FuzzOptions,
-    SmokeFuzzReport, SMOKE_FUZZ_VECTOR_COUNT,
+    execute_fuzz_smoke, fuzz_in_memory, fuzz_in_memory_with_options,
+    generate_128_adversarial_cases, run_smoke_fuzz, shrink_failing_vector, FuzzFailure,
+    FuzzFailureKind, FuzzOptions, SmokeFuzzReport, SMOKE_FUZZ_VECTOR_COUNT,
 };
 pub use heal::{execute_heal, execute_heal_in};
 pub use regression::{
     correlate_regression, format_regression_markdown, RegressionReport, SuspectHunk,
 };
-pub use speculative::{
+pub use speculative_cache::{
     compute_workspace_hash, load_speculative_cache, precompute_impacted_tests,
     save_speculative_cache, SpeculativeCache,
 };

@@ -136,7 +136,11 @@ pub fn check_semver(root: &Path, since_rev: Option<&str>) -> Result<SemVerReport
     };
 
     let diff_files_str = String::from_utf8_lossy(&output.stdout);
-    for rel_path in diff_files_str.lines().map(|l| l.trim()).filter(|l| !l.is_empty()) {
+    for rel_path in diff_files_str
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+    {
         let full_path = root.join(rel_path);
         let lang = Lang::from_path(&full_path);
         if get_language(lang).is_none() {
@@ -248,8 +252,13 @@ pub fn check_semver(root: &Path, since_rev: Option<&str>) -> Result<SemVerReport
                     symbol: name.clone(),
                     path: rel_path.to_string(),
                     line: base_sym.line,
-                    description: format!("Public {} '{}' removed from public API", base_sym.kind, name),
-                    remedy: Some("Deprecate with #[deprecated] attribute instead of removing".to_string()),
+                    description: format!(
+                        "Public {} '{}' removed from public API",
+                        base_sym.kind, name
+                    ),
+                    remedy: Some(
+                        "Deprecate with #[deprecated] attribute instead of removing".to_string(),
+                    ),
                 });
             }
         }
@@ -267,9 +276,15 @@ pub fn check_semver(root: &Path, since_rev: Option<&str>) -> Result<SemVerReport
         }
     }
 
-    let overall_level = if breaking_changes.iter().any(|b| b.level == SemVerLevel::Major) {
+    let overall_level = if breaking_changes
+        .iter()
+        .any(|b| b.level == SemVerLevel::Major)
+    {
         SemVerLevel::Major
-    } else if breaking_changes.iter().any(|b| b.level == SemVerLevel::WireBreak) {
+    } else if breaking_changes
+        .iter()
+        .any(|b| b.level == SemVerLevel::WireBreak)
+    {
         SemVerLevel::WireBreak
     } else if !compatible_changes.is_empty() {
         SemVerLevel::Minor
@@ -348,7 +363,12 @@ fn walk_public_symbols(node: Node, bytes: &[u8], symbols: &mut HashMap<String, P
         }
     };
 
-    if is_public && (kind.contains("function") || kind.contains("struct") || kind.contains("enum") || kind.contains("trait")) {
+    if is_public
+        && (kind.contains("function")
+            || kind.contains("struct")
+            || kind.contains("enum")
+            || kind.contains("trait"))
+    {
         if let Some(name_node) = crate::declared_name_node(node) {
             if let Ok(name) = name_node.utf8_text(bytes) {
                 let line = node.start_position().row + 1;
@@ -357,7 +377,10 @@ fn walk_public_symbols(node: Node, bytes: &[u8], symbols: &mut HashMap<String, P
                 // Multiline signature extraction: take up to body block or semicolon
                 let end_byte = if let Some(body) = node.child_by_field_name("body") {
                     body.start_byte()
-                } else if let Some(block) = node.children(&mut node.walk()).find(|c| c.kind() == "block" || c.kind() == "declaration_list") {
+                } else if let Some(block) = node
+                    .children(&mut node.walk())
+                    .find(|c| c.kind() == "block" || c.kind() == "declaration_list")
+                {
                     block.start_byte()
                 } else {
                     node.end_byte()
@@ -367,14 +390,20 @@ fn walk_public_symbols(node: Node, bytes: &[u8], symbols: &mut HashMap<String, P
                 let sig = normalize_signature(&String::from_utf8_lossy(raw_sig));
 
                 // Check serializability inside node and in preceding sibling attribute_item nodes
-                let mut is_serializable = full_text.contains("Serialize") || full_text.contains("Deserialize");
+                let mut is_serializable =
+                    full_text.contains("Serialize") || full_text.contains("Deserialize");
                 let mut prev = node.prev_sibling();
                 while let Some(p) = prev {
                     let p_kind = p.kind();
-                    if p_kind == "attribute_item" || p_kind == "line_comment" || p_kind == "block_comment" {
+                    if p_kind == "attribute_item"
+                        || p_kind == "line_comment"
+                        || p_kind == "block_comment"
+                    {
                         if let Ok(p_text) = p.utf8_text(bytes) {
-                            if p_text.contains("Serialize") || p_text.contains("Deserialize")
-                                || p_text.contains("JsonPropertyName") || p_text.contains("DataContract")
+                            if p_text.contains("Serialize")
+                                || p_text.contains("Deserialize")
+                                || p_text.contains("JsonPropertyName")
+                                || p_text.contains("DataContract")
                             {
                                 is_serializable = true;
                                 break;

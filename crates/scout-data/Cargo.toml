@@ -12,6 +12,7 @@ regex.workspace = true
 rusqlite.workspace = true
 scout-code.workspace = true
 scout-core.workspace = true
+scout-index.workspace = true
 scout-pack.workspace = true
 scout-store.workspace = true
 serde.workspace = true
@@ -28,3 +29,6 @@ yaml-rust2.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

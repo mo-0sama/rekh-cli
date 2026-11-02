@@ -7,8 +7,8 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.80"
-repository = "https://github.com/OWNER/scout" # TODO: replace OWNER with the real GitHub owner before publishing
-description = "The scout terminal: deterministic legwork for LLM agents"
+repository = "https://github.com/mo-0sama/rekh"
+description = "The rekh terminal: deterministic legwork for LLM agents"
 keywords = ["cli", "llm", "agents", "code-search", "ast"]
 categories = ["command-line-utilities", "development-tools"]
 
@@ -86,3 +86,8 @@ scout-web = { path = "crates/scout-web" }
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"

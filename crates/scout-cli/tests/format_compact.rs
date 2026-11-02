@@ -1,7 +1,7 @@
 use std::process::Command;
 
 fn scout_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_scout")
+    env!("CARGO_BIN_EXE_rekh")
 }
 
 #[test]
@@ -13,7 +13,7 @@ fn test_format_flag_markdown_vs_compact() {
         .arg("codebase architecture")
         .arg("--read-only")
         .output()
-        .expect("scout brief markdown");
+        .expect("rekh brief markdown");
 
     let stdout_md = String::from_utf8_lossy(&output_md.stdout);
     assert!(stdout_md.contains("# Brief:"));
@@ -27,7 +27,7 @@ fn test_format_flag_markdown_vs_compact() {
         .arg("codebase architecture")
         .arg("--read-only")
         .output()
-        .expect("scout brief compact");
+        .expect("rekh brief compact");
 
     let stdout_compact = String::from_utf8_lossy(&output_compact.stdout);
     assert!(!stdout_compact.lines().any(|l| l.starts_with("# Brief:")));
@@ -48,7 +48,7 @@ fn test_format_compact_run_diagnostics() {
         .arg("-c")
         .arg("echo 'src/foo.rs:10: error: bad thing'; exit 1")
         .output()
-        .expect("scout run compact");
+        .expect("rekh run compact");
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!stdout.contains("# Brief:"));

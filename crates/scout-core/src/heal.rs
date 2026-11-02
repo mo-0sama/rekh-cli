@@ -50,10 +50,7 @@ pub enum HealStrategy {
     /// Compiler emitted an exact machine-applicable span replacement (rustc, eslint, roslyn).
     CompilerMachineApplicable,
     /// Unresolved symbol injected via public export lookup.
-    AutoImportInjection {
-        symbol: String,
-        import_stmt: String,
-    },
+    AutoImportInjection { symbol: String, import_stmt: String },
     /// Field or method typo corrected on known receiver type.
     ScopedMemberTypo {
         wrong_name: String,
@@ -190,7 +187,8 @@ impl HealReport {
         if self.rolled_back {
             0
         } else {
-            self.initial_error_count.saturating_sub(self.final_error_count)
+            self.initial_error_count
+                .saturating_sub(self.final_error_count)
         }
     }
 

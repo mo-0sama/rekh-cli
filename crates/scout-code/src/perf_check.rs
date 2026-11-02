@@ -117,15 +117,7 @@ pub fn check_code(path: &str, content: &str, lang: Lang) -> Result<Vec<PerfFindi
     let bytes = content.as_bytes();
     let mut findings = Vec::new();
 
-    walk_perf_checks(
-        tree.root_node(),
-        bytes,
-        path,
-        0,
-        false,
-        None,
-        &mut findings,
-    );
+    walk_perf_checks(tree.root_node(), bytes, path, 0, false, None, &mut findings);
 
     Ok(findings)
 }
@@ -213,7 +205,8 @@ fn walk_perf_checks(
                 current_fn = Some(name.to_string());
             }
         }
-        let sig = node.child_by_field_name("body")
+        let sig = node
+            .child_by_field_name("body")
             .map(|body| &bytes[node.start_byte()..body.start_byte()])
             .unwrap_or(&bytes[node.start_byte()..node.end_byte()]);
         let sig_text = String::from_utf8_lossy(sig);
@@ -229,7 +222,10 @@ fn walk_perf_checks(
         let mut is_offload_closure = false;
         while let Some(p) = curr {
             let p_kind = p.kind();
-            if p_kind == "call_expression" || p_kind == "method_invocation" || p_kind == "invocation_expression" {
+            if p_kind == "call_expression"
+                || p_kind == "method_invocation"
+                || p_kind == "invocation_expression"
+            {
                 let p_text = p.utf8_text(bytes).unwrap_or("");
                 if p_text.contains("spawn_blocking") || p_text.contains("Task.Run") {
                     is_offload_closure = true;
@@ -298,7 +294,13 @@ fn walk_perf_checks(
                 || receiver.ends_with("map");
 
             if !is_string_literal_arg && !is_string_var && !is_set_or_map {
-                let snippet = text.lines().next().unwrap_or(text).chars().take(80).collect::<String>();
+                let snippet = text
+                    .lines()
+                    .next()
+                    .unwrap_or(text)
+                    .chars()
+                    .take(80)
+                    .collect::<String>();
                 findings.push(PerfFinding {
                     rule: PerfRule::NestedLinearScan,
                     severity: PerfSeverity::Warning,
@@ -307,8 +309,11 @@ fn walk_perf_checks(
                     column,
                     function_name: current_fn.clone(),
                     snippet,
-                    message: "Nested linear scan inside loop body increases time complexity to O(N * M)".to_string(),
-                    suggestion: "Pre-index items into a HashSet or HashMap prior to the loop".to_string(),
+                    message:
+                        "Nested linear scan inside loop body increases time complexity to O(N * M)"
+                            .to_string(),
+                    suggestion: "Pre-index items into a HashSet or HashMap prior to the loop"
+                        .to_string(),
                 });
             }
         }
@@ -325,7 +330,13 @@ fn walk_perf_checks(
             || text.contains("new HttpClient()");
 
         if is_heavy_init {
-            let snippet = text.lines().next().unwrap_or(text).chars().take(80).collect::<String>();
+            let snippet = text
+                .lines()
+                .next()
+                .unwrap_or(text)
+                .chars()
+                .take(80)
+                .collect::<String>();
             findings.push(PerfFinding {
                 rule: PerfRule::LoopInvariantInit,
                 severity: PerfSeverity::Warning,
@@ -335,7 +346,9 @@ fn walk_perf_checks(
                 function_name: current_fn.clone(),
                 snippet,
                 message: "Heavy object initialized inside loop body on every iteration".to_string(),
-                suggestion: "Hoist object instantiation outside loop or use a static LazyLock/OnceLock".to_string(),
+                suggestion:
+                    "Hoist object instantiation outside loop or use a static LazyLock/OnceLock"
+                        .to_string(),
             });
         }
     }
@@ -346,7 +359,13 @@ fn walk_perf_checks(
         && (text.ends_with(".clone()") || text.ends_with(".to_string()"))
         && !text.contains("std::")
     {
-        let snippet = text.lines().next().unwrap_or(text).chars().take(80).collect::<String>();
+        let snippet = text
+            .lines()
+            .next()
+            .unwrap_or(text)
+            .chars()
+            .take(80)
+            .collect::<String>();
         findings.push(PerfFinding {
             rule: PerfRule::TightLoopAllocation,
             severity: PerfSeverity::Warning,
@@ -356,13 +375,17 @@ fn walk_perf_checks(
             function_name: current_fn.clone(),
             snippet,
             message: "Frequent allocation (.clone() / .to_string()) inside loop body".to_string(),
-            suggestion: "Pass by reference &T or reuse buffer to reduce allocator pressure".to_string(),
+            suggestion: "Pass by reference &T or reuse buffer to reduce allocator pressure"
+                .to_string(),
         });
     }
 
     // PERF004: Blocking IO in async function
     if in_async_fn && (kind == "call_expression" || kind == "method_invocation") {
-        let callee = if let Some(func_node) = node.child_by_field_name("function").or_else(|| node.child_by_field_name("name")) {
+        let callee = if let Some(func_node) = node
+            .child_by_field_name("function")
+            .or_else(|| node.child_by_field_name("name"))
+        {
             let fk = func_node.kind();
             if fk == "field_expression" || fk == "attribute" {
                 let field = func_node
@@ -370,8 +393,12 @@ fn walk_perf_checks(
                     .or_else(|| func_node.child_by_field_name("attribute"))
                     .map(|f| f.utf8_text(bytes).unwrap_or(""))
                     .unwrap_or("");
-                let value = func_node.child_by_field_name("value").or_else(|| func_node.child_by_field_name("object"));
-                let is_simple_value = value.map(|v| v.kind() == "identifier" || v.kind() == "scoped_identifier").unwrap_or(false);
+                let value = func_node
+                    .child_by_field_name("value")
+                    .or_else(|| func_node.child_by_field_name("object"));
+                let is_simple_value = value
+                    .map(|v| v.kind() == "identifier" || v.kind() == "scoped_identifier")
+                    .unwrap_or(false);
                 if is_simple_value {
                     func_node.utf8_text(bytes).unwrap_or("")
                 } else {
@@ -391,7 +418,13 @@ fn walk_perf_checks(
             || (text.contains(".lock().unwrap()") && text.contains("await"));
 
         if is_blocking {
-            let snippet = text.lines().next().unwrap_or(text).chars().take(80).collect::<String>();
+            let snippet = text
+                .lines()
+                .next()
+                .unwrap_or(text)
+                .chars()
+                .take(80)
+                .collect::<String>();
             findings.push(PerfFinding {
                 rule: PerfRule::BlockingIoInAsync,
                 severity: PerfSeverity::Error,
@@ -400,8 +433,12 @@ fn walk_perf_checks(
                 column,
                 function_name: current_fn.clone(),
                 snippet,
-                message: "Synchronous blocking I/O or sleep inside async function blocks worker threads".to_string(),
-                suggestion: "Use asynchronous runtime equivalents (e.g. tokio::fs, tokio::time::sleep)".to_string(),
+                message:
+                    "Synchronous blocking I/O or sleep inside async function blocks worker threads"
+                        .to_string(),
+                suggestion:
+                    "Use asynchronous runtime equivalents (e.g. tokio::fs, tokio::time::sleep)"
+                        .to_string(),
             });
         }
     }
@@ -415,7 +452,13 @@ fn walk_perf_checks(
             && !text.contains("limit");
 
         if is_unbounded_slurp {
-            let snippet = text.lines().next().unwrap_or(text).chars().take(80).collect::<String>();
+            let snippet = text
+                .lines()
+                .next()
+                .unwrap_or(text)
+                .chars()
+                .take(80)
+                .collect::<String>();
             findings.push(PerfFinding {
                 rule: PerfRule::UnboundedMemorySlurp,
                 severity: PerfSeverity::Warning,
@@ -424,8 +467,11 @@ fn walk_perf_checks(
                 column,
                 function_name: current_fn.clone(),
                 snippet,
-                message: "Reading file or stream into memory without bounds check risks OOM crashes".to_string(),
-                suggestion: "Use streaming reader with explicit byte limit or chunked iterator".to_string(),
+                message:
+                    "Reading file or stream into memory without bounds check risks OOM crashes"
+                        .to_string(),
+                suggestion: "Use streaming reader with explicit byte limit or chunked iterator"
+                    .to_string(),
             });
         }
     }
@@ -460,7 +506,9 @@ fn process(items: &[String], target: &[String]) {
 }
 "#;
         let findings = check_code("test.rs", code, Lang::Rust).unwrap();
-        assert!(findings.iter().any(|f| f.rule == PerfRule::NestedLinearScan));
+        assert!(findings
+            .iter()
+            .any(|f| f.rule == PerfRule::NestedLinearScan));
     }
 
     #[test]
@@ -471,7 +519,9 @@ async fn handle_req() {
 }
 "#;
         let findings = check_code("test.rs", code, Lang::Rust).unwrap();
-        assert!(findings.iter().any(|f| f.rule == PerfRule::BlockingIoInAsync));
+        assert!(findings
+            .iter()
+            .any(|f| f.rule == PerfRule::BlockingIoInAsync));
     }
 
     #[test]
@@ -484,7 +534,9 @@ fn spawn_worker() {
 }
 "#;
         let findings = check_code("worker.rs", code, Lang::Rust).unwrap();
-        assert!(findings.iter().any(|f| f.rule == PerfRule::BlockingIoInAsync));
+        assert!(findings
+            .iter()
+            .any(|f| f.rule == PerfRule::BlockingIoInAsync));
     }
 
     #[test]
@@ -501,7 +553,9 @@ fn count_matches(lines: &[String]) -> usize {
 }
 "#;
         let findings = check_code("search.rs", code, Lang::Rust).unwrap();
-        assert!(!findings.iter().any(|f| f.rule == PerfRule::NestedLinearScan));
+        assert!(!findings
+            .iter()
+            .any(|f| f.rule == PerfRule::NestedLinearScan));
     }
 
     #[test]
@@ -514,6 +568,8 @@ async fn handle_file_operation() {
 }
 "#;
         let findings = check_code("handler.rs", code, Lang::Rust).unwrap();
-        assert!(!findings.iter().any(|f| f.rule == PerfRule::BlockingIoInAsync));
+        assert!(!findings
+            .iter()
+            .any(|f| f.rule == PerfRule::BlockingIoInAsync));
     }
 }

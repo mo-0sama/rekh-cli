@@ -26,7 +26,12 @@ pub struct IndexConfig {
 
 impl ScoutConfig {
     pub fn load(workspace_root: &Path) -> Self {
-        let path = workspace_root.join("scout.toml");
+        let rekh = workspace_root.join("rekh.toml");
+        let path = if rekh.is_file() {
+            rekh
+        } else {
+            workspace_root.join("scout.toml")
+        };
         if path.is_file() {
             if let Ok(content) = std::fs::read_to_string(&path) {
                 if let Ok(cfg) = toml::from_str::<ScoutConfig>(&content) {
@@ -63,7 +68,7 @@ pub fn resolve_budget(
         }
     }
 
-    if let Ok(val_str) = std::env::var("SCOUT_BUDGET") {
+    if let Ok(val_str) = crate::paths::env_var("SCOUT_BUDGET") {
         if let Ok(val) = val_str.parse::<usize>() {
             return val;
         }

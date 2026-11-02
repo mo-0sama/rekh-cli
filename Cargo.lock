@@ -3176,6 +3176,7 @@ dependencies = [
  "scout-code",
  "scout-core",
  "scout-pack",
+ "scout-store",
  "serde",
  "serde_json",
  "xxhash-rust",
@@ -3262,6 +3263,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
  "toml",
 ]
 
@@ -3296,6 +3298,7 @@ dependencies = [
  "rusqlite",
  "scout-code",
  "scout-core",
+ "scout-index",
  "scout-pack",
  "scout-store",
  "serde",
@@ -3362,6 +3365,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -3373,6 +3377,7 @@ dependencies = [
  "proptest",
  "regex",
  "rustc-hash 1.1.0",
+ "scout-core",
  "tiktoken-rs",
  "xxhash-rust",
 ]
@@ -3472,6 +3477,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "rusqlite",
+ "scout-core",
  "serde",
  "tempfile",
  "xxhash-rust",

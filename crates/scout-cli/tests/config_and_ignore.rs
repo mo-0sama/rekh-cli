@@ -4,7 +4,7 @@ use tempfile::tempdir;
 
 #[test]
 fn test_budget_precedence_order() {
-    let scout = env!("CARGO_BIN_EXE_scout");
+    let scout = env!("CARGO_BIN_EXE_rekh");
     let dir = tempdir().expect("create temp dir");
     let root = dir.path();
 
@@ -21,7 +21,7 @@ fn test_budget_precedence_order() {
     let idx = Command::new(scout)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
-        .expect("scout index");
+        .expect("rekh index");
     assert!(idx.status.success());
 
     // 1. Built-in default (no flag, no env, no scout.toml) -> 4000
@@ -35,7 +35,7 @@ fn test_budget_precedence_order() {
             "--read-only",
         ])
         .output()
-        .expect("scout brief default");
+        .expect("rekh brief default");
     assert!(
         out1.status.success(),
         "stderr: {}",
@@ -59,7 +59,7 @@ fn test_budget_precedence_order() {
             "--read-only",
         ])
         .output()
-        .expect("scout brief scout.toml");
+        .expect("rekh brief scout.toml");
     assert!(out2.status.success());
     let v2: serde_json::Value = serde_json::from_slice(&out2.stdout).expect("valid json");
     assert_eq!(
@@ -79,7 +79,7 @@ fn test_budget_precedence_order() {
             "--read-only",
         ])
         .output()
-        .expect("scout brief env var");
+        .expect("rekh brief env var");
     assert!(out3.status.success());
     let v3: serde_json::Value = serde_json::from_slice(&out3.stdout).expect("valid json");
     assert_eq!(
@@ -101,7 +101,7 @@ fn test_budget_precedence_order() {
             "1111",
         ])
         .output()
-        .expect("scout brief cli flag");
+        .expect("rekh brief cli flag");
     assert!(out4.status.success());
     let v4: serde_json::Value = serde_json::from_slice(&out4.stdout).expect("valid json");
     assert_eq!(
@@ -112,7 +112,7 @@ fn test_budget_precedence_order() {
 
 #[test]
 fn test_ignored_files_absent_from_search() {
-    let scout = env!("CARGO_BIN_EXE_scout");
+    let scout = env!("CARGO_BIN_EXE_rekh");
     let dir = tempdir().expect("create temp dir");
     let root = dir.path();
 
@@ -140,7 +140,7 @@ fn test_ignored_files_absent_from_search() {
     let idx1 = Command::new(scout)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
-        .expect("scout index 1");
+        .expect("rekh index 1");
     assert!(idx1.status.success());
 
     let s1 = Command::new(scout)
@@ -152,7 +152,7 @@ fn test_ignored_files_absent_from_search() {
             "zeta_secret_func",
         ])
         .output()
-        .expect("scout search 1");
+        .expect("rekh search 1");
     assert!(s1.status.success());
     let v1: serde_json::Value = serde_json::from_slice(&s1.stdout).expect("json");
     let items1 = v1["items"].as_array().unwrap();
@@ -168,7 +168,7 @@ fn test_ignored_files_absent_from_search() {
     let idx2 = Command::new(scout)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
-        .expect("scout index 2");
+        .expect("rekh index 2");
     assert!(idx2.status.success());
 
     // Search for public feature - should be found
@@ -181,7 +181,7 @@ fn test_ignored_files_absent_from_search() {
             "zeta_visible_func",
         ])
         .output()
-        .expect("scout search public");
+        .expect("rekh search public");
     assert!(s_pub.status.success());
     let v_pub: serde_json::Value = serde_json::from_slice(&s_pub.stdout).expect("json");
     let items_pub = v_pub["items"].as_array().unwrap();
@@ -197,7 +197,7 @@ fn test_ignored_files_absent_from_search() {
             "zeta_secret_func",
         ])
         .output()
-        .expect("scout search secret");
+        .expect("rekh search secret");
     assert!(s_sec.status.success());
     let v_sec: serde_json::Value = serde_json::from_slice(&s_sec.stdout).expect("json");
     let items_sec = v_sec["items"].as_array().unwrap();
@@ -221,7 +221,7 @@ fn test_ignored_files_absent_from_search() {
     let idx3 = Command::new(scout)
         .args(["--root", root.to_str().unwrap(), "index"])
         .output()
-        .expect("scout index 3");
+        .expect("rekh index 3");
     assert!(idx3.status.success());
 
     let s_custom = Command::new(scout)
@@ -233,7 +233,7 @@ fn test_ignored_files_absent_from_search() {
             "zeta_custom_token",
         ])
         .output()
-        .expect("scout search custom");
+        .expect("rekh search custom");
     assert!(s_custom.status.success());
     let v_custom: serde_json::Value = serde_json::from_slice(&s_custom.stdout).expect("json");
     let items_custom = v_custom["items"].as_array().unwrap();

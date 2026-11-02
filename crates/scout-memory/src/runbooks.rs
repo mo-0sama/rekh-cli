@@ -106,6 +106,40 @@ pub fn template_matches(template: &str, message: &str) -> bool {
     true
 }
 
+/// Mirror a harvested runbook into the store's canonical `fix_runbooks` table, which the
+/// circuit breaker queries via `find_fix_runbooks`. Best effort: the table may not exist
+/// on bare connections (unit tests).
+fn mirror_to_fix_runbooks(
+    conn: &Connection,
+    error_template: &str,
+    error_code: &str,
+    resolution_diff: &str,
+    files: &str,
+    now_s: i64,
+) {
+    let language = if error_code.starts_with("CS") {
+        "csharp"
+    } else if error_code.starts_with("TS") {
+        "typescript"
+    } else {
+        "rust"
+    };
+    let rec = scout_store::FixRunbookRecord {
+        id: format!(
+            "{language}:{error_code}:{:016x}",
+            xxhash_rust::xxh3::xxh3_64(error_template.as_bytes())
+        ),
+        language: language.to_string(),
+        error_code: error_code.to_string(),
+        error_pattern_template: error_template.to_string(),
+        fix_description: format!("changed {files}"),
+        minimal_ast_diff: resolution_diff.chars().take(2000).collect(),
+        success_count: 1,
+        last_verified_ms: now_s * 1000,
+    };
+    let _ = scout_store::migrations::save_fix_runbook(conn, &rec);
+}
+
 /// Record an auto-harvested episodic solution runbook when a failing error turns green.
 pub fn record_verified_runbook(
     conn: &Connection,
@@ -129,6 +163,15 @@ pub fn record_verified_runbook(
             |r| r.get(0),
         )
         .optional()?;
+
+    mirror_to_fix_runbooks(
+        conn,
+        error_template,
+        error_code,
+        resolution_diff,
+        &files_str,
+        now,
+    );
 
     if let Some(id) = existing_id {
         conn.execute(

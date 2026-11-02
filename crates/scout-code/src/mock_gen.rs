@@ -11,10 +11,10 @@ use tree_sitter::{Node, Parser};
 /// Method receiver classification in Rust trait declarations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReceiverKind {
-    Ref,      // &self
-    MutRef,   // &mut self
-    Value,    // self or mut self
-    Static,   // no receiver (associated function)
+    Ref,    // &self
+    MutRef, // &mut self
+    Value,  // self or mut self
+    Static, // no receiver (associated function)
 }
 
 fn default_receiver() -> ReceiverKind {
@@ -61,7 +61,12 @@ pub fn generate_fake(
                 let mut parser = Parser::new();
                 if parser.set_language(&language).is_ok() {
                     if let Some(tree) = parser.parse(&content, None) {
-                        extract_trait_methods(tree.root_node(), clean_symbol, content.as_bytes(), &mut methods);
+                        extract_trait_methods(
+                            tree.root_node(),
+                            clean_symbol,
+                            content.as_bytes(),
+                            &mut methods,
+                        );
                     }
                 }
             }
@@ -103,14 +108,20 @@ pub fn generate_fake(
 fn synthesize_rust_fake(fake_name: &str, trait_name: &str, methods: &[MockedMethod]) -> String {
     let mut out = String::new();
     out.push_str("use std::sync::{Arc, Mutex};\n\n");
-    out.push_str(&format!("#[derive(Debug, Clone, Default)]\npub struct {} {{\n", fake_name));
+    out.push_str(&format!(
+        "#[derive(Debug, Clone, Default)]\npub struct {} {{\n",
+        fake_name
+    ));
     out.push_str("    pub calls: Arc<Mutex<Vec<String>>>,\n");
 
     for m in methods {
         if m.receiver != ReceiverKind::Static {
             if let Some(ret) = &m.return_type {
                 if ret != "Self" {
-                    out.push_str(&format!("    pub return_{}: Arc<Mutex<Option<{}>>>,\n", m.name, ret));
+                    out.push_str(&format!(
+                        "    pub return_{}: Arc<Mutex<Option<{}>>>,\n",
+                        m.name, ret
+                    ));
                 }
             }
         }
@@ -125,7 +136,12 @@ fn synthesize_rust_fake(fake_name: &str, trait_name: &str, methods: &[MockedMeth
 
     out.push_str(&format!("impl {} for {} {{\n", trait_name, fake_name));
     for m in methods {
-        let param_decls = m.parameters.iter().map(|(n, t)| format!("{}: {}", n, t)).collect::<Vec<_>>().join(", ");
+        let param_decls = m
+            .parameters
+            .iter()
+            .map(|(n, t)| format!("{}: {}", n, t))
+            .collect::<Vec<_>>()
+            .join(", ");
         let sig = match m.receiver {
             ReceiverKind::Ref => {
                 if param_decls.is_empty() {
@@ -178,7 +194,10 @@ fn synthesize_rust_fake(fake_name: &str, trait_name: &str, methods: &[MockedMeth
 
         if let Some(ret) = &m.return_type {
             out.push_str(&format!("{} -> {} {{\n", sig, ret));
-            out.push_str(&format!("        self.calls.lock().unwrap().push(\"{}\".to_string());\n", m.name));
+            out.push_str(&format!(
+                "        self.calls.lock().unwrap().push(\"{}\".to_string());\n",
+                m.name
+            ));
             if ret != "Self" {
                 out.push_str(&format!("        if let Some(val) = self.return_{}.lock().unwrap().take() {{\n            return val;\n        }}\n", m.name));
             }
@@ -194,7 +213,10 @@ fn synthesize_rust_fake(fake_name: &str, trait_name: &str, methods: &[MockedMeth
             }
         } else {
             out.push_str(&format!("{} {{\n", sig));
-            out.push_str(&format!("        self.calls.lock().unwrap().push(\"{}\".to_string());\n", m.name));
+            out.push_str(&format!(
+                "        self.calls.lock().unwrap().push(\"{}\".to_string());\n",
+                m.name
+            ));
         }
         out.push_str("    }\n\n");
     }
@@ -202,7 +224,11 @@ fn synthesize_rust_fake(fake_name: &str, trait_name: &str, methods: &[MockedMeth
     out
 }
 
-fn synthesize_csharp_fake(fake_name: &str, interface_name: &str, methods: &[MockedMethod]) -> String {
+fn synthesize_csharp_fake(
+    fake_name: &str,
+    interface_name: &str,
+    methods: &[MockedMethod],
+) -> String {
     let mut out = format!("public class {} : {}\n{{\n", fake_name, interface_name);
     out.push_str("    public System.Collections.Generic.List<string> Calls { get; } = new();\n\n");
     for m in methods {
@@ -240,7 +266,10 @@ fn synthesize_csharp_fake(fake_name: &str, interface_name: &str, methods: &[Mock
 }
 
 fn synthesize_ts_fake(fake_name: &str, interface_name: &str, methods: &[MockedMethod]) -> String {
-    let mut out = format!("export class {} implements {}\n{{\n", fake_name, interface_name);
+    let mut out = format!(
+        "export class {} implements {}\n{{\n",
+        fake_name, interface_name
+    );
     out.push_str("    public calls: string[] = [];\n\n");
     for m in methods {
         let params_sig = m
@@ -266,7 +295,12 @@ fn synthesize_ts_fake(fake_name: &str, interface_name: &str, methods: &[MockedMe
     out
 }
 
-fn extract_trait_methods(node: Node, trait_name: &str, bytes: &[u8], methods: &mut Vec<MockedMethod>) {
+fn extract_trait_methods(
+    node: Node,
+    trait_name: &str,
+    bytes: &[u8],
+    methods: &mut Vec<MockedMethod>,
+) {
     if node.kind() == "trait_item" || node.kind() == "interface_declaration" {
         if let Some(name_node) = crate::declared_name_node(node) {
             if name_node.utf8_text(bytes).unwrap_or("") == trait_name {
@@ -287,7 +321,11 @@ fn extract_trait_methods(node: Node, trait_name: &str, bytes: &[u8], methods: &m
 
 fn extract_methods_from_body(node: Node, bytes: &[u8], methods: &mut Vec<MockedMethod>) {
     let kind = node.kind();
-    if kind == "function_item" || kind == "function_signature_item" || kind == "method_signature" || kind == "method_declaration" {
+    if kind == "function_item"
+        || kind == "function_signature_item"
+        || kind == "method_signature"
+        || kind == "method_declaration"
+    {
         if let Some(m_name) = crate::declared_name_node(node) {
             let name = m_name.utf8_text(bytes).unwrap_or("").to_string();
             if !name.is_empty() {
@@ -336,7 +374,13 @@ fn extract_methods_from_body(node: Node, bytes: &[u8], methods: &mut Vec<MockedM
                     .child_by_field_name("return_type")
                     .or_else(|| node.child_by_field_name("type"))
                     .and_then(|r| r.utf8_text(bytes).ok())
-                    .map(|s| s.trim_start_matches("->").trim().trim_start_matches(':').trim().to_string());
+                    .map(|s| {
+                        s.trim_start_matches("->")
+                            .trim()
+                            .trim_start_matches(':')
+                            .trim()
+                            .to_string()
+                    });
 
                 methods.push(MockedMethod {
                     name,
@@ -406,7 +450,9 @@ export interface UserService {
         std::fs::write(&ts_file, ts_code).unwrap();
 
         let res = generate_fake("UserService", Some(&ts_file), None).unwrap();
-        assert!(res.code.contains("public getUser(id: string): Promise<UserDto>"));
+        assert!(res
+            .code
+            .contains("public getUser(id: string): Promise<UserDto>"));
         assert!(res.code.contains("public deleteUser(id: string): boolean"));
     }
 }

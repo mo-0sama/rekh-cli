@@ -69,11 +69,7 @@ impl TraceEvent {
     }
 
     /// Constructor for a variable mutation probe event.
-    pub fn mutation(
-        line: u32,
-        var: impl Into<String>,
-        val: impl Into<String>,
-    ) -> Self {
+    pub fn mutation(line: u32, var: impl Into<String>, val: impl Into<String>) -> Self {
         let var_str = var.into();
         let val_str = val.into();
         let payload = format!("{var_str} = {val_str}");
@@ -246,7 +242,9 @@ impl TraceTimeline {
         }
 
         if self.truncated {
-            out.push_str("\n> *Note: Trace output reached 250-event limit and was safely truncated.*\n");
+            out.push_str(
+                "\n> *Note: Trace output reached 250-event limit and was safely truncated.*\n",
+            );
         }
 
         out

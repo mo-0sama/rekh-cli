@@ -97,13 +97,7 @@ pub fn fold_ancestral_spine_with_store(
     }
 
     // 3. Progressive greedy folding tiers to honor budget
-    let tiers: &[(usize, usize)] = &[
-        (3, 25),
-        (3, 10),
-        (2, 10),
-        (1, 5),
-        (0, 0),
-    ];
+    let tiers: &[(usize, usize)] = &[(3, 25), (3, 10), (2, 10), (1, 5), (0, 0)];
 
     let mut best_view = None;
     for &(window, min_tokens) in tiers {
@@ -191,7 +185,13 @@ fn render_folded_view(
     }
 
     let mut elide_candidates = Vec::new();
-    collect_elidable_blocks(root, spine_nodes, bytes, &preserved_lines, &mut elide_candidates);
+    collect_elidable_blocks(
+        root,
+        spine_nodes,
+        bytes,
+        &preserved_lines,
+        &mut elide_candidates,
+    );
 
     elide_candidates.sort_by_key(|&(s, _, _, _)| s);
     let mut non_overlapping_elisions = Vec::new();
@@ -256,7 +256,10 @@ fn render_folded_view(
     }
 }
 
-fn find_innermost_statement(root: tree_sitter::Node, target_line: usize) -> Option<tree_sitter::Node> {
+fn find_innermost_statement(
+    root: tree_sitter::Node,
+    target_line: usize,
+) -> Option<tree_sitter::Node> {
     let mut match_node = None;
     let mut cursor = root.walk();
 
@@ -437,10 +440,16 @@ pub fn elastic_fold_with_store(
                 let label = format!("{}:{}-{}", file_path.unwrap_or(""), fold_s, fold_e);
                 match s.put("code_fold", &label, fold_text.as_bytes()) {
                     Ok(h) => format!(" [expand: {h}]"),
-                    Err(_) => format!(" [expand: h:{:08x}]", xxhash_rust::xxh3::xxh3_64(fold_text.as_bytes())),
+                    Err(_) => format!(
+                        " [expand: h:{:08x}]",
+                        xxhash_rust::xxh3::xxh3_64(fold_text.as_bytes())
+                    ),
                 }
             } else {
-                format!(" [expand: h:{:08x}]", xxhash_rust::xxh3::xxh3_64(fold_text.as_bytes()))
+                format!(
+                    " [expand: h:{:08x}]",
+                    xxhash_rust::xxh3::xxh3_64(fold_text.as_bytes())
+                )
             };
 
             output_lines.push(Box::leak(

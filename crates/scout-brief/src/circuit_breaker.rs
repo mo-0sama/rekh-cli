@@ -13,6 +13,41 @@ pub struct LoopAlert {
     pub repeating_diagnostic: Option<String>,
     pub suggested_pivot: Option<String>,
     pub warning_markdown: Option<String>,
+    /// Verified fixes from `fix_runbooks` matching the repeating diagnostic code.
+    #[serde(default)]
+    pub known_fixes: Vec<String>,
+    /// Multiplier for the Type-Shape/Slice budget: 1.5 (+50%) while a loop is active.
+    #[serde(default = "default_boost")]
+    pub budget_boost: f64,
+}
+
+fn default_boost() -> f64 {
+    1.0
+}
+
+/// Budget multiplier applied to Type-Shape/Slice sections while the breaker is tripped.
+pub const LOOP_BUDGET_BOOST: f64 = 1.5;
+
+/// Pull `(language, code)` from the first diagnostic mentioning a rustc/C#/TS error code.
+pub fn extract_error_code(diags: &[String]) -> Option<(&'static str, String)> {
+    for d in diags {
+        if let Some(i) = d.find("error[") {
+            if let Some(code) = d[i + 6..].split(']').next() {
+                return Some(("rust", code.to_string()));
+            }
+        }
+        for (prefix, lang) in [("CS", "csharp"), ("TS", "typescript")] {
+            for w in d.split(|c: char| !c.is_ascii_alphanumeric()) {
+                if w.len() >= 5
+                    && w.starts_with(prefix)
+                    && w[2..].chars().all(|c| c.is_ascii_digit())
+                {
+                    return Some((lang, w.to_string()));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Compute a deterministic Workspace State Fingerprint:
@@ -424,6 +459,25 @@ pub fn record_and_check_loop_internal(
         None
     };
 
+    let known_fixes: Vec<String> = if detected {
+        extract_error_code(diagnostic_codes)
+            .and_then(|(lang, code)| {
+                scout_store::migrations::find_fix_runbooks(conn, lang, &code).ok()
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .take(2)
+            .map(|r| {
+                format!(
+                    "{} (verified {}x for {})",
+                    r.fix_description, r.success_count, r.error_code
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     let warning_markdown = if detected {
         let mut msg = format!("## ⚠️ AGENT LOOP DETECTED (Turn {current_turn})\n");
         if let Some(match_t) = matching_turn {
@@ -446,12 +500,15 @@ pub fn record_and_check_loop_internal(
                 "- Diagnostic signature `{codes}` has repeated for 3 consecutive turns without shrinking.\n"
             ));
         }
+        for fix in &known_fixes {
+            msg.push_str(&format!("- **Known fix:** {fix}\n"));
+        }
         if let Some(pivot) = &suggested_pivot {
             msg.push_str(&format!(
                 "- **Suggested Pivot:** Stop repeating local edits. Inspect type definition or contract: `{pivot}`\n"
             ));
         } else {
-            msg.push_str("- **Suggested Pivot:** Stop making incremental line tweaks to the current function. Inspect related type definitions or check upstream callers using `scout impact`.\n");
+            msg.push_str("- **Suggested Pivot:** Stop making incremental line tweaks to the current function. Inspect related type definitions or check upstream callers using `rekh impact`.\n");
         }
         Some(msg)
     } else {
@@ -482,6 +539,8 @@ pub fn record_and_check_loop_internal(
         repeating_diagnostic,
         suggested_pivot,
         warning_markdown,
+        known_fixes,
+        budget_boost: if detected { LOOP_BUDGET_BOOST } else { 1.0 },
     })
 }
 

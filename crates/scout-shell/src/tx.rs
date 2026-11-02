@@ -29,7 +29,7 @@ use tree_sitter::Parser;
 /// Primary entry point: executes the 9-stage atomic transaction in the current working directory.
 pub fn execute_tx(req: TxRequest) -> Result<TxOutcome> {
     let current_dir = std::env::current_dir().context("Getting current directory")?;
-    let db_path = current_dir.join(".scout").join("scout.db");
+    let db_path = scout_core::paths::db_path(&current_dir);
     let store = if db_path.exists() {
         Store::open(&current_dir).ok()
     } else {
@@ -41,11 +41,7 @@ pub fn execute_tx(req: TxRequest) -> Result<TxOutcome> {
 
 /// Full-featured execution: executes the 9-stage atomic transaction in `root` with optional SQLite store,
 /// returning the complete execution receipt (`TxReceipt`) with telemetry and brief.
-pub fn execute_tx_in(
-    root: &Path,
-    store: Option<&Store>,
-    req: TxRequest,
-) -> Result<TxReceipt> {
+pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Result<TxReceipt> {
     let start_time = Instant::now();
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
 
@@ -91,14 +87,18 @@ pub fn execute_tx_in(
                 // If store is available, query symbols and refs to find affected files
                 if let Some(store) = store {
                     let conn = store.conn();
-                    if let Ok(mut stmt) = conn.prepare("SELECT DISTINCT path FROM symbols WHERE name = ?1 OR parent = ?1") {
+                    if let Ok(mut stmt) = conn
+                        .prepare("SELECT DISTINCT path FROM symbols WHERE name = ?1 OR parent = ?1")
+                    {
                         if let Ok(rows) = stmt.query_map([symbol], |r| r.get::<_, String>(0)) {
                             for r in rows.flatten() {
                                 candidate_paths.insert(root.join(r));
                             }
                         }
                     }
-                    if let Ok(mut stmt) = conn.prepare("SELECT DISTINCT path FROM refs WHERE name = ?1") {
+                    if let Ok(mut stmt) =
+                        conn.prepare("SELECT DISTINCT path FROM refs WHERE name = ?1")
+                    {
                         if let Ok(rows) = stmt.query_map([symbol], |r| r.get::<_, String>(0)) {
                             for r in rows.flatten() {
                                 candidate_paths.insert(root.join(r));
@@ -147,7 +147,8 @@ pub fn execute_tx_in(
                         return Ok(failure_receipt(
                             TxOutcome::PatchFailed {
                                 file: root.clone(),
-                                message: "Database connection unavailable for morph operations".into(),
+                                message: "Database connection unavailable for morph operations"
+                                    .into(),
                             },
                             applied_morphs,
                             applied_patches,
@@ -225,7 +226,10 @@ pub fn execute_tx_in(
                     return Ok(failure_receipt(
                         TxOutcome::PatchFailed {
                             file: full_path.clone(),
-                            message: format!("Target file '{}' does not exist", full_path.display()),
+                            message: format!(
+                                "Target file '{}' does not exist",
+                                full_path.display()
+                            ),
                         },
                         applied_morphs,
                         applied_patches,
@@ -240,12 +244,18 @@ pub fn execute_tx_in(
                     Ok(rep) => {
                         if !rep.validation.valid {
                             let _ = guard.rollback_now();
-                            if rep.validation.syntax_errors_found || !rep.validation.scope_balanced {
+                            if rep.validation.syntax_errors_found || !rep.validation.scope_balanced
+                            {
                                 return Ok(failure_receipt(
                                     TxOutcome::RejectedInvalidSyntax {
                                         file: full_path,
                                         line: 1,
-                                        message: rep.validation.error_message.unwrap_or_else(|| "Syntax validation failed on diff application".into()),
+                                        message: rep.validation.error_message.unwrap_or_else(
+                                            || {
+                                                "Syntax validation failed on diff application"
+                                                    .into()
+                                            },
+                                        ),
                                     },
                                     applied_morphs,
                                     applied_patches,
@@ -258,7 +268,10 @@ pub fn execute_tx_in(
                                 return Ok(failure_receipt(
                                     TxOutcome::PatchFailed {
                                         file: full_path,
-                                        message: rep.validation.error_message.unwrap_or_else(|| "Patch validation failed".into()),
+                                        message: rep
+                                            .validation
+                                            .error_message
+                                            .unwrap_or_else(|| "Patch validation failed".into()),
                                     },
                                     applied_morphs,
                                     applied_patches,
@@ -516,8 +529,10 @@ pub fn execute_tx_in(
 
     if let Some(check_cmd) = detect_check_command(&root) {
         let (mut diags, mut error_count) = if let Some(warm) =
-            crate::speculative::load_speculative_cache(&root, std::time::Duration::from_secs(60))
-        {
+            crate::speculative_cache::load_speculative_cache(
+                &root,
+                std::time::Duration::from_secs(60),
+            ) {
             let count = warm
                 .diagnostics
                 .iter()
@@ -561,7 +576,8 @@ pub fn execute_tx_in(
                     healed_diagnostics = heal_rep.errors_resolved();
 
                     // Re-verify compilation after healing
-                    let post_heal_out = crate::runner::run(&check_cmd, &root, std::time::Duration::from_secs(45))?;
+                    let post_heal_out =
+                        crate::runner::run(&check_cmd, &root, std::time::Duration::from_secs(45))?;
                     diags = crate::heal::ingest_diagnostics(
                         &post_heal_out.stdout,
                         &post_heal_out.stderr,
@@ -579,14 +595,19 @@ pub fn execute_tx_in(
         if error_count > 0 {
             // Build failed even after heal; synthesize diagnostic brief with backward slices
             let mut brief_lines = Vec::new();
-            brief_lines.push(format!("Build failed with {} errors after healing:", error_count));
+            brief_lines.push(format!(
+                "Build failed with {} errors after healing:",
+                error_count
+            ));
 
             for diag in diags.iter().take(3) {
                 brief_lines.push(format!("- {}: {}", diag.file.display(), diag.message));
                 if let Some(line) = diag.line {
                     if let Ok(content) = fs::read_to_string(&diag.file) {
                         let lang = Lang::from_path(&diag.file);
-                        if let Ok(slice) = scout_code::slice::backward_slice(&content, lang, line, None) {
+                        if let Ok(slice) =
+                            scout_code::slice::backward_slice(&content, lang, line, None)
+                        {
                             brief_lines.push(format!("  Slice at line {line}:"));
                             for l in slice.sliced_text.lines().take(5) {
                                 brief_lines.push(format!("    | {l}"));
@@ -642,7 +663,10 @@ pub fn execute_tx_in(
         }
 
         if affected_tests.is_empty() {
-            if let Some(warm) = crate::speculative::load_speculative_cache(&root, std::time::Duration::from_secs(60)) {
+            if let Some(warm) = crate::speculative_cache::load_speculative_cache(
+                &root,
+                std::time::Duration::from_secs(60),
+            ) {
                 for t in warm.impacted_tests {
                     affected_tests.insert(t);
                 }
@@ -661,12 +685,20 @@ pub fn execute_tx_in(
                 .clone()
                 .unwrap_or_else(|| detect_test_command(&root));
 
-            let impact_cmd = scout_code::impact::build_impact_test_command(&base_test_cmd, &test_list);
-            let timeout = std::time::Duration::from_secs(req.impact_config.timeout_secs.unwrap_or(30));
+            let impact_cmd =
+                scout_code::impact::build_impact_test_command(&base_test_cmd, &test_list);
+            let timeout =
+                std::time::Duration::from_secs(req.impact_config.timeout_secs.unwrap_or(30));
             let test_out = crate::runner::run(&impact_cmd, &root, timeout)?;
 
-            let parsed_test = crate::parsers::parse(&impact_cmd, &format!("{}\n{}", test_out.stdout, test_out.stderr));
-            if test_out.exit_code != Some(0) || test_out.timed_out || !parsed_test.failing_tests.is_empty() {
+            let parsed_test = crate::parsers::parse(
+                &impact_cmd,
+                &format!("{}\n{}", test_out.stdout, test_out.stderr),
+            );
+            if test_out.exit_code != Some(0)
+                || test_out.timed_out
+                || !parsed_test.failing_tests.is_empty()
+            {
                 for ft in parsed_test.failing_tests {
                     failing_tests.push(ft.name);
                 }
@@ -686,7 +718,10 @@ pub fn execute_tx_in(
 
         if req.auto_trace_on_test_failure {
             // Find first modified file and run trace
-            if let Some(target_file) = modified_files.iter().find(|p| p.extension().is_some_and(|e| e == "rs")) {
+            if let Some(target_file) = modified_files
+                .iter()
+                .find(|p| p.extension().is_some_and(|e| e == "rs"))
+            {
                 let target_fn = failing_tests[0].clone();
                 let test_cmd = format!("cargo test --test {}", failing_tests[0]);
                 if let Ok(timeline) = crate::trace_runner::trace_failing_test(
@@ -741,9 +776,8 @@ pub fn execute_tx_in(
 }
 
 fn acquire_tx_lock(root: &Path) -> Result<Option<fs::File>> {
-    let scout_dir = root.join(".scout");
-    let _ = fs::create_dir_all(&scout_dir);
-    let lock_path = scout_dir.join("tx.lock");
+    let _ = fs::create_dir_all(scout_core::paths::state_dir(root));
+    let lock_path = scout_core::paths::tx_lock_path(root);
 
     let file = fs::OpenOptions::new()
         .read(true)
@@ -952,9 +986,15 @@ mod tests {
     fn test_check_bracket_balance_valid_and_invalid() {
         assert!(check_bracket_balance("fn main() { let x = (1 + 2); }"));
         assert!(check_bracket_balance("let s = \"unclosed { in string\";"));
-        assert!(check_bracket_balance("pub fn foo() -> &'static str { \"ok\" }"));
-        assert!(check_bracket_balance("let c = 'a'; let nl = '\\n'; let q = '\'';"));
-        assert!(check_bracket_balance("// unclosed { in comment\nfn bar() {}"));
+        assert!(check_bracket_balance(
+            "pub fn foo() -> &'static str { \"ok\" }"
+        ));
+        assert!(check_bracket_balance(
+            "let c = 'a'; let nl = '\\n'; let q = '\'';"
+        ));
+        assert!(check_bracket_balance(
+            "// unclosed { in comment\nfn bar() {}"
+        ));
         assert!(!check_bracket_balance("fn main() { let x = (1 + 2); ")); // missing '}'
         assert!(!check_bracket_balance("fn main() { let x = [1, 2); }")); // mismatched ')'
     }
@@ -1011,7 +1051,8 @@ mod tests {
         match receipt.outcome {
             TxOutcome::RejectedInvalidSyntax { file, .. } => {
                 let canonical_file = file.canonicalize().unwrap_or(file);
-                let canonical_expected = lib_path.canonicalize().unwrap_or_else(|_| lib_path.clone());
+                let canonical_expected =
+                    lib_path.canonicalize().unwrap_or_else(|_| lib_path.clone());
                 assert_eq!(canonical_file, canonical_expected);
             }
             other => panic!("Expected RejectedInvalidSyntax, got: {:?}", other),

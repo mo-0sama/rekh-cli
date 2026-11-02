@@ -2,7 +2,7 @@ use std::process::Command;
 
 #[test]
 fn test_shell_completions_non_empty_and_zsh_contains_brief() {
-    let scout = env!("CARGO_BIN_EXE_scout");
+    let scout = env!("CARGO_BIN_EXE_rekh");
 
     let shells = ["bash", "zsh", "fish", "powershell"];
     for shell in shells {
@@ -34,7 +34,7 @@ fn test_shell_completions_non_empty_and_zsh_contains_brief() {
 
 #[test]
 fn test_man_page_generation() {
-    let scout = env!("CARGO_BIN_EXE_scout");
+    let scout = env!("CARGO_BIN_EXE_rekh");
     let output = Command::new(scout)
         .arg("man")
         .output()
@@ -49,14 +49,14 @@ fn test_man_page_generation() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!stdout.trim().is_empty(), "scout man was empty");
     assert!(
-        stdout.contains(".TH") || stdout.contains("scout"),
+        stdout.contains(".TH") || stdout.contains("rekh"),
         "scout man output unexpected format"
     );
 }
 
 #[test]
 fn test_completions_and_man_json() {
-    let scout = env!("CARGO_BIN_EXE_scout");
+    let scout = env!("CARGO_BIN_EXE_rekh");
 
     let comp_json = Command::new(scout)
         .args(["--json", "completions", "bash"])

@@ -55,7 +55,8 @@ fn test_redact_jwt_payload() {
 
 #[test]
 fn test_redact_pem_private_keys() {
-    let pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA0Y...\n-----END RSA PRIVATE KEY-----\n";
+    let pem =
+        "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA0Y...\n-----END RSA PRIVATE KEY-----\n";
     let out = redact_secrets(pem);
 
     assert!(!out.contains("MIIEowIBAAKCAQEA0Y"));
@@ -64,7 +65,8 @@ fn test_redact_pem_private_keys() {
 
 #[test]
 fn test_redact_connection_strings_and_passwords() {
-    let input = "postgres://user:super_secret_pw_999@localhost:5432/db?password=another_secret_password";
+    let input =
+        "postgres://user:super_secret_pw_999@localhost:5432/db?password=another_secret_password";
     let out = redact_secrets(input);
 
     assert!(!out.contains("another_secret_password"));
@@ -74,7 +76,9 @@ fn test_redact_connection_strings_and_passwords() {
 #[test]
 fn test_custom_literal_redaction() {
     let mut config = RedactorConfig::default();
-    config.custom_literals.push("MY_ENTERPRISE_API_SECRET_987".to_string());
+    config
+        .custom_literals
+        .push("MY_ENTERPRISE_API_SECRET_987".to_string());
     let redactor = AhoRedactor::with_config(config);
 
     let input = "Value is MY_ENTERPRISE_API_SECRET_987 for prod cluster.";

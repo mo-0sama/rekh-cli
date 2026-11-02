@@ -194,7 +194,7 @@ fn data_read_benchmark() {
         &|t| t.contains("com.acme.Pool.take"),
     ));
 
-    // 8. plain `scout data --shape` on the API response
+    // 8. plain `rekh data --shape` on the API response
     let shape = scout_data::process(
         &api,
         &scout_data::Options {

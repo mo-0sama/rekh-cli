@@ -69,7 +69,11 @@ pub fn extract_contracts(content: &str, lang: Lang) -> Result<Vec<FunctionContra
                 line_start: s.line_start,
                 line_end: s.line_end,
                 guards: legacy_guards,
-                panics: s.panics.into_iter().map(|p| p.kind.as_str().to_string()).collect(),
+                panics: s
+                    .panics
+                    .into_iter()
+                    .map(|p| p.kind.as_str().to_string())
+                    .collect(),
                 io_kind: io_kind.clone(),
                 summary_annotation: format!(
                     "// @guards: {} | @panics: {} | @io: {}",
@@ -116,12 +120,7 @@ pub fn extract_symbolic_contracts_file(path: &Path) -> Result<Vec<SymbolicContra
     extract_symbolic_contracts(&content, lang)
 }
 
-fn find_symbolic_contracts(
-    node: Node,
-    bytes: &[u8],
-    lang: Lang,
-    out: &mut Vec<SymbolicContract>,
-) {
+fn find_symbolic_contracts(node: Node, bytes: &[u8], lang: Lang, out: &mut Vec<SymbolicContract>) {
     let kind = node.kind();
     let is_func = match lang {
         Lang::Rust => kind == "function_item",
@@ -255,7 +254,10 @@ fn extract_entry_guards(body_node: Node, bytes: &[u8], guards: &mut Vec<GuardCla
         let line = actual_node.start_position().row + 1;
 
         // Pattern A: Assertions
-        if text.starts_with("assert!") || text.starts_with("assert_eq!") || text.starts_with("debug_assert!") {
+        if text.starts_with("assert!")
+            || text.starts_with("assert_eq!")
+            || text.starts_with("debug_assert!")
+        {
             if let Some(inner) = extract_assertion_condition(text) {
                 guards.push(GuardClause::with_kind(inner, line, GuardKind::Assert));
                 continue;
@@ -348,7 +350,10 @@ pub fn invert_condition(cond: &str) -> String {
 fn classify_consequence(text: &str) -> Option<GuardKind> {
     if text.contains("return Err") || text.contains("bail!") {
         Some(GuardKind::EarlyReturnErr)
-    } else if text.contains("return None") || text.contains("return false") || text.contains("return null") {
+    } else if text.contains("return None")
+        || text.contains("return false")
+        || text.contains("return null")
+    {
         Some(GuardKind::EarlyReturnNone)
     } else if text.contains("throw ") || text.contains("raise ") {
         Some(GuardKind::ThrowException)
@@ -386,9 +391,15 @@ fn walk_panics_and_effects(
         if text.contains(".unwrap()") {
             panics.push(PanicCondition::new(PanicKind::Unwrap, line));
         } else if text.contains(".expect(") {
-            panics.push(PanicCondition::new(PanicKind::Expect { message: None }, line));
+            panics.push(PanicCondition::new(
+                PanicKind::Expect { message: None },
+                line,
+            ));
         } else if text.starts_with("panic!") {
-            panics.push(PanicCondition::new(PanicKind::ExplicitPanic { message: None }, line));
+            panics.push(PanicCondition::new(
+                PanicKind::ExplicitPanic { message: None },
+                line,
+            ));
         } else if text.starts_with("unreachable!") {
             panics.push(PanicCondition::new(PanicKind::Unreachable, line));
         } else if text.starts_with("todo!") || text.starts_with("unimplemented!") {
@@ -397,7 +408,12 @@ fn walk_panics_and_effects(
     }
 
     if kind == "throw_statement" || kind == "throw_expression" {
-        panics.push(PanicCondition::new(PanicKind::Throw { exception_type: None }, line));
+        panics.push(PanicCondition::new(
+            PanicKind::Throw {
+                exception_type: None,
+            },
+            line,
+        ));
     }
 
     // Array indexing outside bounds

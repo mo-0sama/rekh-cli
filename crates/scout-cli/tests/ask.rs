@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn scout(root: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_scout"))
+    let out = Command::new(env!("CARGO_BIN_EXE_rekh"))
         .args(["--root", root.to_str().unwrap()])
         .args(args)
         .env("SCOUT_STORE", root.join(".scout"))

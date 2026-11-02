@@ -120,13 +120,8 @@ pub fn run_smoke_fuzz(target_spec: &str, options: &FuzzOptions) -> Result<SmokeF
     // 2. Inject ephemeral test harness under WorkspaceRollbackGuard
     let guard = WorkspaceRollbackGuard::snapshot(std::slice::from_ref(&file_path))?;
 
-    let test_harness = generate_test_harness(
-        &source,
-        lang,
-        &fn_name,
-        &cases,
-        options.per_case_timeout,
-    )?;
+    let test_harness =
+        generate_test_harness(&source, lang, &fn_name, &cases, options.per_case_timeout)?;
     fs::write(&file_path, test_harness)?;
 
     // 3. Execute injected harness via runner
@@ -155,12 +150,7 @@ pub fn run_smoke_fuzz(target_spec: &str, options: &FuzzOptions) -> Result<SmokeF
         } else if let Some(code) = output.exit_code {
             if code != 0 {
                 let err_msg = if !output.stderr.trim().is_empty() {
-                    output
-                        .stderr
-                        .lines()
-                        .take(5)
-                        .collect::<Vec<_>>()
-                        .join("; ")
+                    output.stderr.lines().take(5).collect::<Vec<_>>().join("; ")
                 } else {
                     format!("Process exited with non-zero code {code}")
                 };
@@ -656,17 +646,15 @@ fn parse_fuzz_failures(stderr: &str, stdout: &str) -> Vec<FuzzFailure> {
                             if let Ok(raw) = serde_json::from_str::<serde_json::Value>(
                                 &rest[json_start..=json_end],
                             ) {
-                                let idx = raw.get("idx").and_then(|v| v.as_u64()).unwrap_or(0)
-                                    as usize;
+                                let idx =
+                                    raw.get("idx").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                                 let input = raw
                                     .get("input")
                                     .and_then(|v| v.as_str())
                                     .unwrap_or("")
                                     .to_string();
-                                let kind_str = raw
-                                    .get("kind")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("panic");
+                                let kind_str =
+                                    raw.get("kind").and_then(|v| v.as_str()).unwrap_or("panic");
                                 let msg = raw
                                     .get("msg")
                                     .and_then(|v| v.as_str())
@@ -779,7 +767,9 @@ mod tests {
         assert!(cases.iter().any(|c| c.len() >= 1000 && c.contains('{')));
 
         // Verify surrogate representations
-        assert!(cases.iter().any(|c| c.contains("\\uD83D\\uDE00") || c.contains("\\uD800")));
+        assert!(cases
+            .iter()
+            .any(|c| c.contains("\\uD83D\\uDE00") || c.contains("\\uD800")));
 
         // Verify NO synthetic dummy loops exist
         assert!(!cases.iter().any(|c| c.starts_with("adv_case_")));
@@ -856,7 +846,8 @@ mod tests {
         assert_eq!(shrunk, "CRASH");
 
         let multi_char_input = "prefix_A_middle_Z_suffix";
-        let shrunk2 = shrink_failing_vector(multi_char_input, |s| s.contains('A') && s.contains('Z'));
+        let shrunk2 =
+            shrink_failing_vector(multi_char_input, |s| s.contains('A') && s.contains('Z'));
         assert_eq!(shrunk2, "AZ");
 
         let safe_input = "all_good";

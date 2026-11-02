@@ -14,8 +14,8 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TypeSkeleton {
     pub name: String,
-    pub kind: String,      // "struct", "enum", "interface", "class", "type"
-    pub path: String,      // relative file path
+    pub kind: String, // "struct", "enum", "interface", "class", "type"
+    pub path: String, // relative file path
     pub line_start: usize,
     pub line_end: usize,
     pub skeleton: String,  // body-stripped declaration
@@ -35,31 +35,143 @@ pub struct TypeClosureReport {
 /// Language-native primitives and common standard containers to filter out across 5 ecosystems.
 pub const POLYGLOT_BUILTINS: &[&str] = &[
     // Rust primitives & standard types
-    "u8", "u16", "u32", "u64", "u128", "usize",
-    "i8", "i16", "i32", "i64", "i128", "isize",
-    "f32", "f64", "bool", "char", "str", "String",
-    "Option", "Result", "Vec", "Box", "Arc", "Rc", "Cell", "RefCell",
-    "HashMap", "HashSet", "BTreeMap", "BTreeSet", "Mutex", "RwLock",
-    "Self", "None", "Some", "Ok", "Err",
+    "u8",
+    "u16",
+    "u32",
+    "u64",
+    "u128",
+    "usize",
+    "i8",
+    "i16",
+    "i32",
+    "i64",
+    "i128",
+    "isize",
+    "f32",
+    "f64",
+    "bool",
+    "char",
+    "str",
+    "String",
+    "Option",
+    "Result",
+    "Vec",
+    "Box",
+    "Arc",
+    "Rc",
+    "Cell",
+    "RefCell",
+    "HashMap",
+    "HashSet",
+    "BTreeMap",
+    "BTreeSet",
+    "Mutex",
+    "RwLock",
+    "Self",
+    "None",
+    "Some",
+    "Ok",
+    "Err",
     // C# primitives & standard types
-    "int", "uint", "short", "ushort", "long", "ulong", "byte", "sbyte",
-    "float", "double", "decimal", "bool", "char", "string", "object", "void",
-    "Task", "ValueTask", "IEnumerable", "ICollection", "IList", "List",
-    "Dictionary", "IDictionary", "HashSet", "ISet", "Action", "Func",
-    "Nullable", "Tuple", "ValueTuple", "Exception",
+    "int",
+    "uint",
+    "short",
+    "ushort",
+    "long",
+    "ulong",
+    "byte",
+    "sbyte",
+    "float",
+    "double",
+    "decimal",
+    "bool",
+    "char",
+    "string",
+    "object",
+    "void",
+    "Task",
+    "ValueTask",
+    "IEnumerable",
+    "ICollection",
+    "IList",
+    "List",
+    "Dictionary",
+    "IDictionary",
+    "HashSet",
+    "ISet",
+    "Action",
+    "Func",
+    "Nullable",
+    "Tuple",
+    "ValueTuple",
+    "Exception",
     // TypeScript & JavaScript primitives & runtime types
-    "number", "string", "boolean", "any", "unknown", "never", "void",
-    "null", "undefined", "symbol", "bigint", "Promise", "Array", "ReadonlyArray",
-    "Record", "Map", "Set", "Object", "Function", "Error",
+    "number",
+    "string",
+    "boolean",
+    "any",
+    "unknown",
+    "never",
+    "void",
+    "null",
+    "undefined",
+    "symbol",
+    "bigint",
+    "Promise",
+    "Array",
+    "ReadonlyArray",
+    "Record",
+    "Map",
+    "Set",
+    "Object",
+    "Function",
+    "Error",
     // Python primitives & typing module
-    "int", "str", "float", "bool", "bytes", "list", "dict", "set", "tuple",
-    "Optional", "Union", "Any", "Callable", "None", "Coroutine", "Sequence",
-    "Mapping", "Iterable", "Iterator", "Type", "Literal",
+    "int",
+    "str",
+    "float",
+    "bool",
+    "bytes",
+    "list",
+    "dict",
+    "set",
+    "tuple",
+    "Optional",
+    "Union",
+    "Any",
+    "Callable",
+    "None",
+    "Coroutine",
+    "Sequence",
+    "Mapping",
+    "Iterable",
+    "Iterator",
+    "Type",
+    "Literal",
     // Go primitives & standard types
-    "int", "int8", "int16", "int32", "int64",
-    "uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
-    "float32", "float64", "complex64", "complex128",
-    "string", "bool", "byte", "rune", "error", "map", "slice", "chan",
+    "int",
+    "int8",
+    "int16",
+    "int32",
+    "int64",
+    "uint",
+    "uint8",
+    "uint16",
+    "uint32",
+    "uint64",
+    "uintptr",
+    "float32",
+    "float64",
+    "complex64",
+    "complex128",
+    "string",
+    "bool",
+    "byte",
+    "rune",
+    "error",
+    "map",
+    "slice",
+    "chan",
 ];
 
 /// Extract custom type identifiers from function parameter lists and return types.
@@ -268,14 +380,21 @@ pub fn build_type_shapes_section(
         return None;
     }
 
-    let report = compute_type_shape_closure(conn, root, &resolved_symbols, depth, token_cap).ok()?;
+    let report =
+        compute_type_shape_closure(conn, root, &resolved_symbols, depth, token_cap).ok()?;
     if report.skeletons.is_empty() {
         return None;
     }
 
-    let mut text = format!("## Type Shapes in Scope (Depth={}, Cap={} tokens)\n```rust\n", depth, token_cap);
+    let mut text = format!(
+        "## Type Shapes in Scope (Depth={}, Cap={} tokens)\n```rust\n",
+        depth, token_cap
+    );
     for s in &report.skeletons {
-        text.push_str(&format!("// {}:{} [depth {}]\n", s.path, s.line_start, s.depth));
+        text.push_str(&format!(
+            "// {}:{} [depth {}]\n",
+            s.path, s.line_start, s.depth
+        ));
         text.push_str(&s.skeleton);
         text.push('\n');
     }

@@ -52,7 +52,7 @@ fn scan_dir_for_projects(
         let path = entry.path();
         let file_name = entry.file_name().to_string_lossy().to_string();
 
-        if file_name.starts_with('.') && file_name != ".scout" {
+        if file_name.starts_with('.') && file_name != ".scout" && file_name != ".rekh" {
             continue;
         }
 
@@ -73,6 +73,7 @@ fn scan_dir_for_projects(
                     | "venv"
                     | "__pycache__"
                     | ".scout"
+                    | ".rekh"
                     | ".claude"
                     | ".gemini"
             ) {

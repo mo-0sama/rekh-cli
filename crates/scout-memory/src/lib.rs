@@ -103,7 +103,7 @@ impl MemoryStore {
 
     pub fn open_global() -> Result<Self> {
         let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE"))?;
-        let global_dir = PathBuf::from(home).join(".scout");
+        let global_dir = scout_core::paths::home_state_dir(&PathBuf::from(home));
         fs::create_dir_all(&global_dir)?;
         Self::open_path(&global_dir.join("global.db"))
     }

@@ -9,7 +9,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [[bin]]
-name = "scout"
+name = "rekh"
 path = "src/main.rs"
 
 [features]
@@ -55,3 +55,6 @@ image.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

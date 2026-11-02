@@ -167,7 +167,6 @@ fn find_graph_suspect(
     None
 }
 
-
 pub fn parse_git_diff_hunks(root: &Path) -> Result<Vec<DiffFileChange>> {
     let out = Command::new("git")
         .args(["diff", "HEAD", "--unified=3"])

@@ -5,7 +5,7 @@
 #   raw    tokens an agent would read without Scout (the task's naive files + naive command output)
 #   scout  tokens in the Scout brief for the same task
 #   facts  whether every expected key fact is present in the brief
-# Tokens are o200k, counted by `scout` itself.
+# Tokens are o200k, counted by `rekh` itself.
 #
 # Usage: eval/bench.sh [--out FILE] [--root DIR]
 #   --out FILE   also write the Markdown table to FILE
@@ -29,9 +29,9 @@ done
 
 command -v jq >/dev/null 2>&1 || { echo "bench.sh needs jq" >&2; exit 1; }
 
-SCOUT_BIN="${ENGINE_DIR}/target/release/scout"
+SCOUT_BIN="${ENGINE_DIR}/target/release/rekh"
 if [ ! -x "${SCOUT_BIN}" ]; then
-  echo "Building scout (release)..." >&2
+  echo "Building rekh (release)..." >&2
   (cd "${ENGINE_DIR}" && cargo build --release -q -p scout-cli)
 fi
 

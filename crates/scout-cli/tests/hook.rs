@@ -5,10 +5,10 @@ use std::process::{Command, Stdio};
 use tempfile::tempdir;
 
 fn scout_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_scout")
+    env!("CARGO_BIN_EXE_rekh")
 }
 
-/// Run `scout hook rewrite <args>` with `input` on stdin; returns (exit success, stdout).
+/// Run `rekh hook rewrite <args>` with `input` on stdin; returns (exit success, stdout).
 fn rewrite(args: &[&str], input: &str) -> (bool, String) {
     let mut child = Command::new(scout_bin())
         .args(["hook", "rewrite"])
@@ -16,7 +16,7 @@ fn rewrite(args: &[&str], input: &str) -> (bool, String) {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .expect("failed to spawn scout hook rewrite");
+        .expect("failed to spawn rekh hook rewrite");
     child
         .stdin
         .as_mut()
@@ -44,10 +44,10 @@ fn run_hook_cmd(action: &str, settings: &Path, extra: &[&str]) {
         .args(["hook", action, "--settings", settings.to_str().unwrap()])
         .args(extra)
         .output()
-        .unwrap_or_else(|e| panic!("scout hook {action}: {e}"));
+        .unwrap_or_else(|e| panic!("rekh hook {action}: {e}"));
     assert!(
         out.status.success(),
-        "scout hook {action} failed: {}",
+        "rekh hook {action} failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
 }
@@ -60,7 +60,7 @@ fn test_hook_rewrite_asks_by_default() {
     assert_eq!(val["hookSpecificOutput"]["permissionDecision"], "ask");
     assert_eq!(
         val["hookSpecificOutput"]["updatedInput"]["command"],
-        "scout run --budget 1200 -- cargo test --all"
+        "rekh run --budget 1200 -- cargo test --all"
     );
 }
 
@@ -131,7 +131,7 @@ fn test_hook_install_uninstall_preserves_bytes_existing() {
 
     run_hook_cmd("install", &settings_path, &[]);
     let installed = fs::read_to_string(&settings_path).unwrap();
-    assert!(installed.contains("scout hook rewrite"));
+    assert!(installed.contains("rekh hook rewrite"));
     assert!(installed.contains("PostToolUse"));
 
     run_hook_cmd("uninstall", &settings_path, &[]);
@@ -191,8 +191,8 @@ fn test_hook_uninstall_keeps_edits_made_after_install() {
         "unrelated hook was lost: {text}"
     );
     assert!(
-        !text.contains("scout hook rewrite"),
-        "scout hook still present: {text}"
+        !text.contains("rekh hook rewrite"),
+        "rekh hook still present: {text}"
     );
 }
 
@@ -209,9 +209,9 @@ fn test_hook_install_writes_budget_and_auto_allow_and_does_not_duplicate() {
     );
 
     let text = fs::read_to_string(&settings_path).unwrap();
-    assert_eq!(text.matches("scout hook rewrite").count(), 1, "{text}");
+    assert_eq!(text.matches("rekh hook rewrite").count(), 1, "{text}");
     assert!(
-        text.contains("scout hook rewrite --budget 900 --auto-allow"),
+        text.contains("rekh hook rewrite --budget 900 --auto-allow"),
         "{text}"
     );
 }
@@ -262,7 +262,7 @@ fn test_hook_offers_scout_read_for_large_data_files_but_only_asks() {
     assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "ask");
     assert_eq!(
         v["hookSpecificOutput"]["updatedInput"]["command"],
-        "scout read --budget 900 big.json"
+        "rekh read --budget 900 big.json"
     );
 
     for cmd in [

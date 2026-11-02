@@ -51,7 +51,10 @@ fn test_dhash_perceptual_stability() {
     assert!(hamming_distance(h_base, dhash(&grad)) >= 4);
 
     // Verify token estimation
-    assert_eq!(estimate_vision_tokens(512, 512, VisionProvider::OpenAi), 255);
+    assert_eq!(
+        estimate_vision_tokens(512, 512, VisionProvider::OpenAi),
+        255
+    );
 }
 
 #[test]
@@ -98,7 +101,10 @@ fn test_extract_keyframes_invariants() {
     assert!(keyframes.len() >= 2);
     // Boundary anchoring: F0 and FN-1 must match
     assert_eq!(dhash(&keyframes[0]), dhash(&frames[0]));
-    assert_eq!(dhash(keyframes.last().unwrap()), dhash(frames.last().unwrap()));
+    assert_eq!(
+        dhash(keyframes.last().unwrap()),
+        dhash(frames.last().unwrap())
+    );
 }
 
 #[test]

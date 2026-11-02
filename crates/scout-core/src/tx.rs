@@ -64,9 +64,7 @@ pub enum MorphOp {
         scope: Option<PathBuf>,
     },
     /// Arbitrary or raw CLI morph command for forward extensibility.
-    Custom {
-        command: String,
-    },
+    Custom { command: String },
 }
 
 /// Concrete patch operations to apply to workspace files.
@@ -88,14 +86,9 @@ pub enum PatchOp {
         replacement: String,
     },
     /// Direct file overwrite or creation.
-    FileWrite {
-        path: PathBuf,
-        content: String,
-    },
+    FileWrite { path: PathBuf, content: String },
     /// File deletion.
-    FileDelete {
-        path: PathBuf,
-    },
+    FileDelete { path: PathBuf },
 }
 
 impl PatchOp {
@@ -258,10 +251,7 @@ pub enum TxOutcome {
         message: String,
     },
     /// Patch application failed on disk prior to syntax checks.
-    PatchFailed {
-        file: PathBuf,
-        message: String,
-    },
+    PatchFailed { file: PathBuf, message: String },
     /// Typecheck or build failed even after closed-loop auto-healing.
     BuildFailedAfterHeal {
         healed_count: usize,

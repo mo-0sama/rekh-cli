@@ -4,10 +4,40 @@
 //! salience-ranked keyframe extraction, and contact sheet filmstrip generation.
 
 use crate::tile::{snap_to_tile_grid, VisionProvider};
+use anyhow::{Context, Result};
 use image::{
     imageops::{self, FilterType},
-    DynamicImage, GenericImageView, GrayImage, Rgb, RgbImage,
+    AnimationDecoder, DynamicImage, GenericImageView, GrayImage, ImageFormat, Rgb, RgbImage,
 };
+use std::io::Cursor;
+use std::path::Path;
+
+/// Decodes every frame of a GIF or animated WebP (composited RGBA, in order). Any other
+/// format decodes as a single-frame sequence, so callers can treat all images uniformly.
+pub fn decode_frames(path: &Path) -> Result<Vec<DynamicImage>> {
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    decode_frames_from_bytes(&bytes)
+}
+
+/// Same as [`decode_frames`] for in-memory bytes.
+pub fn decode_frames_from_bytes(bytes: &[u8]) -> Result<Vec<DynamicImage>> {
+    let format = image::guess_format(bytes).context("unrecognised image format")?;
+    let frames = match format {
+        ImageFormat::Gif => {
+            let dec = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))?;
+            dec.into_frames().collect_frames()?
+        }
+        ImageFormat::WebP => {
+            let dec = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes))?;
+            dec.into_frames().collect_frames()?
+        }
+        _ => return Ok(vec![image::load_from_memory_with_format(bytes, format)?]),
+    };
+    Ok(frames
+        .into_iter()
+        .map(|f| DynamicImage::ImageRgba8(f.into_buffer()))
+        .collect())
+}
 
 /// Computes a fast 64-bit perceptual difference hash (dHash) by resizing to 9x8 grayscale
 /// and comparing adjacent horizontal pixels.
@@ -59,7 +89,8 @@ pub fn compute_frame_delta(
 
     for y in 0..128 {
         for x in 0..128 {
-            let diff = (p_gray.get_pixel(x, y)[0] as i16 - c_gray.get_pixel(x, y)[0] as i16).unsigned_abs();
+            let diff = (p_gray.get_pixel(x, y)[0] as i16 - c_gray.get_pixel(x, y)[0] as i16)
+                .unsigned_abs();
             if diff > 18 {
                 changed_pixels += 1;
                 min_x = min_x.min(x);
@@ -142,9 +173,15 @@ pub fn extract_keyframes_with_threshold(
         intermediate_candidates.truncate(max_intermediate);
         // Restore chronological sequence
         intermediate_candidates.sort_by_key(|c| c.index);
-        intermediate_candidates.into_iter().map(|c| c.index).collect()
+        intermediate_candidates
+            .into_iter()
+            .map(|c| c.index)
+            .collect()
     } else {
-        intermediate_candidates.into_iter().map(|c| c.index).collect()
+        intermediate_candidates
+            .into_iter()
+            .map(|c| c.index)
+            .collect()
     };
 
     let mut result = Vec::with_capacity(2 + selected_indices.len());
@@ -293,7 +330,13 @@ pub fn create_filmstrip(keyframes: &[DynamicImage]) -> DynamicImage {
                 }
             }
         }
-        draw_string_8x8(&mut canvas, &label, badge_x + 5, badge_y + 4, Rgb([255, 255, 255]));
+        draw_string_8x8(
+            &mut canvas,
+            &label,
+            badge_x + 5,
+            badge_y + 4,
+            Rgb([255, 255, 255]),
+        );
     }
 
     // Pass through tile snapping so entire filmstrip fits within OpenAI max 2 tiles
@@ -306,6 +349,42 @@ pub fn create_filmstrip(keyframes: &[DynamicImage]) -> DynamicImage {
 mod tests {
     use super::*;
     use image::{DynamicImage, Rgb, RgbImage};
+
+    #[test]
+    fn decode_frames_reads_every_gif_frame() {
+        use image::codecs::gif::GifEncoder;
+        use image::{Delay, Frame, RgbaImage};
+
+        let mut buf = Vec::new();
+        {
+            let mut enc = GifEncoder::new(&mut buf);
+            for shade in [0u8, 120, 250] {
+                let img = RgbaImage::from_pixel(16, 16, image::Rgba([shade, shade, 0, 255]));
+                enc.encode_frame(Frame::from_parts(
+                    img,
+                    0,
+                    0,
+                    Delay::from_numer_denom_ms(50, 1),
+                ))
+                .unwrap();
+            }
+        }
+        let frames = decode_frames_from_bytes(&buf).unwrap();
+        assert_eq!(frames.len(), 3);
+        let kfs = extract_keyframes(&frames, 6);
+        assert_eq!(kfs.len(), 3);
+        let sheet = create_filmstrip(&kfs);
+        assert!(sheet.width() > 16);
+    }
+
+    #[test]
+    fn decode_frames_single_png_is_one_frame() {
+        let mut buf = Vec::new();
+        DynamicImage::ImageRgb8(RgbImage::new(4, 4))
+            .write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
+            .unwrap();
+        assert_eq!(decode_frames_from_bytes(&buf).unwrap().len(), 1);
+    }
 
     #[test]
     fn test_dhash_identical_images() {
@@ -359,7 +438,10 @@ mod tests {
         let d2 = DynamicImage::ImageRgb8(img2);
 
         let dist = hamming_distance(compute_dhash(&d1), compute_dhash(&d2));
-        assert!(dist >= 10, "Expected significant hamming distance, got {dist}");
+        assert!(
+            dist >= 10,
+            "Expected significant hamming distance, got {dist}"
+        );
     }
 
     #[test]
@@ -392,12 +474,28 @@ mod tests {
     #[test]
     fn test_extract_keyframes_anchoring_and_budget() {
         let mut frames = Vec::new();
-        frames.push(DynamicImage::ImageRgb8(RgbImage::from_pixel(64, 64, Rgb([0, 0, 0]))));
+        frames.push(DynamicImage::ImageRgb8(RgbImage::from_pixel(
+            64,
+            64,
+            Rgb([0, 0, 0]),
+        )));
         for i in 1..=5 {
-            frames.push(DynamicImage::ImageRgb8(RgbImage::from_pixel(64, 64, Rgb([i * 10, 0, 0]))));
+            frames.push(DynamicImage::ImageRgb8(RgbImage::from_pixel(
+                64,
+                64,
+                Rgb([i * 10, 0, 0]),
+            )));
         }
-        frames.push(DynamicImage::ImageRgb8(RgbImage::from_pixel(64, 64, Rgb([255, 255, 255]))));
-        frames.push(DynamicImage::ImageRgb8(RgbImage::from_pixel(64, 64, Rgb([200, 200, 200]))));
+        frames.push(DynamicImage::ImageRgb8(RgbImage::from_pixel(
+            64,
+            64,
+            Rgb([255, 255, 255]),
+        )));
+        frames.push(DynamicImage::ImageRgb8(RgbImage::from_pixel(
+            64,
+            64,
+            Rgb([200, 200, 200]),
+        )));
 
         let keyframes = extract_keyframes(&frames, 4);
 

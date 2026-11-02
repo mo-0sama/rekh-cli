@@ -3,6 +3,7 @@
 //! Provides `pack_submodular_celf` to maximize information diversity and AST symbol
 //! coverage under a strict token budget.
 
+use crate::budget::Candidate;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashSet};
 
@@ -11,6 +12,11 @@ pub const DEFAULT_LAMBDA_SIM: f64 = 0.45;
 
 /// Default penalty coefficient for overlapping AST symbol sets.
 pub const DEFAULT_LAMBDA_SYM: f64 = 0.35;
+
+/// Maximum SimHash Hamming distance treated as a lexical near-duplicate.
+/// The design plan specifies <= 2 bits; wider radii penalise merely-similar
+/// text and made unrelated brief items compete with each other.
+pub const NEAR_DUP_HAMMING: u32 = 2;
 
 /// A candidate item available for packing into the token budget.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,14 +72,13 @@ impl PackCandidate {
 struct CelfHeapEntry {
     candidate_idx: usize,
     density: f64,
-    #[allow(dead_code)]
-    marginal_gain: f64,
     eval_step: usize,
 }
 
 impl PartialEq for CelfHeapEntry {
     fn eq(&self, other: &Self) -> bool {
-        self.density.to_bits() == other.density.to_bits() && self.candidate_idx == other.candidate_idx
+        self.density.to_bits() == other.density.to_bits()
+            && self.candidate_idx == other.candidate_idx
     }
 }
 
@@ -128,7 +133,6 @@ pub fn pack_submodular_celf(
             heap.push(CelfHeapEntry {
                 candidate_idx: idx,
                 density,
-                marginal_gain: c.base_priority,
                 eval_step: 0,
             });
         }
@@ -155,8 +159,8 @@ pub fn pack_submodular_celf(
 
             let sim_score = if lambda_sim > 0.0 {
                 let hamming_dist = (cand.simhash ^ sel.simhash).count_ones();
-                if hamming_dist <= 16 {
-                    1.0 - (hamming_dist as f64 / 16.0)
+                if hamming_dist <= NEAR_DUP_HAMMING {
+                    1.0 - (hamming_dist as f64 / (NEAR_DUP_HAMMING + 1) as f64)
                 } else {
                     0.0
                 }
@@ -164,13 +168,14 @@ pub fn pack_submodular_celf(
                 0.0
             };
 
-            let sym_overlap = if lambda_sym > 0.0 && !cand.symbols.is_empty() && !sel.symbols.is_empty() {
-                let inter = cand.symbols.intersection(&sel.symbols).count() as f64;
-                let union = (cand.symbols.len() + sel.symbols.len()) as f64 - inter;
-                inter / union.max(1.0)
-            } else {
-                0.0
-            };
+            let sym_overlap =
+                if lambda_sym > 0.0 && !cand.symbols.is_empty() && !sel.symbols.is_empty() {
+                    let inter = cand.symbols.intersection(&sel.symbols).count() as f64;
+                    let union = (cand.symbols.len() + sel.symbols.len()) as f64 - inter;
+                    inter / union.max(1.0)
+                } else {
+                    0.0
+                };
 
             let min_p = cand.base_priority.min(sel.base_priority);
             penalty += (lambda_sim * sim_score + lambda_sym * sym_overlap) * min_p;
@@ -181,7 +186,6 @@ pub fn pack_submodular_celf(
             continue;
         }
 
-        top.marginal_gain = new_gain;
         let cost_factor = (cand.token_cost.max(1) as f64).powf(0.85);
         top.density = new_gain / cost_factor;
         top.eval_step = selected.len();
@@ -196,6 +200,31 @@ pub fn pack_submodular_celf(
     }
 
     selected
+}
+
+/// Budget selection with redundancy penalties, used by brief and compress.
+///
+/// Wraps [`pack_submodular_celf`] for the `(Candidate, text)` shape callers have: pinned
+/// candidates become mandatory, scores become base priorities (floored so zero-score
+/// items stay eligible), and the SimHash of `texts[i]` drives the near-duplicate penalty.
+/// Returns keep-flags aligned with `cands`; kept tokens never exceed `budget`.
+pub fn select_diverse(cands: &[Candidate], texts: &[&str], budget: usize) -> Vec<bool> {
+    debug_assert_eq!(cands.len(), texts.len());
+    let packed: Vec<PackCandidate> = cands
+        .iter()
+        .zip(texts)
+        .enumerate()
+        .map(|(i, (c, t))| {
+            PackCandidate::new(i, f64::from(c.score).max(1e-3), c.tokens)
+                .with_simhash(crate::simhash::simhash(t))
+                .with_mandatory(c.pinned)
+        })
+        .collect();
+    let mut keep = vec![false; cands.len()];
+    for i in pack_submodular_celf_default(&packed, budget) {
+        keep[i] = true;
+    }
+    keep
 }
 
 /// Convenience wrapper using standard default penalties (`lambda_sim = 0.45`, `lambda_sym = 0.35`).

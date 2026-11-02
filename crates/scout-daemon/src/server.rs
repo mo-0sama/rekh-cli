@@ -125,6 +125,7 @@ impl DaemonServer {
                         let s = p.to_string_lossy();
                         s.contains("/.git/")
                             || s.contains("/.scout/")
+                            || s.contains("/.rekh/")
                             || s.contains("/target/")
                             || s.contains("/bin/")
                             || s.contains("/obj/")

@@ -106,11 +106,15 @@ fn walk_cognitive_complexity(node: Node, nesting_level: u32, score: &mut u32) {
     let mut next_nesting = nesting_level;
 
     let is_else_if = (kind == "if_expression" || kind == "if_statement")
-        && node.parent().map(|p| {
-            p.kind() == "else_clause"
-                || p.kind() == "else"
-                || (p.kind() == "if_statement" && p.child_by_field_name("alternative") == Some(node))
-        }).unwrap_or(false);
+        && node
+            .parent()
+            .map(|p| {
+                p.kind() == "else_clause"
+                    || p.kind() == "else"
+                    || (p.kind() == "if_statement"
+                        && p.child_by_field_name("alternative") == Some(node))
+            })
+            .unwrap_or(false);
 
     let is_nesting_branch = (kind == "if_expression"
         || kind == "if_statement"
@@ -134,19 +138,28 @@ fn walk_cognitive_complexity(node: Node, nesting_level: u32, score: &mut u32) {
         next_nesting += 1;
     } else if kind == "else_clause" {
         // Only count `else_clause` if it is a pure else (does not contain an inner if_expression)
-        let has_inner_if = node.children(&mut node.walk()).any(|c| c.kind() == "if_expression" || c.kind() == "if_statement");
+        let has_inner_if = node
+            .children(&mut node.walk())
+            .any(|c| c.kind() == "if_expression" || c.kind() == "if_statement");
         if !has_inner_if {
             *score += 1;
         }
-    } else if node.parent().map(|p| p.kind() == "if_statement" && p.child_by_field_name("alternative") == Some(node)).unwrap_or(false)
-        && kind != "if_statement" && kind != "if_expression"
+    } else if node
+        .parent()
+        .map(|p| p.kind() == "if_statement" && p.child_by_field_name("alternative") == Some(node))
+        .unwrap_or(false)
+        && kind != "if_statement"
+        && kind != "if_expression"
     {
         // Pure else branch in C / JS / TS
         *score += 1;
     } else if kind == "match_arm" || kind == "case_statement" {
         *score += 1;
     } else if kind == "binary_expression" {
-        let op = node.child_by_field_name("operator").map(|c| c.kind()).unwrap_or("");
+        let op = node
+            .child_by_field_name("operator")
+            .map(|c| c.kind())
+            .unwrap_or("");
         if op == "&&" || op == "||" || op == "and" || op == "or" {
             *score += 1;
         }
@@ -174,7 +187,11 @@ pub fn compute_hotspots(root: &Path, limit: usize) -> Result<Vec<HotspotEntry>> 
             let lang = Lang::from_path(path);
             if scout_code::get_language(lang).is_some() {
                 if let Ok(content) = fs::read_to_string(path) {
-                    let rel_path = path.strip_prefix(root).unwrap_or(path).to_string_lossy().to_string();
+                    let rel_path = path
+                        .strip_prefix(root)
+                        .unwrap_or(path)
+                        .to_string_lossy()
+                        .to_string();
                     let complexity = compute_cognitive_complexity(&content, lang).unwrap_or(0);
                     let commits = *commit_counts.get(&rel_path).unwrap_or(&1);
 
@@ -190,7 +207,11 @@ pub fn compute_hotspots(root: &Path, limit: usize) -> Result<Vec<HotspotEntry>> 
         }
     }
 
-    hotspots.sort_by(|a, b| b.hotspot_score.partial_cmp(&a.hotspot_score).unwrap_or(std::cmp::Ordering::Equal));
+    hotspots.sort_by(|a, b| {
+        b.hotspot_score
+            .partial_cmp(&a.hotspot_score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     hotspots.truncate(limit);
     Ok(hotspots)
 }
@@ -213,103 +234,69 @@ fn query_git_commit_counts_180d(root: &Path) -> Result<HashMap<String, usize>> {
 }
 
 /// Mine evolutionary git co-change coupling edges and save to SQLite.
+///
+/// Uses the single shared miner [`scout_index::mine_git_history`] (also behind the indexer's
+/// `temporal_coupling` table) and keeps the stricter association rules:
+/// confidence >= 0.70, lift >= 3.0, co-commits >= 3.
 pub fn mine_cochange_edges(root: &Path, store_conn: &mut Connection) -> Result<usize> {
-    let output = std::process::Command::new("git")
-        .args(["log", "-n", "500", "--name-only", "--format=COMMIT:%H"])
+    let rules = scout_index::mine_git_history(root, 500)?;
+    let head = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
         .current_dir(root)
-        .output();
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
 
-    let Ok(out) = output else {
-        return Ok(0);
-    };
-
-    let log_str = String::from_utf8_lossy(&out.stdout);
-    let mut current_sha = String::new();
-    let mut current_files: Vec<String> = Vec::new();
-    let mut commits_per_file: HashMap<String, usize> = HashMap::new();
-    let mut pair_commits: HashMap<(String, String), (usize, String)> = HashMap::new();
-    let mut total_commits = 0;
-
-    for line in log_str.lines() {
-        let trimmed = line.trim();
-        if let Some(sha) = trimmed.strip_prefix("COMMIT:") {
-            if !current_files.is_empty() && current_files.len() <= 30 {
-                total_commits += 1;
-                for f in &current_files {
-                    *commits_per_file.entry(f.clone()).or_default() += 1;
-                }
-                for i in 0..current_files.len() {
-                    for j in i + 1..current_files.len() {
-                        let f1 = &current_files[i];
-                        let f2 = &current_files[j];
-                        let key = if f1 < f2 {
-                            (f1.clone(), f2.clone())
-                        } else {
-                            (f2.clone(), f1.clone())
-                        };
-                        let entry = pair_commits.entry(key).or_insert((0, current_sha.clone()));
-                        entry.0 += 1;
-                        entry.1 = current_sha.clone();
-                    }
-                }
-            }
-            current_sha = sha.to_string();
-            current_files.clear();
-        } else if !trimmed.is_empty() {
-            current_files.push(trimmed.to_string());
-        }
-    }
-
-    // Association rules filtering: Confidence >= 0.70, Lift >= 3.0, co_commits >= 3
-    let mut edges = Vec::new();
-    for ((f1, f2), (co_count, last_sha)) in pair_commits {
-        if co_count < 3 {
-            continue;
-        }
-        let c1 = *commits_per_file.get(&f1).unwrap_or(&1) as f64;
-        let c2 = *commits_per_file.get(&f2).unwrap_or(&1) as f64;
-        let co = co_count as f64;
-        let tot = total_commits.max(1) as f64;
-
-        // Rule: f1 => f2
-        let conf_12 = co / c1;
-        let lift_12 = (co * tot) / (c1 * c2);
-        if conf_12 >= 0.70 && lift_12 >= 3.0 {
-            edges.push(GitCochangeEdgeRecord {
-                file_a: f1.clone(),
-                file_b: f2.clone(),
-                co_commits: co_count,
-                commits_a: c1 as usize,
-                commits_b: c2 as usize,
-                confidence_a_to_b: conf_12,
-                lift: lift_12,
-                last_commit_sha: last_sha.clone(),
-            });
-        }
-
-        // Rule: f2 => f1
-        let conf_21 = co / c2;
-        let lift_21 = lift_12;
-        if conf_21 >= 0.70 && lift_21 >= 3.0 {
-            edges.push(GitCochangeEdgeRecord {
-                file_a: f2.clone(),
-                file_b: f1.clone(),
-                co_commits: co_count,
-                commits_a: c2 as usize,
-                commits_b: c1 as usize,
-                confidence_a_to_b: conf_21,
-                lift: lift_21,
-                last_commit_sha: last_sha,
-            });
-        }
-    }
+    let edges: Vec<GitCochangeEdgeRecord> = rules
+        .into_iter()
+        .filter(|r| r.confidence >= 0.70 && r.lift >= 3.0)
+        .map(|r| GitCochangeEdgeRecord {
+            file_a: r.file_a,
+            file_b: r.file_b,
+            co_commits: r.co_commits,
+            commits_a: r.total_a,
+            commits_b: r.total_b,
+            confidence_a_to_b: r.confidence,
+            lift: r.lift,
+            last_commit_sha: head.clone(),
+        })
+        .collect();
 
     let edge_count = edges.len();
     if !edges.is_empty() {
         scout_store::migrations::save_git_cochange_edges(store_conn, &edges)?;
     }
-
     Ok(edge_count)
+}
+
+/// Files modified in the working tree (tracked changes plus untracked, relative paths).
+pub fn working_tree_files(root: &Path) -> Vec<String> {
+    let Ok(out) = std::process::Command::new("git")
+        .args(["status", "--porcelain", "--no-renames"])
+        .current_dir(root)
+        .output()
+    else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.get(3..))
+        .map(|p| p.trim().trim_matches('"').to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// Mine the history into the workspace store and report coupled files that the current
+/// working-tree edits forgot to touch. Best effort: returns no alerts outside a git repo.
+pub fn working_tree_coupling_alerts(root: &Path) -> Result<Vec<CochangeAlert>> {
+    let modified = working_tree_files(root);
+    if modified.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut store = scout_store::Store::open(root)?;
+    mine_cochange_edges(root, store.conn_mut())?;
+    check_missing_cochanges(root, &modified, store.conn())
 }
 
 /// Check if currently modified files are missing historically coupled co-change files.

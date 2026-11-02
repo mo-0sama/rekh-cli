@@ -11,7 +11,7 @@
 >
 > 3. **Reverse Byte-Offset Editing:** Whenever applying multiple AST or text edits to a file, sort edits by `start_byte` **descending** (bottom-to-top) and verify non-overlapping spans so earlier edits never invalidate later byte offsets.
 >
-> 4. **RAII Crash-Safe Rollbacks:** Any feature that temporarily modifies source files (`scout heal`, `scout trace`, `scout tx`, `scout bisect`, `scout fuzz-smoke`) **must** use an RAII guard implementing `Drop` (backed by in-memory byte snapshots or `.scout/snapshots/`) so original files are restored byte-for-byte on panic, timeout, or error.
+> 4. **RAII Crash-Safe Rollbacks:** Any feature that temporarily modifies source files (`rekh heal`, `rekh trace`, `rekh tx`, `rekh bisect`, `rekh fuzz-smoke`) **must** use an RAII guard implementing `Drop` (backed by in-memory byte snapshots or `.rekh/snapshots/`) so original files are restored byte-for-byte on panic, timeout, or error.
 >
 > 5. **Latency Budgets:** Cold CLI commands must complete in $< 50\text{ ms}$ (excluding child compiler/test subprocesses); warm daemon calls in $< 15\text{ ms}$.
 
@@ -19,10 +19,10 @@
 
  1. [Workspace Crate Map & Dependency Additions](#1-workspace-crate-map--dependency-additions)
  2. [Database Schema Migrations (`scout-store`)](#2-database-schema-migrations-scout-store)
- 3. [Phase 1: `scout heal` — Closed-Loop Deterministic Auto-Healer](#3-phase-1-scout-heal--closed-loop-deterministic-auto-healer)
- 4. [Phase 2: `scout tx` — Transactional Patch-Heal-Test-Trace Pipeline](#4-phase-2-scout-tx--transactional-patch-heal-test-trace-pipeline)
- 5. [Phase 3: `scout trace` — Ephemeral AST Instrumentation & Runtime Tracer](#5-phase-3-scout-trace--ephemeral-ast-instrumentation--runtime-tracer)
- 6. [Phase 4: `scout morph` & `scout mimic` — Semantic Codemods & Pattern Cloning](#6-phase-4-scout-morph--scout-mimic--semantic-codemods--pattern-cloning)
+ 3. [Phase 1: `rekh heal` — Closed-Loop Deterministic Auto-Healer](#3-phase-1-scout-heal--closed-loop-deterministic-auto-healer)
+ 4. [Phase 2: `rekh tx` — Transactional Patch-Heal-Test-Trace Pipeline](#4-phase-2-scout-tx--transactional-patch-heal-test-trace-pipeline)
+ 5. [Phase 3: `rekh trace` — Ephemeral AST Instrumentation & Runtime Tracer](#5-phase-3-scout-trace--ephemeral-ast-instrumentation--runtime-tracer)
+ 6. [Phase 4: `rekh morph` & `rekh mimic` — Semantic Codemods & Pattern Cloning](#6-phase-4-scout-morph--scout-mimic--semantic-codemods--pattern-cloning)
  7. [Phase 5: Deep Static Intelligence (`Type-Shape Closure`, `Contracts`, `Elastic Folding`, `CELF Knapsack`)](#7-phase-5-deep-static-intelligence-type-shape-closure-contracts-elastic-folding-celf-knapsack)
  8. [Phase 6: Cross-Boundary, Database, Env & Evolutionary Git (`bridge`, `db`, `env`, `hotspot`)](#8-phase-6-cross-boundary-database-env--evolutionary-git-bridge-db-env-hotspot)
  9. [Phase 7: `scout-vision` — GIF/WebP Frame Intelligence & LLM Vision Optimizer](#9-phase-7-scout-vision--gifwebp-frame-intelligence--llm-vision-optimizer)
@@ -77,14 +77,15 @@ members = [
 | `scout-code` | `src/mimic.rs`, `src/mock_gen.rs` | Case-preserving AST pattern cloner and zero-token trait/interface fake/spy generator. |
 | `scout-code` | `src/test_gen.rs` | Branch-boundary value extractor and table-driven unit test / golden-snapshot generator. |
 | `scout-code` | `src/perf_check.rs`, `src/semver.rs`, `src/dead.rs` | Static $O(N^2)$ loop anti-pattern detector, async-blocking linter, SemVer breaking-change guard, and dead-code reaper. |
-| `scout-code` | `src/trace_instrument.rs` | Tree-sitter ephemeral AST probe injector for Rust, C#, TypeScript, Python, and Go. |
+| `scout-code` | `src/trace_instrument.rs` | Tree-sitter ephemeral AST probe injector for Rust, C#, TypeScript/JavaScript, Python, and Go (every probe is one `__rekh_trace(..)` helper call). |
 | `scout-code` | `src/bridge.rs` | Polyglot Backend route $\leftrightarrow$ Frontend API consumer graph linker and DTO drift detector. |
-| `scout-shell` | `src/heal.rs` | Compiler JSON suggestion harvester, `scout-index` auto-importer, and Damerau-Levenshtein member repair. |
+| `scout-shell` | `src/heal/{mod,ingest,imports,typos}.rs` | Diagnostic ingestion (cargo JSON, ESLint JSON, SARIF `fixes[].artifactChanges`, `dotnet build`, `go build`), `scout-index` auto-importer (leader needs >= 2x runner-up inbound refs), and Damerau-Levenshtein member repair. |
 | `scout-shell` | `src/tx.rs` | Transactional executor (`Validate -> Patch -> Format -> Heal -> Impact Test -> Trace`). |
-| `scout-shell` | `src/trace_runner.rs`, `src/fuzz_smoke.rs` | Isolated test runner collecting `/tmp/scout-trace-*.jsonl` and deterministic 128-input adversarial smoke fuzzer. |
+| `scout-shell` | `src/trace_runner.rs`, `src/fuzz_smoke.rs` | Isolated test runner collecting `$TMPDIR/rekh-trace-*.jsonl` via `REKH_TRACE_FILE` (probes self-cap at `REKH_TRACE_CAP`, default 250) and deterministic 128-input adversarial smoke fuzzer. |
 | `scout-shell` | `src/bisect.rs` | Call-graph-filtered commit bisection + intra-commit AST hunk isolation engine. |
-| `scout-index` | `src/hotspot.rs` | Git temporal co-change association matrix (Confidence & Lift) and Churn $\times$ Complexity radar. |
-| `scout-data` | `src/db_schema.rs`, `src/env_audit.rs` | SQL migration materializer, ORM $N+1$ detector, and `.env` vs AST `env::var` drift auditor. |
+| `scout-index` | `src/temporal.rs` | The single git co-change miner (`mine_git_history`); also feeds `scout-data::hotspot::mine_cochange_edges`. |
+| `scout-data` | `src/hotspot.rs`, `src/orm_schema.rs` | Churn $\times$ Complexity radar, co-change alerts over `git_cochange_edges`; Prisma / Diesel / EF snapshot schema extraction. |
+| `scout-data` | `src/db.rs`, `src/env.rs` | SQL migration materializer, ORM $N+1$ detector, and `.env` vs AST `env::var` drift auditor. |
 | `scout-brief` | `src/circuit_breaker.rs`, `src/cache_align.rs` | Anti-thrashing state-loop detector and immutable prefix / dynamic suffix prompt cache layout. |
 | `scout-daemon` | `src/speculative.rs` | Background shadow compiler/indexer pre-warming diagnostics and heal candidates on file save. |
 | `scout-vision` | `src/lib.rs`, `src/gif.rs`, `src/tile.rs`, `src/diff.rs` | Perceptual dHash/SSIM keyframes, contact sheet filmstrips, provider tile-snapping, and pixel diffs. |
@@ -152,7 +153,7 @@ CREATE TABLE IF NOT EXISTS polyglot_bridges (
 
 ---
 
-## 3. Phase 1: `scout heal` — Closed-Loop Deterministic Auto-Healer
+## 3. Phase 1: `rekh heal` — Closed-Loop Deterministic Auto-Healer
 
 ### 3.1 Objective
 
@@ -197,7 +198,7 @@ pub struct HealReport {
 }
 ```
 
-### 3.3 Step-by-Step Algorithm for `scout heal`
+### 3.3 Step-by-Step Algorithm for `rekh heal`
 
 #### Step 1: Snapshot Active Workspace Files
 
@@ -208,7 +209,7 @@ Before running any heal pass, create an `AtomicWorkspaceSnapshot` in memory (`Ha
 Detect project type via `scout-recipes` and invoke the fast check command with structured output flags:
 
 * **Rust:** `cargo check --message-format=json --all-targets`
-* **.NET:** `dotnet build --no-restore /p:ErrorLog=.scout/tmp/build.sarif,version=2.1`
+* **.NET:** `dotnet build --no-restore /p:ErrorLog=.rekh/tmp/build.sarif,version=2.1`
 * **TypeScript:** `npx tsc --noEmit --pretty false`
 * **ESLint:** `npx eslint --format json`
 * **Go:** `go build ./...`
@@ -278,7 +279,7 @@ pub fn apply_edits_to_buffer(source: &mut Vec<u8>, mut edits: Vec<SpanEdit>) -> 
 
 ---
 
-## 4. Phase 2: `scout tx` — Transactional Patch-Heal-Test-Trace Pipeline
+## 4. Phase 2: `rekh tx` — Transactional Patch-Heal-Test-Trace Pipeline
 
 ### 4.1 Objective
 
@@ -295,11 +296,11 @@ pub struct TxRequest {
     pub patches: Vec<PatchSpec>,
     /// Whether to run formatter after applying patches
     pub auto_format: bool,
-    /// Whether to run `scout heal` if compilation fails
+    /// Whether to run `rekh heal` if compilation fails
     pub auto_heal: bool,
     /// Whether to execute impacted unit tests automatically
     pub run_impacted_tests: bool,
-    /// Whether to run `scout trace` automatically if an impacted unit test fails
+    /// Whether to run `rekh trace` automatically if an impacted unit test fails
     pub auto_trace_on_test_failure: bool,
     /// Token budget for the returned TxReceipt brief
     pub budget: usize,
@@ -313,9 +314,9 @@ pub enum TxOutcome {
     Success,
     /// Syntax validation failed before touching build; changes rolled back
     RejectedInvalidSyntax { file: PathBuf, line: usize, message: String },
-    /// Build failed even after `scout heal`; returns remaining errors + backward slices + type shapes
+    /// Build failed even after `rekh heal`; returns remaining errors + backward slices + type shapes
     BuildFailedAfterHeal { healed_count: usize, remaining_errors: usize },
-    /// Build succeeded, but 1+ impacted unit tests failed; includes runtime trace from `scout trace`
+    /// Build succeeded, but 1+ impacted unit tests failed; includes runtime trace from `rekh trace`
     TestsFailedWithTrace { failed_tests: Vec<String>, trace_attached: bool },
 }
 ```
@@ -332,12 +333,12 @@ pub enum TxOutcome {
    * Verify brace/indentation scope balance. If invalid, drop the guard (rolling back files) and return `TxOutcome::RejectedInvalidSyntax` in $< 10\text{ ms}$.
 3. **Stage 3: Deterministic Auto-Formatting**
    * Run language formatter on modified files only (`rustfmt <files>`, `dotnet format --include <files>`, `prettier --write <files>`, `gofmt -w <files>`).
-4. **Stage 4: Incremental Typecheck + `scout heal`**
+4. **Stage 4: Incremental Typecheck + `rekh heal`**
    * Run incremental check. If errors $> 0$ and `auto_heal == true`, run `scout_shell::heal::run_heal_loop()`.
    * If errors still $> 0$:
      * For the top 3 remaining errors, invoke `scout_code::slice::backward_slice(file, line)` and `scout_code::type_closure::extract_types_in_scope(file, line, depth=2)`.
      * Pack into the Brief and return `TxOutcome::BuildFailedAfterHeal`.
-5. **Stage 5: Impacted Test Minimization (`scout test --impact`)**
+5. **Stage 5: Impacted Test Minimization (`rekh test --impact`)**
    * Map modified byte spans to enclosing AST symbols $\{s_1, \dots, s_m\}$.
    * Traverse `scout-index` call graph upstream ($d \le 4$) to find all test functions (`#[test]`, `[Fact]`, `[Theory]`, `it(`, `test_`) reachable from $\{s_1, \dots, s_m\}$.
    * Execute only those test filters (`cargo test <filter>`, `dotnet test --filter <filter>`, `pytest -k <filter>`).
@@ -348,7 +349,7 @@ pub enum TxOutcome {
 
 ---
 
-## 5. Phase 3: `scout trace` — Ephemeral AST Instrumentation & Runtime Tracer
+## 5. Phase 3: `rekh trace` — Ephemeral AST Instrumentation & Runtime Tracer
 
 ### 5.1 Objective
 
@@ -388,7 +389,7 @@ impl Drop for EphemeralInstrumentationGuard {
 Given a target function AST node `fn_node`:
 
 1. **Probe Transport Format:**
-   Inject a small static inline helper at the bottom of the file (`__scout_emit_trace(line: u32, event: &str, vars: &str)`) that appends a single JSONL line to the file path specified in `std::env::var("SCOUT_TRACE_FILE")`, guarded by an atomic counter `SCOUT_TRACE_COUNT <= 250` so infinite loops can never flood disk or memory.
+   Inject a small static inline helper at the bottom of the file (`__scout_emit_trace(line: u32, event: &str, vars: &str)`) that appends a single JSONL line to the file path specified in `std::env::var("REKH_TRACE_FILE")`, guarded by an atomic counter `REKH_TRACE_COUNT <= 250` so infinite loops can never flood disk or memory.
 2. **4 AST Injection Points (Applied Bottom-to-Top):**
    * **Function Entry:** First statement inside function body block. Logs parameter names and debug values (`format!("{:?}", param)` in Rust, `System.Text.Json.JsonSerializer.Serialize(param)` in C#, `JSON.stringify(param)` in TS, `repr(param)` in Python).
    * **Assignments & Variable Mutations:** Immediately after `let_declaration`, `assignment_expression`, or `compound_assignment_expr`. Logs the LHS variable name and new value.
@@ -405,14 +406,14 @@ When reading back `/tmp/scout-trace-<uuid>.jsonl`, compress the events into a Ma
 
 ---
 
-## 6. Phase 4: `scout morph` & `scout mimic` — Semantic Codemods & Pattern Cloning
+## 6. Phase 4: `rekh morph` & `rekh mimic` — Semantic Codemods & Pattern Cloning
 
 ### 6.1 Cross-Workspace Signature Propagation (`engine/crates/scout-code/src/morph.rs`)
 
-#### Subcommand 1: `scout morph add-param`
+#### Subcommand 1: `rekh morph add-param`
 
 ```bash
-scout morph add-param \
+rekh morph add-param \
   --symbol "RouterService::route_request" \
   --decl "timeout_ms: u64" \
   --call-arg "5000" \
@@ -427,10 +428,10 @@ scout morph add-param \
 4. For each call site (`call_expression` / `invocation_expression`), locate the `arguments` AST node and insert `, 5000` at the matching positional index.
 5. Apply all edits using reverse byte-offset sorting and verify syntax via Tree-sitter.
 
-#### Subcommand 2: `scout morph extract-fn` (Live-Variable Automated Extraction)
+#### Subcommand 2: `rekh morph extract-fn` (Live-Variable Automated Extraction)
 
 ```bash
-scout morph extract-fn src/pack.rs:120-165 --name compute_submodular_gain
+rekh morph extract-fn src/pack.rs:120-165 --name compute_submodular_gain
 ```
 
 **Algorithm:**
@@ -455,7 +456,7 @@ scout morph extract-fn src/pack.rs:120-165 --name compute_submodular_gain
 ### 6.2 Exemplar-Driven Pattern Cloner (`engine/crates/scout-code/src/mimic.rs`)
 
 ```bash
-scout mimic --from Order --to Invoice --scope src/
+rekh mimic --from Order --to Invoice --scope src/
 ```
 
 **Algorithm:**
@@ -470,8 +471,8 @@ scout mimic --from Order --to Invoice --scope src/
    * `kebab-case` (for route strings): `order` $\rightarrow$ `invoice`, `orders` $\rightarrow$ `invoices`
 3. **Structural AST Cloning & Body Hollowing:**
    * Keep all imports, attributes/decorators (`#[derive(...)]`, `[ApiController]`, `[Route("api/invoices")]`), struct/class fields, constructor dependency injection wiring, and public method signatures intact.
-   * For non-constructor method bodies longer than 5 lines that contain domain-specific logic, replace the block interior with a language-native stub (`todo!("SCOUT_MIMIC_FILL: implement Invoice logic")` or `throw new NotImplementedException("SCOUT_MIMIC_FILL");`) and store the original exemplar body in `scout-store` as an expand handle `[exemplar: h:...]`.
-4. **Output:** Write the new `*Invoice*` files and emit a 150-token summary listing the exact `SCOUT_MIMIC_FILL` locations for the LLM to complete.
+   * For non-constructor method bodies longer than 5 lines that contain domain-specific logic, replace the block interior with a language-native stub (`todo!("REKH_MIMIC_FILL: implement Invoice logic")` or `throw new NotImplementedException("REKH_MIMIC_FILL");`) and store the original exemplar body in `scout-store` as an expand handle `[exemplar: h:...]`.
+4. **Output:** Write the new `*Invoice*` files and emit a 150-token summary listing the exact `REKH_MIMIC_FILL` locations for the LLM to complete.
 
 ---
 
@@ -479,7 +480,7 @@ scout mimic --from Order --to Invoice --scope src/
 
 ### 7.1 Automated Type-Shape Closure (`engine/crates/scout-code/src/type_closure.rs`)
 
-Whenever `scout brief`, `scout search`, or `scout slice` includes a function/method $F$, automatically extract the skeletons of its referenced types so the LLM never hallucinates field names or enum variants.
+Whenever `rekh brief`, `rekh search`, or `rekh slice` includes a function/method $F$, automatically extract the skeletons of its referenced types so the LLM never hallucinates field names or enum variants.
 
 ```rust
 pub fn compute_type_shape_closure(
@@ -624,8 +625,8 @@ pub fn pack_submodular_celf(
         for &sel_idx in &selected {
             let sel = &candidates[sel_idx];
             let hamming_dist = (cand.simhash ^ sel.simhash).count_ones();
-            let sim_score = if hamming_dist <= 16 {
-                1.0 - (hamming_dist as f64 / 16.0)
+            let sim_score = if hamming_dist <= NEAR_DUP_HAMMING {
+                1.0 - (hamming_dist as f64 / (NEAR_DUP_HAMMING + 1) as f64)
             } else {
                 0.0
             };
@@ -701,20 +702,20 @@ pub fn pack_submodular_celf(
   2. Determines whether each read has a fallback default (e.g., `.unwrap_or(...)`, `?? "default"`, `os.getenv("KEY", "default")`) or is **strictly required** (`.unwrap()`, `.expect()`, `os.environ["KEY"]`).
   3. Parses `.env`, `.env.local`, `.env.example`, `docker-compose.yml`, and `appsettings.json` (extracting **keys only**, never logging secret values) and reports any strictly required key missing from local configuration.
 
-### 8.4 Evolutionary Git Co-Change & Hotspot Radar (`engine/crates/scout-index/src/hotspot.rs`)
+### 8.4 Evolutionary Git Co-Change & Hotspot Radar (`engine/crates/scout-data/src/hotspot.rs`, miner in `scout-index/src/temporal.rs`)
 
-* **Command:** `scout hotspot [--limit 10]`
+* **Command:** `rekh hotspot [--limit 10]`
 * **Hotspot Formula:**
   $$\text{Hotspot}(f) = \text{CognitiveComplexity}_{\text{AST}}(f) \times \log_2\left(1 + \text{Commits}_{180\text{d}}(f)\right)$$
   where $\text{CognitiveComplexity}_{\text{AST}}(f)$ increments by $+1 + \text{nesting\_depth}$ for every `if`, `match`, `for`, `while`, `catch`, and boolean operator chain.
 * **Temporal Coupling Miner:**
-  Walks the last $500$ non-merge commits (ignoring commits that touch $> 30$ files such as mass formatting commits). Populates `git_cochange_edges` in `.scout/scout.db`. Whenever a user or agent edits file $A$, `scout brief` and `scout changes` query `git_cochange_edges` for any file $B$ with $\text{Confidence}(A \implies B) \ge 0.70$ and $\text{Lift}(A, B) \ge 3.0$ that has **not** yet been modified in the current working tree, alerting:
+  Walks the last $500$ non-merge commits (ignoring commits that touch $> 30$ files such as mass formatting commits). Populates `git_cochange_edges` in `.rekh/scout.db`. Whenever a user or agent edits file $A$, `rekh brief` and `rekh changes` query `git_cochange_edges` for any file $B$ with $\text{Confidence}(A \implies B) \ge 0.70$ and $\text{Lift}(A, B) \ge 3.0$ that has **not** yet been modified in the current working tree, alerting:
   `💡 Hidden Co-Change Coupling: Editing src/protocol.rs historically requires updating tests/fixtures/handshake.json (86% co-change across 14 commits).`
 
 ### 8.5 Anti-Thrashing State-Loop Circuit Breaker (`engine/crates/scout-brief/src/circuit_breaker.rs`)
 
 1. At every turn in `--session <id>`, compute:
-   * `git_diff_hash`: BLAKE3 / SHA-256 hash of `git diff HEAD`.
+   * `git_diff_hash`: xxh3-64 hash of `git diff HEAD` (non-cryptographic: only equality matters; the circuit breaker and heal use xxh3, the speculative cache keys use BLAKE3).
    * `error_signature_hash`: Hash of sorted `(file, diagnostic_code)` pairs.
 2. Insert into `session_turn_states`.
 3. **Trigger Conditions:**
@@ -818,7 +819,7 @@ pub fn compute_frame_delta(prev: &DynamicImage, curr: &DynamicImage) -> (f32, Op
    (where default $\tau_{\text{diff}} = 0.02$, so even a small modal or toast popup spanning $2\%$ of the screen triggers a keyframe!).
 4. If total kept keyframes exceed `--max-frames M` (default $6$), rank intermediate keyframes by $\text{DeltaRatio}$ descending and keep the top $M - 2$ transition peaks in chronological order.
 
-### 9.3 Filmstrip Contact Sheet Collage (`scout gif filmstrip`)
+### 9.3 Filmstrip Contact Sheet Collage (`rekh gif filmstrip`)
 
 * Stitches the $K$ extracted keyframes into a single grid image (`cols = min(K, 4)`, `rows = ceil(K / cols)`).
 * Draws a $2\text{px}$ high-contrast border around each frame, highlights the motion bounding box from `compute_frame_delta` in bright cyan/magenta, and renders a dark pill badge in the top-left corner of each tile showing `#1 (0.0s)`, `#2 (1.4s)`, etc.
@@ -927,19 +928,19 @@ pub fn estimate_vision_tokens(w: u32, h: u32, provider: VisionProvider) -> usize
 
 Implement these four subcommands in `scout-cli` (backed by lightweight modules in `scout-web`, `scout-core`, and `scout-data`) so agents never waste turns writing temporary Python or Node scripts:
 
-1. **`scout http <METHOD> <URL> [--json <BODY>] [--header <K:V>] [--budget 800]`**
+1. **`rekh http <METHOD> <URL> [--json <BODY>] [--header <K:V>] [--budget 800]`**
    * Executes request via `reqwest` with a $15\text{s}$ timeout.
    * Redacts sensitive headers (`Authorization`, `Cookie`, `X-Api-Key`) via `scout-pack`.
    * If the response is JSON/CSV and exceeds `--budget`, stores the raw body in `scout-store` (`[h:...]`), emits the `scout-data --shape` schema + top 3 sample records, and prints HTTP status + latency.
 
-2. **`scout regex test <PATTERN> --input <STR>... [--check-redos]`**
+2. **`rekh regex test <PATTERN> --input <STR>... [--check-redos]`**
    * Parses `<PATTERN>` using `regex_syntax::Parser`.
    * Statically walks the regex HIR to detect nested unbounded repetitions (`(a+)+`, `(.*)*`, `(a|aa)+`) that cause catastrophic backtracking in PCRE/JS engines, emitting a deterministic ReDoS warning.
    * Tests all `--input` strings and prints named/numbered capture group spans in a compact table.
 
-3. **`scout archive list <PATH> [--budget 500]` & `scout archive read <PATH> <INNER_FILE> [--budget 800]`**
+3. **`rekh archive list <PATH> [--budget 500]` & `rekh archive read <PATH> <INNER_FILE> [--budget 800]`**
    * Streams `.zip`, `.whl`, `.jar`, `.nupkg` (via `zip::ZipArchive`) and `.tar.gz` / `.tgz` (via `flate2` + `tar::Archive`) without extracting files to the workspace disk.
-   * Pipes `<INNER_FILE>` directly through `scout read` / `scout pack`.
+   * Pipes `<INNER_FILE>` directly through `rekh read` / `rekh pack`.
 
 4. **`scout audit licenses [--deny GPL-3.0,AGPL-3.0]`**
    * Parses `Cargo.lock`, `package-lock.json`, `pnpm-lock.yaml`, and `*.csproj` / `packages.lock.json` to flag denied or copyleft SPDX license identifiers in $< 15\text{ ms}$.
@@ -953,17 +954,17 @@ This phase introduces **8 additional zero-LLM engines** that eliminate the most 
 ```mermaid
 flowchart TD
     subgraph Autonomous_Verification["Phase 9: Zero-LLM Verification & Synthesis Engines"]
-        B1["scout bisect\n(Call-Graph Commit Filter + Intra-Commit AST Hunk Isolation)"]
-        B2["scout test-gen\n(AST Branch Boundary Extractor + Golden Snapshot Synthesis)"]
-        B3["scout fuzz-smoke\n(128-Vector Adversarial UTF-8 / Boundary Panic Runner)"]
+        B1["rekh bisect\n(Call-Graph Commit Filter + Intra-Commit AST Hunk Isolation)"]
+        B2["rekh test-gen\n(AST Branch Boundary Extractor + Golden Snapshot Synthesis)"]
+        B3["rekh fuzz-smoke\n(128-Vector Adversarial UTF-8 / Boundary Panic Runner)"]
         B4["scout perf-check\n(Static O(N^2) Loop & Async-Blocking AST Detector)"]
-        B5["scout mock-gen\n(Zero-Token Trait/Interface Spy & In-Memory Fake Synthesizer)"]
+        B5["rekh mock-gen\n(Zero-Token Trait/Interface Spy & In-Memory Fake Synthesizer)"]
         B6["scout semver & scout dead\n(Public API Wire-Break Guard & Zombie Symbol Reaper)"]
         B7["scout-daemon Speculative Shadow Runner\n(Pre-warms Check + Heal + Impacted Tests on File Save)"]
     end
 ```
 
-### 11.1 `scout bisect` — Call-Graph-Filtered Commit & Intra-Commit AST Hunk Bisector (`engine/crates/scout-shell/src/bisect.rs`)
+### 11.1 `rekh bisect` — Call-Graph-Filtered Commit & Intra-Commit AST Hunk Bisector (`engine/crates/scout-shell/src/bisect.rs`)
 
 * **The Agent Bottleneck:** When a test breaks, an LLM wastes 8–15 turns running `git log`, reading diffs, and guessing which commit or change caused the failure. Even standard `git bisect` is slow because it tests commits that didn't touch relevant code, and if the culprit commit touched 15 files, the LLM still doesn't know *which hunk* broke the test.
 * **Two-Stage Deterministic Algorithm:**
@@ -977,10 +978,10 @@ flowchart TD
      * Pinpoints the **exact single AST hunk $h^*$** (file, function, and line span) responsible for the regression!
 * **CLI Command:**
   ```bash
-  scout bisect --test "test_token_refresh" --good main~25 --budget 400
+  rekh bisect --test "test_token_refresh" --good main~25 --budget 400
   ```
 
-### 11.2 `scout test-gen` — Branch-Boundary Value Extractor & Golden-Snapshot Test Synthesizer (`engine/crates/scout-code/src/test_gen.rs`)
+### 11.2 `rekh test-gen` — Branch-Boundary Value Extractor & Golden-Snapshot Test Synthesizer (`engine/crates/scout-code/src/test_gen.rs`)
 
 * **The Agent Bottleneck:** LLMs spend 1,000–2,500 output tokens writing repetitive unit test boilerplate (`#[cfg(test)]`, mock setup, table-driven test cases) and routinely miss off-by-one boundary conditions.
 * **How It Works:**
@@ -998,10 +999,10 @@ flowchart TD
      When `--capture-golden` is passed (e.g., before refactoring a legacy function), Scout injects the parameterized test with a probe, runs the test runner once via `EphemeralInstrumentationGuard`, captures the actual return values for all boundary inputs, and writes the completed `assert_eq!(func(input), actual_golden_value);` table directly into the test module!
 * **CLI Command:**
   ```bash
-  scout test-gen "src/pack.rs::pack_submodular_celf" --capture-golden
+  rekh test-gen "src/pack.rs::pack_submodular_celf" --capture-golden
   ```
 
-### 11.3 `scout fuzz-smoke` — Sub-2-Second Deterministic Adversarial Edge-Case Smoke Runner (`engine/crates/scout-shell/src/fuzz_smoke.rs`)
+### 11.3 `rekh fuzz-smoke` — Sub-2-Second Deterministic Adversarial Edge-Case Smoke Runner (`engine/crates/scout-shell/src/fuzz_smoke.rs`)
 
 * **The Agent Bottleneck:** LLMs frequently write string slicing (`&s[0..5]`), index math (`arr[len - 1]`), or division logic that passes a simple ASCII unit test but panics immediately on multi-byte UTF-8 characters (Arabic/CJK/Emoji), empty inputs, or `0` denominators.
 * **How It Works:**
@@ -1012,7 +1013,7 @@ flowchart TD
      `❌ PANIC in truncate_line(s: "أبجد", max_len: 1) at src/text.rs:44 -> byte index 1 is not a char boundary!`
 * **CLI Command:**
   ```bash
-  scout fuzz-smoke "src/text.rs::truncate_line"
+  rekh fuzz-smoke "src/text.rs::truncate_line"
   ```
 
 ### 11.4 `scout perf-check` — Static Algorithmic Complexity & Async-Blocking Linter (`engine/crates/scout-code/src/perf_check.rs`)
@@ -1030,7 +1031,7 @@ flowchart TD
   scout perf-check --changed --budget 400
   ```
 
-### 11.5 `scout mock-gen` — Zero-Token Trait & Interface Spy/Fake Synthesizer (`engine/crates/scout-code/src/mock_gen.rs`)
+### 11.5 `rekh mock-gen` — Zero-Token Trait & Interface Spy/Fake Synthesizer (`engine/crates/scout-code/src/mock_gen.rs`)
 
 * **The Agent Bottleneck:** Writing a mock or fake implementation of a 10-method `IRepository` or `trait AgentAdapter` for unit testing consumes 600–1,200 LLM output tokens of pure mechanical boilerplate.
 * **How It Works:**
@@ -1042,7 +1043,7 @@ flowchart TD
   3. Appends the generated fake directly to the target test module or outputs it to stdout in $< 10\text{ ms}$.
 * **CLI Command:**
   ```bash
-  scout mock-gen "IRouterService" --out tests/fakes/fake_router.cs
+  rekh mock-gen "IRouterService" --out tests/fakes/fake_router.cs
   ```
 
 ### 11.6 `scout semver` & `scout dead` — Public API Wire-Break Guard & Zombie Symbol Reaper (`engine/crates/scout-code/src/semver.rs`, `dead.rs`)
@@ -1060,15 +1061,15 @@ Compares the AST of all `pub` / `public` / `export` symbols between `<REV>` (def
 
 ### 11.7 `scout-daemon` Speculative Background Shadow Runner (`engine/crates/scout-daemon/src/speculative.rs`)
 
-* **The Agent Bottleneck:** Even with `scout tx`, waiting $2\text{--}4\text{ seconds}$ for the compiler when the agent invokes a tool adds wall-clock latency.
+* **The Agent Bottleneck:** Even with `rekh tx`, waiting $2\text{--}4\text{ seconds}$ for the compiler when the agent invokes a tool adds wall-clock latency.
 * **How It Works:**
   1. `scout-daemon` watches the workspace via `notify` with a $150\text{ ms}$ debounce window.
   2. The instant any source file is saved (or while the LLM is still streaming its response), the daemon spawns a low-priority (`nice`) background task that:
      * Incrementally updates the Tree-sitter AST graph and Tantivy index in RAM ($< 8\text{ ms}$).
      * Runs `cargo check --message-format=json` (or `tsc --noEmit` / `dotnet build --no-restore`) in the background.
-     * Pre-computes candidate `scout heal` `SpanEdit`s and caches the `HealReport` keyed by the workspace BLAKE3 content hash.
+     * Pre-computes candidate `rekh heal` `SpanEdit`s and caches the `HealReport` keyed by the workspace BLAKE3 content hash.
      * Pre-computes the list of impacted unit tests for the dirty files.
-  3. When the agent subsequently calls `scout brief`, `scout heal`, or `scout tx`, if the workspace BLAKE3 hash matches the warm shadow cache, the compiler phase completes in **$0\text{ ms}$ (instant cache hit)**!
+  3. When the agent subsequently calls `rekh brief`, `rekh heal`, or `rekh tx`, if the workspace BLAKE3 hash matches the warm shadow cache, the compiler phase completes in **$0\text{ ms}$ (instant cache hit)**!
 
 ---
 
@@ -1080,48 +1081,55 @@ Register the following deterministic tools in the MCP `tools/list` and `tools/ca
 
 | MCP Tool Name | Maps to Engine Function | Primary Agent Use Case |
 | :--- | :--- | :--- |
-| **`scout_tx`** | `scout_shell::tx::execute_tx` | **Primary coding tool:** Apply patch/morph, format, auto-heal imports/typos, run impacted tests, and trace failures in 1 turn. |
-| **`scout_heal`** | `scout_shell::heal::run_heal_loop` | Run compiler in JSON mode and auto-fix missing imports, compiler suggestions, and member typos. |
-| **`scout_trace`** | `scout_shell::trace_runner::trace_failing_test` | Instrument target function with ephemeral AST probes, run failing test, return runtime variable values, and restore file. |
-| **`scout_bisect`** | `scout_shell::bisect::bisect_regression` | Isolate regressions to the exact commit and single AST hunk using call-graph-filtered binary search. |
-| **`scout_test_gen`** | `scout_code::test_gen::generate_tests` | Extract AST branch boundaries (`K-1, K, K+1`) and synthesize parameterized unit tests + golden snapshots. |
-| **`scout_fuzz_smoke`** | `scout_shell::fuzz_smoke::run_smoke_fuzz` | Run 128 adversarial UTF-8/boundary inputs against a function in $< 1.5\text{s}$ to catch panics before commit. |
-| **`scout_morph`** | `scout_code::morph::run_morph` | Propagate parameter additions/removals across all callers or extract a code block into a new function. |
-| **`scout_mimic`** | `scout_code::mimic::clone_pattern` | Clone an existing feature slice (e.g. `Order` $\rightarrow$ `Invoice`) with case-preserving AST morphism and body hollowing. |
-| **`scout_mock_gen`** | `scout_code::mock_gen::generate_fake` | Synthesize an in-memory spy/fake implementation for any trait or interface with zero LLM tokens. |
-| **`scout_quality`** | `scout_code::{perf_check, semver, dead}` | Detect $O(N^2)$ loop patterns, blocking-in-async bugs, breaking SemVer/wire changes, and dead symbols. |
-| **`scout_hotspot`** | `scout_index::hotspot::compute_hotspots` | Return high-risk files ranked by $\text{CognitiveComplexity} \times \text{GitChurn}$ and co-change coupling. |
-| **`scout_vision`** | `scout_vision::process_media` | Extract GIF/WebP keyframes, build filmstrips, snap screenshots to provider tile grids, or compute cropped visual diffs. |
-| **`scout_db_env`** | `scout_data::{db_schema, env_audit}` | Materialize effective SQL schema, detect $N+1$ queries, or check missing `.env` variables referenced in ASTs. |
+| **`rekh_tx`** | `scout_shell::tx::execute_tx` | **Primary coding tool:** Apply patch/morph, format, auto-heal imports/typos, run impacted tests, and trace failures in 1 turn. |
+| **`rekh_heal`** | `scout_shell::heal::run_heal_loop` | Run compiler in JSON mode and auto-fix missing imports, compiler suggestions, and member typos. |
+| **`rekh_trace`** | `scout_shell::trace_runner::trace_failing_test` | Instrument target function with ephemeral AST probes, run failing test, return runtime variable values, and restore file. |
+| **`rekh_bisect`** | `scout_shell::bisect::run_bisect` (`BisectOptions`) | Isolate regressions to the exact commit and single AST hunk using call-graph-filtered binary search. |
+| **`rekh_test_gen`** | `scout_code::test_gen::generate_tests` | Extract AST branch boundaries (`K-1, K, K+1`) and synthesize parameterized unit tests + golden snapshots. |
+| **`rekh_fuzz_smoke`** | `scout_shell::fuzz_smoke::run_smoke_fuzz` | Run 128 adversarial UTF-8/boundary inputs against a function in $< 1.5\text{s}$ to catch panics before commit. |
+| **`rekh_morph`** | `scout_code::morph::run_morph` | Propagate parameter additions/removals across all callers or extract a code block into a new function. |
+| **`rekh_mimic`** | `scout_code::mimic::clone_pattern` | Clone an existing feature slice (e.g. `Order` $\rightarrow$ `Invoice`) with case-preserving AST morphism and body hollowing. |
+| **`rekh_mock_gen`** | `scout_code::mock_gen::generate_fake` | Synthesize an in-memory spy/fake implementation for any trait or interface with zero LLM tokens. |
+| **`rekh_quality`** | `scout_code::{perf_check, semver, dead}` | Detect $O(N^2)$ loop patterns, blocking-in-async bugs, breaking SemVer/wire changes, and dead symbols. |
+| **`rekh_hotspot`** | `scout_index::hotspot::compute_hotspots` | Return high-risk files ranked by $\text{CognitiveComplexity} \times \text{GitChurn}$ and co-change coupling. |
+| **`rekh_vision`** | `rekh_vision::process_media` | Extract GIF/WebP keyframes, build filmstrips, snap screenshots to provider tile grids, or compute cropped visual diffs. |
+| **`rekh_db_env`** | `scout_data::{db::introspect_schema, env::check_env_drift}` | Materialize effective SQL schema, detect $N+1$ queries, or check missing `.env` variables referenced in ASTs. |
 
 ---
 
 ## 13. Agent Execution Checklist & Verification Suite
 
-When implementing this specification, execute the work in the following ordered sequence and verify each checkpoint with `cargo test` and `cargo clippy --all-targets -- -D warnings`:
+When implementing this specification, execute the work in the following ordered sequence and verify each checkpoint with `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`. Tick a box only when the behaviour is covered by a passing test. Status as of the follow-up pass: `[x]` verified by tests, `[~]` partially implemented (gap noted inline).
 
 - [x] **Step 1: Storage & Core Models (`scout-core`, `scout-store`)**
   * Add SQLite tables (`session_turn_states`, `fix_runbooks`, `git_cochange_edges`, `polyglot_bridges`).
   * Implement `WorkspaceRollbackGuard` in `scout-store/src/snapshot.rs` and write a unit test verifying byte-for-byte file restoration on simulated panic (`std::panic::catch_unwind`).
-- [x] **Step 2: Submodular CELF Packer & Static Intelligence (`scout-pack`, `scout-code`)**
+- [~] **Step 2: Submodular CELF Packer & Static Intelligence (`scout-pack`, `scout-code`)**
   * Implement `pack_submodular_celf` in `scout-pack/src/celf.rs`. Verify with a unit test that two near-duplicate snippets (`Hamming <= 2`) are penalized so a diverse third snippet is chosen instead.
-  * Implement `compute_type_shape_closure`, `synthesize_contracts`, and `fold_ancestral_spine` in `scout-code`. Wire Type-Shape Closure into `scout-brief`.
+  * Implement `compute_type_shape_closure`, `synthesize_contracts`, and `fold_ancestral_spine` in `scout-code`. Wire Type-Shape Closure into `scout-brief` (done: `type_closure::build_type_shapes_section` is the single entry used by CLI brief, MCP and daemon; `slice` does not emit type shapes yet).
 - [x] **Step 3: Closed-Loop Auto-Healer (`scout-shell/src/heal.rs`)**
-  * Implement `cargo check --message-format=json` suggestion parser, `scout-index` missing-import resolver, and Damerau-Levenshtein ($d \le 2$) member typo fixer.
-  * Write integration test: create a temporary Rust file with a missing `use std::collections::HashMap;` and a typo `map.insret("a", 1)`, run `scout heal`, and assert it compiles cleanly in 1 pass.
+  * Implement the diagnostic ingestion layer (cargo JSON, ESLint JSON, SARIF, dotnet, go), the `scout-index` missing-import resolver, and Damerau-Levenshtein ($d \le 2$) member typo fixer.
+  * Write integration test: create a temporary Rust file with a missing `use std::collections::HashMap;` and a typo `map.insret("a", 1)`, run `rekh heal`, and assert it compiles cleanly in 1 pass.
 - [x] **Step 4: Ephemeral Runtime Tracer & Adversarial Smoke Fuzzer (`scout-code/src/trace_instrument.rs`, `scout-shell/src/{trace_runner,fuzz_smoke}.rs`)**
   * Implement `EphemeralInstrumentationGuard` and Tree-sitter probe injection.
-  * Write integration test: run `scout trace` on a failing unit test with an integer division bug, assert the JSONL runtime trace captures the `0` transition, and assert `git status` is 100% clean immediately after `scout trace` exits.
-  * Write integration test for `scout fuzz-smoke` catching a multi-byte UTF-8 slice panic (`&s[0..1]` on `"أبجد"`).
+  * Write integration test: run `rekh trace` on a failing unit test with an integer division bug, assert the JSONL runtime trace captures the `0` transition, and assert `git status` is 100% clean immediately after `rekh trace` exits.
+  * Write integration test for `rekh fuzz-smoke` catching a multi-byte UTF-8 slice panic (`&s[0..1]` on `"أبجد"`).
 - [x] **Step 5: Semantic Codemods, Test/Mock Synthesis & Transactional Executor (`scout-code/src/{morph,mimic,test_gen,mock_gen}.rs`, `scout-shell/src/tx.rs`)**
-  * Implement `scout morph add-param`, `scout morph extract-fn`, `scout mimic`, `scout test-gen`, and `scout mock-gen`.
-  * Implement `scout tx` chaining `Morph -> Patch -> AST Validate -> Format -> Heal -> Impact Test -> Trace`.
+  * Implement `rekh morph add-param`, `rekh morph extract-fn`, `rekh mimic`, `rekh test-gen`, and `rekh mock-gen`.
+  * Implement `rekh tx` chaining `Morph -> Patch -> AST Validate -> Format -> Heal -> Impact Test -> Trace`.
 - [x] **Step 6: Regression Bisector, Perf/SemVer/Dead Analyzers & Speculative Daemon (`scout-shell/src/bisect.rs`, `scout-code/src/{perf_check,semver,dead}.rs`, `scout-daemon/src/speculative.rs`)**
   * Implement call-graph-filtered commit bisection and intra-commit AST hunk isolation in `bisect.rs`.
   * Implement `perf_check` ($O(N^2)$ loop scan + async blocking), `semver` wire-break detector, `dead` symbol reaper, and background shadow compilation in `scout-daemon`.
 - [x] **Step 7: `scout-vision` Crate (`engine/crates/scout-vision`)**
   * Implement `compute_dhash`, `compute_frame_delta`, `filmstrip`, `snap_to_provider_grid`, and `visual_diff`.
   * Write unit test verifying a $513 \times 513$ image snaps to $512 \times 512$ for OpenAI (reducing estimated tokens from $765$ to $255$).
-- [x] **Step 8: Cross-Boundary, DB, Env, Hotspot & CLI/MCP Wiring (`scout-cli`, `scout-mcp`)**
+- [~] **Step 8: Cross-Boundary, DB, Env, Hotspot & CLI/MCP Wiring (`scout-cli`, `scout-mcp`)**
   * Wire all new subcommands into `scout-cli` and register the 13 new MCP tools in `scout-mcp`.
-  * Run `cargo test --workspace` and `scout eval --tasks eval/tasks.toml` to verify all benchmarks pass.
+  * Run `cargo test --workspace` and `rekh eval --tasks eval/tasks.toml` to verify all benchmarks pass.
+### Implementation notes (follow-up pass)
+
+* CELF (`scout-pack::celf`) is the only packer: `select_diverse` backs `scout-brief`, `scout-search` and `compress`; near-duplicate radius is Hamming <= 2 (`NEAR_DUP_HAMMING`).
+* Transactions are 9 stages; APIs: `scout_core::heal::AppliedFix`, `scout_store::snapshot::WorkspaceRollbackGuard`, `scout_shell::bisect::run_bisect`, `scout_code::compute_type_shape_closure`.
+* `morph` CLI shapes: `rekh morph add-param <SYMBOL> --param-name N [--param-type T] [--default-val V]`, `rekh morph rm-param ...`, `rekh morph extract-fn ...`.
+* Runbooks: harvested rows are written to `runbooks` (scout-memory) and mirrored to `fix_runbooks`, which the circuit breaker queries with `find_fix_runbooks`. `session_states` (brief breaker) and `session_turn_states` (heal) are still two tables.
+* State lives in `.rekh/` (legacy `.scout/` honoured); env vars are `REKH_*` with `SCOUT_*` fallback (`scout_core::paths`).

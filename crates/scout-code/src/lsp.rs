@@ -29,7 +29,7 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Default timeout, or `SCOUT_LSP_TIMEOUT_MS` when set.
 pub fn timeout_from_env() -> Duration {
-    std::env::var("SCOUT_LSP_TIMEOUT_MS")
+    scout_core::paths::env_var("SCOUT_LSP_TIMEOUT_MS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .map(Duration::from_millis)
@@ -65,10 +65,10 @@ fn program_on_path(program: &str) -> bool {
 
 /// The server command to use for `lang`, or `None` when LSP is disabled or no server is installed.
 pub fn server_command(lang: Lang) -> Option<Vec<String>> {
-    if std::env::var("SCOUT_LSP").is_ok_and(|v| v == "0") {
+    if scout_core::paths::env_var("SCOUT_LSP").is_ok_and(|v| v == "0") {
         return None;
     }
-    if let Ok(custom) = std::env::var("SCOUT_LSP_CMD") {
+    if let Ok(custom) = scout_core::paths::env_var("SCOUT_LSP_CMD") {
         let cmd: Vec<String> = custom.split_whitespace().map(str::to_string).collect();
         return (!cmd.is_empty()).then_some(cmd);
     }

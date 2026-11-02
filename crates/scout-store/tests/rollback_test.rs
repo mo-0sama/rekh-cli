@@ -52,7 +52,10 @@ fn test_03_rollback_guard_deletes_newly_created_file() {
         assert!(new_file.exists());
     } // guard drops -> must delete new_file
 
-    assert!(!new_file.exists(), "Newly created file must be cleaned up on rollback");
+    assert!(
+        !new_file.exists(),
+        "Newly created file must be cleaned up on rollback"
+    );
 }
 
 #[test]
@@ -63,7 +66,8 @@ fn test_04_rollback_guard_dynamic_record_created_file() {
     fs::write(&initial_file, b"initial").unwrap();
 
     {
-        let mut guard = WorkspaceRollbackGuard::snapshot(std::slice::from_ref(&initial_file)).unwrap();
+        let mut guard =
+            WorkspaceRollbackGuard::snapshot(std::slice::from_ref(&initial_file)).unwrap();
         fs::write(&initial_file, b"modified_init").unwrap();
 
         // Dynamically create a file and record it
@@ -73,7 +77,10 @@ fn test_04_rollback_guard_dynamic_record_created_file() {
     }
 
     assert_eq!(fs::read(&initial_file).unwrap(), b"initial");
-    assert!(!dynamic_file.exists(), "Dynamically recorded created file must be removed");
+    assert!(
+        !dynamic_file.exists(),
+        "Dynamically recorded created file must be removed"
+    );
 }
 
 #[test]
@@ -84,7 +91,9 @@ fn test_05_disarm_commits_all_modifications_and_new_files() {
     fs::write(&existing_file, b"old bytes").unwrap();
 
     {
-        let guard = WorkspaceRollbackGuard::snapshot(&[existing_file.clone(), created_file.clone()]).unwrap();
+        let guard =
+            WorkspaceRollbackGuard::snapshot(&[existing_file.clone(), created_file.clone()])
+                .unwrap();
         fs::write(&existing_file, b"new bytes").unwrap();
         fs::write(&created_file, b"new file bytes").unwrap();
 
@@ -110,7 +119,11 @@ fn test_06_crash_safe_rollback_on_panic_catch_unwind() {
     }));
 
     assert!(result.is_err(), "Thread panic must be caught");
-    assert_eq!(fs::read(&target).unwrap(), b"safe original", "Bytes must match original exactly");
+    assert_eq!(
+        fs::read(&target).unwrap(),
+        b"safe original",
+        "Bytes must match original exactly"
+    );
     assert!(!created.exists(), "Created file must be purged after panic");
 }
 
@@ -141,7 +154,8 @@ fn test_08_empty_file_and_binary_file_restoration() {
     fs::write(&bin_file, &binary_data).unwrap();
 
     {
-        let _guard = WorkspaceRollbackGuard::snapshot(&[empty_file.clone(), bin_file.clone()]).unwrap();
+        let _guard =
+            WorkspaceRollbackGuard::snapshot(&[empty_file.clone(), bin_file.clone()]).unwrap();
         fs::write(&empty_file, b"not empty anymore").unwrap();
         fs::write(&bin_file, b"short binary").unwrap();
     }
@@ -159,7 +173,11 @@ fn test_09_disk_spill_mode_restores_correctly() {
 
     {
         // Force disk backup mode
-        let _guard = WorkspaceRollbackGuard::snapshot_with_mode(std::slice::from_ref(&file), SnapshotMode::Disk).unwrap();
+        let _guard = WorkspaceRollbackGuard::snapshot_with_mode(
+            std::slice::from_ref(&file),
+            SnapshotMode::Disk,
+        )
+        .unwrap();
         fs::write(&file, b"corrupted on disk").unwrap();
         assert_eq!(fs::read(&file).unwrap(), b"corrupted on disk");
     }

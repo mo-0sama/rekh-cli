@@ -14,10 +14,9 @@ pub mod budget;
 pub mod celf;
 pub mod compress;
 pub mod drain;
-pub mod redact;
 pub mod redactor;
 pub mod simhash;
 pub mod tokens;
 
-pub use celf::{pack_submodular_celf, pack_submodular_celf_default, PackCandidate};
+pub use celf::{pack_submodular_celf, pack_submodular_celf_default, select_diverse, PackCandidate};
 pub use redactor::{redact_secrets, AhoRedactor, RedactorConfig};

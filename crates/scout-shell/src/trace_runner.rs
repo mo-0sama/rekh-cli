@@ -1,20 +1,20 @@
 //! Ephemeral AST runtime tracer with Tree-sitter probe injection, process execution,
 //! 250-event capped timeline collection, anomaly detection, and RAII rollback.
 
-use anyhow::{anyhow, bail, Context, Result};
-use scout_core::trace::{
-    AnomalyFlag, AnomalyKind, TraceEvent, TraceEventKind, TraceTimeline,
-};
+use anyhow::{bail, Context, Result};
+use scout_core::trace::{AnomalyFlag, AnomalyKind, TraceEvent, TraceEventKind, TraceTimeline};
 use scout_core::Lang;
 use scout_store::snapshot::WorkspaceRollbackGuard;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tree_sitter::{Node, Parser};
 
 /// Maximum number of trace events collected per execution to protect token budgets.
-pub const MAX_TRACE_EVENTS: usize = 250;
+pub const MAX_TRACE_EVENTS: usize = scout_code::trace_instrument::DEFAULT_TRACE_CAP;
+
+/// Re-exported so existing callers keep using `trace_runner::inject_ast_probes`.
+pub use scout_code::trace_instrument::inject_ast_probes;
 
 /// Configuration options for executing runtime tracing.
 #[derive(Debug, Clone)]
@@ -72,8 +72,19 @@ impl TraceRunner {
         let instrumented_code = inject_ast_probes(&source_code, lang, &fn_name)?;
         fs::write(&file_path, instrumented_code)?;
 
-        // 4. Execute test command using runner
-        let run_res = crate::runner::run(test_command, &options.cwd, options.timeout);
+        // 4. Execute test command using runner. Probes append JSONL to REKH_TRACE_FILE and stop
+        //    themselves at REKH_TRACE_CAP events, so the cap holds inside the traced process.
+        let trace_file = std::env::temp_dir().join(format!(
+            "rekh-trace-{}-{}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_file(&trace_file);
+        let wrapped = wrap_command_env(test_command, &trace_file, options.max_events);
+        let run_res = crate::runner::run(&wrapped, &options.cwd, options.timeout);
 
         // Guard automatically restores original file on drop, but we drop explicitly here
         drop(guard);
@@ -82,9 +93,18 @@ impl TraceRunner {
 
         // 5. Parse timeline events from captured output
         let mut timeline = TraceTimeline::new(test_command, target_spec);
-        let raw_events = parse_probe_events(&run_output.stderr, &run_output.stdout);
+        let file_text = fs::read_to_string(&trace_file).unwrap_or_default();
+        let _ = fs::remove_file(&trace_file);
+        let mut raw_events = parse_jsonl_events(&file_text);
+        if raw_events.is_empty() {
+            raw_events = parse_probe_events(&run_output.stderr, &run_output.stdout);
+        }
 
         timeline.total_events = raw_events.len();
+        // The in-process cap stops emission at exactly `max_events`, so hitting it means truncation.
+        if raw_events.len() >= options.max_events {
+            timeline.truncated = true;
+        }
         if raw_events.len() > options.max_events {
             timeline.truncated = true;
             timeline.events = raw_events.into_iter().take(options.max_events).collect();
@@ -134,303 +154,53 @@ fn parse_target_spec(spec: &str, cwd: &Path) -> Result<(PathBuf, String)> {
     }
 }
 
-/// Represents an injection edit to be applied to the source code.
-#[derive(Debug, Clone)]
-struct ProbeEdit {
-    byte_offset: usize,
-    text: String,
+fn event_from_json(json_slice: &str) -> Option<TraceEvent> {
+    let raw = serde_json::from_str::<RawProbePayload>(json_slice).ok()?;
+    let kind = match raw.kind.as_str() {
+        "entry" => TraceEventKind::FunctionEntry,
+        "mutation" => TraceEventKind::VariableMutation,
+        "branch" => TraceEventKind::BranchCondition,
+        "loop" => TraceEventKind::LoopIteration,
+        _ => TraceEventKind::Custom,
+    };
+    Some(TraceEvent {
+        line: raw.line,
+        kind,
+        variable: raw.variable,
+        value: raw.value,
+        iteration: raw.iteration,
+        payload: json_slice.to_string(),
+    })
 }
 
-/// Injects probes into function entry, variable mutations, branch arms, and loop headers.
-pub fn inject_ast_probes(source: &str, lang: Lang, fn_name: &str) -> Result<String> {
-    let language = scout_code::get_language(lang)
-        .ok_or_else(|| anyhow!("Unsupported language for tracing: {:?}", lang))?;
-    let mut parser = Parser::new();
-    parser
-        .set_language(&language)
-        .map_err(|e| anyhow!("{:?}", e))?;
-
-    let tree = parser
-        .parse(source, None)
-        .ok_or_else(|| anyhow!("Failed to parse source file"))?;
-    let root = tree.root_node();
-    let bytes = source.as_bytes();
-
-    let fn_node = find_function_node(root, fn_name, bytes)
-        .ok_or_else(|| anyhow!("Function '{}' not found in source AST", fn_name))?;
-
-    let mut edits: Vec<ProbeEdit> = Vec::new();
-    collect_function_probes(fn_node, bytes, lang, &mut edits)?;
-
-    // Apply edits from bottom to top (descending byte offset)
-    edits.sort_by(|a, b| b.byte_offset.cmp(&a.byte_offset));
-
-    let mut result = source.to_string();
-    for edit in edits {
-        if edit.byte_offset <= result.len() {
-            result.insert_str(edit.byte_offset, &edit.text);
-        }
-    }
-
-    Ok(result)
+/// Parses the JSONL file transport (`REKH_TRACE_FILE`): one probe object per line.
+pub fn parse_jsonl_events(text: &str) -> Vec<TraceEvent> {
+    text.lines()
+        .filter_map(|l| event_from_json(l.trim()))
+        .collect()
 }
 
-fn find_function_node<'a>(node: Node<'a>, name: &str, bytes: &[u8]) -> Option<Node<'a>> {
-    let kind = node.kind();
-    if kind.contains("function") || kind.contains("method") {
-        if let Some(name_node) = node.child_by_field_name("name") {
-            if name_node.utf8_text(bytes).unwrap_or("") == name {
-                return Some(node);
-            }
-        }
+/// Prefixes `command` with the tracing environment (POSIX shells). On Windows the file
+/// transport is skipped and probes fall back to stderr.
+fn wrap_command_env(command: &str, trace_file: &Path, cap: usize) -> String {
+    if cfg!(windows) {
+        return command.to_string();
     }
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        if let Some(found) = find_function_node(child, name, bytes) {
-            return Some(found);
-        }
-    }
-    None
+    let quoted = trace_file.to_string_lossy().replace('\'', "'\\''");
+    format!("REKH_TRACE_FILE='{quoted}' REKH_TRACE_CAP={cap} {command}")
 }
 
-fn collect_function_probes(
-    fn_node: Node,
-    bytes: &[u8],
-    lang: Lang,
-    edits: &mut Vec<ProbeEdit>,
-) -> Result<()> {
-    // 1. Function Entry Probe
-    if let Some(body) = fn_node.child_by_field_name("body") {
-        let entry_offset = if body.start_byte() < bytes.len() && bytes[body.start_byte()] == b'{' {
-            body.start_byte() + 1
-        } else {
-            body.start_byte()
-        };
-        let line = body.start_position().row as u32 + 1;
-        let probe = format_entry_probe(lang, line);
-        edits.push(ProbeEdit {
-            byte_offset: entry_offset,
-            text: probe,
-        });
-
-        // Walk body for mutations, branches, loops
-        walk_body_for_probes(body, bytes, lang, edits);
-    }
-    Ok(())
-}
-
-fn walk_body_for_probes(
-    node: Node,
-    bytes: &[u8],
-    lang: Lang,
-    edits: &mut Vec<ProbeEdit>,
-) {
-    let kind = node.kind();
-    let line = node.start_position().row as u32 + 1;
-
-    // 2. Variable Mutations
-    if kind == "let_declaration"
-        || kind == "assignment_expression"
-        || kind == "variable_declaration"
-    {
-        if let Some(var_name) = extract_variable_name(node, bytes) {
-            let insert_offset = node.end_byte();
-            let probe = format_mutation_probe(lang, line, &var_name);
-            edits.push(ProbeEdit {
-                byte_offset: insert_offset,
-                text: probe,
-            });
-        }
-    }
-
-    // 3. Branch Conditions
-    if kind == "if_expression" || kind == "if_statement" {
-        if let Some(conseq) = node.child_by_field_name("consequence") {
-            let offset = if conseq.start_byte() < bytes.len() && bytes[conseq.start_byte()] == b'{' {
-                conseq.start_byte() + 1
-            } else {
-                conseq.start_byte()
-            };
-            let c_line = conseq.start_position().row as u32 + 1;
-            edits.push(ProbeEdit {
-                byte_offset: offset,
-                text: format_branch_probe(lang, c_line, "then"),
-            });
-        }
-        if let Some(alt) = node.child_by_field_name("alternative") {
-            let offset = if alt.start_byte() < bytes.len() && bytes[alt.start_byte()] == b'{' {
-                alt.start_byte() + 1
-            } else {
-                alt.start_byte()
-            };
-            let a_line = alt.start_position().row as u32 + 1;
-            edits.push(ProbeEdit {
-                byte_offset: offset,
-                text: format_branch_probe(lang, a_line, "else"),
-            });
-        }
-    }
-
-    // 4. Loop Headers
-    if kind == "for_expression"
-        || kind == "while_expression"
-        || kind == "loop_expression"
-        || kind == "for_statement"
-        || kind == "while_statement"
-    {
-        if let Some(body) = node.child_by_field_name("body") {
-            let l_line = body.start_position().row as u32 + 1;
-            let pre_probe = format_loop_pre_probe(lang, l_line);
-            if !pre_probe.is_empty() {
-                edits.push(ProbeEdit {
-                    byte_offset: node.start_byte(),
-                    text: pre_probe,
-                });
-            }
-            let offset = if body.start_byte() < bytes.len() && bytes[body.start_byte()] == b'{' {
-                body.start_byte() + 1
-            } else {
-                body.start_byte()
-            };
-            edits.push(ProbeEdit {
-                byte_offset: offset,
-                text: format_loop_probe(lang, l_line),
-            });
-        }
-    }
-
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        walk_body_for_probes(child, bytes, lang, edits);
-    }
-}
-
-fn extract_variable_name(node: Node, bytes: &[u8]) -> Option<String> {
-    if let Some(p) = node.child_by_field_name("pattern") {
-        return p.utf8_text(bytes).ok().map(|s| s.trim().to_string());
-    }
-    if let Some(l) = node.child_by_field_name("left") {
-        return l.utf8_text(bytes).ok().map(|s| s.trim().to_string());
-    }
-    None
-}
-
-// Formatting helpers emitting `[SCOUT_TRACE] { ... }`
-fn format_entry_probe(lang: Lang, line: u32) -> String {
-    match lang {
-        Lang::Rust => format!(
-            "\n    eprintln!(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"entry\\\", \\\"variable\\\": null, \\\"value\\\": null, \\\"iteration\\\": null }}}}\");"
-        ),
-        Lang::Python => format!(
-            "\n    import sys; sys.stderr.write(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"entry\\\", \\\"variable\\\": null, \\\"value\\\": null, \\\"iteration\\\": null }}}}\\n\")\n"
-        ),
-        Lang::TypeScript | Lang::JavaScript | Lang::Tsx => format!(
-            "\n    console.error(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"entry\\\", \\\"variable\\\": null, \\\"value\\\": null, \\\"iteration\\\": null }}}}\");"
-        ),
-        Lang::Go => format!(
-            "\n    fmt.Fprintf(os.Stderr, \"[SCOUT_TRACE] {{{{ \\\"line\\\": %d, \\\"kind\\\": \\\"entry\\\", \\\"variable\\\": null, \\\"value\\\": null, \\\"iteration\\\": null }}}}\\n\", {line})"
-        ),
-        _ => format!(
-            "\n    eprintln!(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"entry\\\" }}}}\");"
-        ),
-    }
-}
-
-fn format_mutation_probe(lang: Lang, line: u32, var: &str) -> String {
-    match lang {
-        Lang::Rust => format!(
-            "\n    eprintln!(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"mutation\\\", \\\"variable\\\": \\\"{var}\\\", \\\"value\\\": \\\"{{:?}}\\\", \\\"iteration\\\": null }}}}\", {var});"
-        ),
-        Lang::Python => format!(
-            "\n    import sys; sys.stderr.write(f\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"mutation\\\", \\\"variable\\\": \\\"{var}\\\", \\\"value\\\": \\\"{{repr({var})}}\\\", \\\"iteration\\\": null }}}}\\n\")\n"
-        ),
-        Lang::TypeScript | Lang::JavaScript | Lang::Tsx => format!(
-            "\n    console.error(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"mutation\\\", \\\"variable\\\": \\\"{var}\\\", \\\"value\\\": \\\"\" + JSON.stringify({var}) + \"\\\", \\\"iteration\\\": null }}}}\");"
-        ),
-        Lang::Go => format!(
-            "\n    fmt.Fprintf(os.Stderr, \"[SCOUT_TRACE] {{{{ \\\"line\\\": %d, \\\"kind\\\": \\\"mutation\\\", \\\"variable\\\": \\\"%s\\\", \\\"value\\\": \\\"%v\\\", \\\"iteration\\\": null }}}}\\n\", {line}, \"{var}\", {var})"
-        ),
-        _ => format!(
-            "\n    eprintln!(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"mutation\\\", \\\"variable\\\": \\\"{var}\\\" }}}}\");"
-        ),
-    }
-}
-
-fn format_branch_probe(lang: Lang, line: u32, branch: &str) -> String {
-    match lang {
-        Lang::Rust => format!(
-            "\n    eprintln!(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"branch\\\", \\\"variable\\\": null, \\\"value\\\": \\\"{branch}\\\", \\\"iteration\\\": null }}}}\");"
-        ),
-        Lang::Python => format!(
-            "\n    import sys; sys.stderr.write(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"branch\\\", \\\"variable\\\": null, \\\"value\\\": \\\"{branch}\\\", \\\"iteration\\\": null }}}}\\n\")\n"
-        ),
-        Lang::TypeScript | Lang::JavaScript | Lang::Tsx => format!(
-            "\n    console.error(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"branch\\\", \\\"variable\\\": null, \\\"value\\\": \\\"{branch}\\\", \\\"iteration\\\": null }}}}\");"
-        ),
-        Lang::Go => format!(
-            "\n    fmt.Fprintf(os.Stderr, \"[SCOUT_TRACE] {{{{ \\\"line\\\": %d, \\\"kind\\\": \\\"branch\\\", \\\"variable\\\": null, \\\"value\\\": \\\"%s\\\", \\\"iteration\\\": null }}}}\\n\", {line}, \"{branch}\")"
-        ),
-        _ => format!(
-            "\n    eprintln!(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"branch\\\", \\\"variable\\\": null, \\\"value\\\": \\\"{branch}\\\", \\\"iteration\\\": null }}}}\");"
-        ),
-    }
-}
-
-fn format_loop_pre_probe(lang: Lang, line: u32) -> String {
-    match lang {
-        Lang::Rust => format!("let mut __scout_iter_{line}: usize = 0;\n    "),
-        Lang::Python => format!("__scout_iter_{line} = 0\n    "),
-        Lang::TypeScript | Lang::JavaScript | Lang::Tsx => {
-            format!("let __scout_iter_{line} = 0;\n    ")
-        }
-        Lang::Go => format!("var __scout_iter_{line} int = 0;\n    "),
-        _ => String::new(),
-    }
-}
-
-fn format_loop_probe(lang: Lang, line: u32) -> String {
-    match lang {
-        Lang::Rust => format!(
-            "\n    __scout_iter_{line} += 1;\n    if __scout_iter_{line} < 5 || (__scout_iter_{line} % 50 == 0) {{\n        eprintln!(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"loop\\\", \\\"variable\\\": null, \\\"value\\\": \\\"iter\\\", \\\"iteration\\\": {{}} }}}}\", __scout_iter_{line});\n    }}"
-        ),
-        Lang::Python => format!(
-            "\n    __scout_iter_{line} += 1\n    if __scout_iter_{line} < 5 or (__scout_iter_{line} % 50 == 0):\n        import sys; sys.stderr.write(f\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"loop\\\", \\\"variable\\\": null, \\\"value\\\": \\\"iter\\\", \\\"iteration\\\": {{__scout_iter_{line}}} }}}}\\n\")\n"
-        ),
-        Lang::TypeScript | Lang::JavaScript | Lang::Tsx => format!(
-            "\n    __scout_iter_{line}++;\n    if (__scout_iter_{line} < 5 || (__scout_iter_{line} % 50 === 0)) {{\n        console.error(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"loop\\\", \\\"variable\\\": null, \\\"value\\\": \\\"iter\\\", \\\"iteration\\\": \" + __scout_iter_{line} + \" }}}}\");\n    }}"
-        ),
-        Lang::Go => format!(
-            "\n    __scout_iter_{line}++;\n    if __scout_iter_{line} < 5 || (__scout_iter_{line} % 50 == 0) {{\n        fmt.Fprintf(os.Stderr, \"[SCOUT_TRACE] {{{{ \\\"line\\\": %d, \\\"kind\\\": \\\"loop\\\", \\\"variable\\\": null, \\\"value\\\": \\\"iter\\\", \\\"iteration\\\": %d }}}}\\n\", __scout_iter_{line})\n    }}"
-        ),
-        _ => format!(
-            "\n    eprintln!(\"[SCOUT_TRACE] {{{{ \\\"line\\\": {line}, \\\"kind\\\": \\\"loop\\\", \\\"variable\\\": null, \\\"value\\\": \\\"iter\\\", \\\"iteration\\\": 1 }}}}\");"
-        ),
-    }
-}
-
-/// Parses stderr and stdout for `[SCOUT_TRACE] {json}` entries.
+/// Parses stderr and stdout for `[REKH_TRACE] {json}` (or legacy `[SCOUT_TRACE]`) entries.
 pub fn parse_probe_events(stderr: &str, stdout: &str) -> Vec<TraceEvent> {
     let mut events = Vec::new();
     for stream in [stderr, stdout] {
         for line in stream.lines() {
-            if let Some(pos) = line.find("[SCOUT_TRACE]") {
-                let json_slice = line[pos + 13..].trim();
-                if let Ok(raw) = serde_json::from_str::<RawProbePayload>(json_slice) {
-                    let kind = match raw.kind.as_str() {
-                        "entry" => TraceEventKind::FunctionEntry,
-                        "mutation" => TraceEventKind::VariableMutation,
-                        "branch" => TraceEventKind::BranchCondition,
-                        "loop" => TraceEventKind::LoopIteration,
-                        _ => TraceEventKind::Custom,
-                    };
-                    events.push(TraceEvent {
-                        line: raw.line,
-                        kind,
-                        variable: raw.variable,
-                        value: raw.value,
-                        iteration: raw.iteration,
-                        payload: json_slice.to_string(),
-                    });
+            let marker = ["[REKH_TRACE]", "[SCOUT_TRACE]"]
+                .iter()
+                .find_map(|m| line.find(m).map(|p| p + m.len()));
+            if let Some(start) = marker {
+                if let Some(ev) = event_from_json(line[start..].trim()) {
+                    events.push(ev);
                 }
             }
         }
@@ -455,7 +225,10 @@ pub fn detect_anomalies(timeline: &mut TraceTimeline) {
                                 line: ev.line,
                                 variable: Some(var.clone()),
                                 detail: Some(format!("{} -> 0", prev_val)),
-                                message: format!("Variable '{}' dropped to zero from {}", var, prev_val),
+                                message: format!(
+                                    "Variable '{}' dropped to zero from {}",
+                                    var, prev_val
+                                ),
                             });
                         }
                     }
@@ -555,35 +328,47 @@ fn calculate_ratio(num: f64, denom: f64) -> f64 {
 }
 "#;
         let instrumented = inject_ast_probes(code, Lang::Rust, "calculate_ratio").unwrap();
-        assert!(instrumented.contains("[SCOUT_TRACE]"));
-        assert!(instrumented.contains("\\\"kind\\\": \\\"entry\\\""));
+        assert!(instrumented.contains("fn __rekh_trace("));
+        assert!(instrumented.contains("\"entry\""));
+        assert!(instrumented.contains("\"branch\""));
+        // The assignment probe must land after the `;`, not inside the statement.
+        assert!(instrumented.contains("x = x / denom;\n    __rekh_trace("));
     }
 
     #[test]
-    fn test_polyglot_probe_statements() {
-        let py_entry = format_entry_probe(Lang::Python, 10);
-        assert!(py_entry.contains("sys.stderr.write"));
+    fn test_probe_injection_other_languages() {
+        let py = "def f(a):\n    t = 0\n    for i in range(a):\n        t = t + i\n    return t\n";
+        let out = inject_ast_probes(py, Lang::Python, "f").unwrap();
+        assert!(out.contains("def __rekh_trace("));
+        assert!(out.contains("__rekh_iter_"));
 
-        let py_loop = format_loop_probe(Lang::Python, 20);
-        assert!(py_loop.contains("sys.stderr.write"));
-        assert!(py_loop.contains("__scout_iter_20 < 5 or (__scout_iter_20 % 50 == 0)"));
+        let cs = "class C {\n  int F(int a) {\n    int t = 0;\n    foreach (var x in new[]{1,2}) { t += x; }\n    if (a > 0) { t = 1; } else { t = 2; }\n    return t;\n  }\n}\n";
+        let out = inject_ast_probes(cs, Lang::CSharp, "F").unwrap();
+        assert!(out.contains("__RekhTrace.Emit("));
+        assert!(out.contains("internal static class __RekhTrace"));
+        assert!(out.contains("\"branch\""));
 
-        let ts_entry = format_entry_probe(Lang::TypeScript, 10);
-        assert!(ts_entry.contains("console.error"));
+        let ts = "function g(n: number) {\n  let s = 0;\n  for (let i = 0; i < n; i++) { s = s + i; }\n  return s;\n}\n";
+        let out = inject_ast_probes(ts, Lang::TypeScript, "g").unwrap();
+        assert!(out.contains("function __rekh_trace("));
+        assert!(out.contains("\"loop\""));
 
-        let ts_loop = format_loop_probe(Lang::TypeScript, 20);
-        assert!(ts_loop.contains("console.error"));
-        assert!(ts_loop.contains("__scout_iter_20 < 5 || (__scout_iter_20 % 50 === 0)"));
+        let go = "package main\n\nfunc h(n int) int {\n\tt := 0\n\tfor i := 0; i < n; i++ {\n\t\tt = t + i\n\t}\n\treturn t\n}\n";
+        let out = inject_ast_probes(go, Lang::Go, "h").unwrap();
+        assert!(out.contains("__rekh_atomic"));
+        assert!(out.contains("func __rekh_trace("));
+    }
 
-        let go_entry = format_entry_probe(Lang::Go, 10);
-        assert!(go_entry.contains("fmt.Fprintf(os.Stderr"));
-
-        let go_loop = format_loop_probe(Lang::Go, 20);
-        assert!(go_loop.contains("fmt.Fprintf(os.Stderr"));
-        assert!(go_loop.contains("__scout_iter_20 < 5 || (__scout_iter_20 % 50 == 0)"));
-
-        let rust_loop = format_loop_probe(Lang::Rust, 30);
-        assert!(rust_loop.contains("__scout_iter_30 < 5 || (__scout_iter_30 % 50 == 0)"));
+    #[test]
+    fn test_jsonl_transport_roundtrip() {
+        let text = "{\"line\": 3, \"kind\": \"entry\", \"variable\": null, \"value\": null, \"iteration\": null}\nnot json\n{\"line\": 4, \"kind\": \"mutation\", \"variable\": \"x\", \"value\": \"5\", \"iteration\": null}\n";
+        let evs = parse_jsonl_events(text);
+        assert_eq!(evs.len(), 2);
+        assert_eq!(evs[1].variable.as_deref(), Some("x"));
+        let wrapped = wrap_command_env("cargo test", Path::new("/tmp/a b.jsonl"), 250);
+        if !cfg!(windows) {
+            assert!(wrapped.starts_with("REKH_TRACE_FILE='/tmp/a b.jsonl' REKH_TRACE_CAP=250 "));
+        }
     }
 
     #[test]
@@ -613,7 +398,9 @@ fn calculate_ratio(num: f64, denom: f64) -> f64 {
     #[test]
     fn test_detect_sudden_zeroing_anomaly() {
         let mut timeline = TraceTimeline::new("test_zero", "compute");
-        timeline.events.push(TraceEvent::mutation(10, "val", "50.0"));
+        timeline
+            .events
+            .push(TraceEvent::mutation(10, "val", "50.0"));
         timeline.events.push(TraceEvent::mutation(12, "val", "0.0"));
 
         detect_anomalies(&mut timeline);
@@ -626,11 +413,19 @@ fn calculate_ratio(num: f64, denom: f64) -> f64 {
     fn test_detect_nan_and_inf_anomalies() {
         let mut timeline = TraceTimeline::new("test_nan", "compute");
         timeline.events.push(TraceEvent::mutation(15, "res", "NaN"));
-        timeline.events.push(TraceEvent::mutation(20, "inf_res", "Infinity"));
+        timeline
+            .events
+            .push(TraceEvent::mutation(20, "inf_res", "Infinity"));
         // Innocent words containing "nan" or "inf" substrings must NOT trigger anomalies
-        timeline.events.push(TraceEvent::mutation(25, "fruit", "\"banana\""));
-        timeline.events.push(TraceEvent::mutation(26, "topic", "\"finance\""));
-        timeline.events.push(TraceEvent::mutation(27, "msg", "\"informational\""));
+        timeline
+            .events
+            .push(TraceEvent::mutation(25, "fruit", "\"banana\""));
+        timeline
+            .events
+            .push(TraceEvent::mutation(26, "topic", "\"finance\""));
+        timeline
+            .events
+            .push(TraceEvent::mutation(27, "msg", "\"informational\""));
 
         detect_anomalies(&mut timeline);
         assert_eq!(timeline.anomalies.len(), 2);

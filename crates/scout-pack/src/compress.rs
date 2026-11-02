@@ -7,7 +7,7 @@
 //! Unified diffs are scored by structure instead (see [`diff_signal_level`]): the code inside a
 //! diff mentions "error" all the time and that must not outrank the file headers.
 
-use crate::budget::{self, Candidate};
+use crate::budget::Candidate;
 use crate::drain::Drain;
 use crate::{ansi, tokens};
 use regex::Regex;
@@ -95,7 +95,8 @@ pub fn compress(text: &str, budget: usize) -> Compressed {
             pinned: false,
         })
         .collect();
-    let keep = budget::select(&cands, usable);
+    let texts: Vec<&str> = pieces.iter().map(|(_, t, _)| t.as_str()).collect();
+    let keep = crate::celf::select_diverse(&cands, &texts, usable);
 
     let mut kept: Vec<&(usize, String, f32)> = pieces
         .iter()

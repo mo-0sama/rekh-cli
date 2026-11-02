@@ -5,8 +5,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Marker used to find (and replace/remove) the entry this module installs.
-const HOOK_MARKER: &str = "scout hook rewrite";
-/// Backup content meaning "settings.json did not exist before `scout hook install`".
+const HOOK_MARKER: &str = "rekh hook rewrite";
+/// Pre-rename marker; still recognised so old installs can be detected and removed.
+const LEGACY_HOOK_MARKER: &str = "rekh hook rewrite";
+/// Backup content meaning "settings.json did not exist before `rekh hook install`".
 const ABSENT_MARKER: &str = "__SCOUT_ABSENT__";
 
 #[derive(Subcommand, Debug, Clone)]
@@ -63,7 +65,7 @@ fn is_env_assignment(token: &str) -> bool {
     }
 }
 
-/// Check if a shell command should be rewritten to `scout run --budget <N> -- <cmd>`.
+/// Check if a shell command should be rewritten to `rekh run --budget <N> -- <cmd>`.
 ///
 /// Only simple, single commands are rewritten. Anything that chains, pipes, redirects or
 /// substitutes is passed through untouched, because wrapping it would change what it does.
@@ -77,7 +79,7 @@ pub fn rewrite_command(command: &str, budget: usize) -> Option<String> {
         return None;
     }
 
-    // Keep leading `VAR=value` assignments in front of `scout run` so the child inherits them.
+    // Keep leading `VAR=value` assignments in front of `rekh run` so the child inherits them.
     let mut rest = cmd;
     let mut prefix = String::new();
     while let Some(token) = rest.split_whitespace().next() {
@@ -92,7 +94,7 @@ pub fn rewrite_command(command: &str, budget: usize) -> Option<String> {
     let tokens: Vec<&str> = rest.split_whitespace().collect();
     let first = *tokens.first()?;
 
-    if first == "scout" {
+    if first == "scout" || first == "rekh" {
         return None;
     }
 
@@ -127,15 +129,15 @@ pub fn rewrite_command(command: &str, budget: usize) -> Option<String> {
     };
 
     if should_rewrite {
-        Some(format!("{prefix}scout run --budget {budget} -- {rest}"))
+        Some(format!("{prefix}rekh run --budget {budget} -- {rest}"))
     } else {
         None
     }
 }
 
-/// `cat <one large data/log/lock file>` becomes `scout read`. Everything else is left alone:
+/// `cat <one large data/log/lock file>` becomes `rekh read`. Everything else is left alone:
 /// small files, several arguments, flags, globs, and anything outside the working directory
-/// (where `scout read` would refuse and `cat` would not).
+/// (where `rekh read` would refuse and `cat` would not).
 fn rewrite_cat(command: &str, cwd: Option<&std::path::Path>, budget: usize) -> Option<String> {
     const MIN_BYTES: u64 = 16 * 1024;
     let cmd = command.trim();
@@ -175,7 +177,7 @@ fn rewrite_cat(command: &str, cwd: Option<&std::path::Path>, budget: usize) -> O
     if !resolved.starts_with(&cwd) || std::fs::metadata(&resolved).ok()?.len() < MIN_BYTES {
         return None;
     }
-    Some(format!("scout read --budget {budget} {path}"))
+    Some(format!("rekh read --budget {budget} {path}"))
 }
 
 /// Handle a Claude Code PreToolUse JSON payload on stdin.
@@ -244,7 +246,7 @@ fn hook_command(budget: usize, auto_allow: bool) -> String {
 fn is_scout_entry(hook: &Value) -> bool {
     hook.get("command")
         .and_then(|c| c.as_str())
-        .is_some_and(|c| c.contains(HOOK_MARKER))
+        .is_some_and(|c| c.contains(HOOK_MARKER) || c.contains(LEGACY_HOOK_MARKER))
 }
 
 /// Remove scout's entry from `PreToolUse`. Containers that this emptied are pruned; anything the
@@ -341,7 +343,7 @@ pub fn install_hook(
             .with_context(|| format!("Failed to create directory {}", parent.display()))?;
     }
 
-    let backup_path = settings_path.with_extension("json.scout-bak");
+    let backup_path = settings_path.with_extension("json.rekh-bak");
     let mut doc: Value = if settings_path.exists() {
         let content = fs::read_to_string(settings_path)?;
         let parsed = if content.trim().is_empty() {
@@ -369,7 +371,7 @@ pub fn install_hook(
     add_scout_entry(&mut doc, budget, auto_allow);
 
     fs::write(settings_path, serde_json::to_string_pretty(&doc)?)?;
-    println!("Installed scout hook in {}", settings_path.display());
+    println!("Installed rekh hook in {}", settings_path.display());
     if auto_allow {
         println!("Warning: --auto-allow skips the permission prompt for rewritten commands.");
     }
@@ -379,7 +381,7 @@ pub fn install_hook(
 /// Remove only scout's own entry. Settings the user changed after install are preserved.
 /// If nothing else differs from the pre-install state, the original bytes are restored.
 pub fn uninstall_hook(settings_path: &Path) -> Result<()> {
-    let backup_path = settings_path.with_extension("json.scout-bak");
+    let backup_path = settings_path.with_extension("json.rekh-bak");
     let backup = fs::read_to_string(&backup_path).ok();
 
     if !settings_path.exists() {
@@ -402,7 +404,7 @@ pub fn uninstall_hook(settings_path: &Path) -> Result<()> {
             fs::remove_file(settings_path)?;
             let _ = fs::remove_file(&backup_path);
             println!(
-                "Uninstalled scout hook (removed {})",
+                "Uninstalled rekh hook (removed {})",
                 settings_path.display()
             );
         }
@@ -414,7 +416,7 @@ pub fn uninstall_hook(settings_path: &Path) -> Result<()> {
             fs::write(settings_path, original)?;
             let _ = fs::remove_file(&backup_path);
             println!(
-                "Uninstalled scout hook (restored {})",
+                "Uninstalled rekh hook (restored {})",
                 settings_path.display()
             );
         }
@@ -425,7 +427,7 @@ pub fn uninstall_hook(settings_path: &Path) -> Result<()> {
             // The snapshot no longer describes the file; don't leave it around to be misused.
             let _ = fs::remove_file(&backup_path);
             println!(
-                "Uninstalled scout hook from {} (other settings kept)",
+                "Uninstalled rekh hook from {} (other settings kept)",
                 settings_path.display()
             );
         }
@@ -442,7 +444,7 @@ mod tests {
     }
 
     fn wrapped(cmd: &str) -> Option<String> {
-        Some(format!("scout run --budget 800 -- {cmd}"))
+        Some(format!("rekh run --budget 800 -- {cmd}"))
     }
 
     #[test]
@@ -481,8 +483,8 @@ mod tests {
             "python script.py",
             "cargo test | grep FAILED",
             "git status | head",
-            "scout run cargo test",
-            "scout brief something",
+            "rekh run cargo test",
+            "rekh brief something",
             "git diff",
             "cat Cargo.toml",
             "cargo run",
@@ -517,11 +519,11 @@ mod tests {
     fn test_rewrite_keeps_env_prefix() {
         assert_eq!(
             rw("RUST_LOG=1 cargo test"),
-            Some("RUST_LOG=1 scout run --budget 800 -- cargo test".into())
+            Some("RUST_LOG=1 rekh run --budget 800 -- cargo test".into())
         );
         assert_eq!(
             rw("A=1 B=two  pytest -q"),
-            Some("A=1 B=two scout run --budget 800 -- pytest -q".into())
+            Some("A=1 B=two rekh run --budget 800 -- pytest -q".into())
         );
         // an assignment in front of a non-allow-listed command is still passed through
         assert_eq!(rw("RUST_LOG=1 cargo run"), None);
@@ -544,7 +546,7 @@ mod tests {
         assert_eq!(o["permissionDecision"], "ask");
         assert_eq!(
             o["updatedInput"]["command"],
-            "scout run --budget 800 -- cargo test"
+            "rekh run --budget 800 -- cargo test"
         );
         assert_eq!(o["updatedInput"]["timeout"], 5000);
     }
@@ -582,7 +584,7 @@ mod tests {
             "hooks": { "PreToolUse": [
                 { "matcher": "Bash", "hooks": [
                     { "type": "command", "command": "my-guard" },
-                    { "type": "command", "command": "scout hook rewrite --budget 800" }
+                    { "type": "command", "command": "rekh hook rewrite --budget 800" }
                 ]},
                 { "matcher": "Edit", "hooks": [{ "type": "command", "command": "fmt" }] }
             ]}
@@ -611,7 +613,7 @@ mod tests {
         assert_eq!(hooks.len(), 1);
         assert_eq!(
             hooks[0]["command"],
-            "scout hook rewrite --budget 1200 --auto-allow"
+            "rekh hook rewrite --budget 1200 --auto-allow"
         );
     }
 }

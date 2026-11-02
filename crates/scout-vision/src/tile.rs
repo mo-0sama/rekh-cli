@@ -38,7 +38,8 @@ pub struct TileFitReport {
 impl TileFitReport {
     /// Token reduction achieved by snapping down.
     pub fn token_savings(&self) -> usize {
-        self.estimated_tokens_before.saturating_sub(self.estimated_tokens_after)
+        self.estimated_tokens_before
+            .saturating_sub(self.estimated_tokens_after)
     }
 
     /// Whether any dimension was modified.
@@ -196,7 +197,13 @@ mod tests {
 
     #[test]
     fn test_anthropic_token_estimation() {
-        assert_eq!(estimate_vision_tokens(1000, 750, VisionProvider::Anthropic), 1000);
-        assert_eq!(estimate_vision_tokens(50, 50, VisionProvider::Anthropic), 85);
+        assert_eq!(
+            estimate_vision_tokens(1000, 750, VisionProvider::Anthropic),
+            1000
+        );
+        assert_eq!(
+            estimate_vision_tokens(50, 50, VisionProvider::Anthropic),
+            85
+        );
     }
 }

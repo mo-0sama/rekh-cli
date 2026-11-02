@@ -276,6 +276,7 @@ pub fn outline_dir(
     // Walk directory respecting .gitignore and .scoutignore
     let mut walker_builder = WalkBuilder::new(dir_path);
     walker_builder.add_custom_ignore_filename(".scoutignore");
+    walker_builder.add_custom_ignore_filename(".rekhignore");
     let walker = walker_builder.build();
 
     let mut discovered_files = Vec::new();

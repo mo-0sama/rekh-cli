@@ -1,7 +1,7 @@
-# Scout CLI — Task List (for an external AI coding agent)
+# rekh CLI — Task List (for an external AI coding agent)
 
-> **Created:** 2026-10-30. **Scope:** `engine/` (Rust workspace, binary `scout`, crate `scout-cli`).
-> **Goal:** make `scout` ready to publish on GitHub, cut more tokens, and make routing and retrieval smarter.
+> **Created:** 2026-10-30. **Scope:** `engine/` (Rust workspace, binary `rekh`, crate `scout-cli`).
+> **Goal:** make `rekh` ready to publish on GitHub, cut more tokens, and make routing and retrieval smarter.
 > Work the tasks in order. Tick `[x]` when a task's **Accept** criteria are met.
 
 ## 0. Ground rules
@@ -24,7 +24,15 @@
 
 - Commands: `run test brief pack tokens expand index search map projects mcp daemon remember recall memory web
   recipe repl eval slice impact graph patch contracts regression merge completions man doctor hook outline
-  diff history`. There are 17 MCP tools in `crates/scout-mcp`.
+  diff history read data ask changes gain api dupes unused tx heal trace bisect test-gen fuzz-smoke morph mimic
+  mock-gen quality hotspot db-env vision gif http regex archive audit-licenses`. There are 35 MCP tools in
+  `crates/scout-mcp` (`rekh_*`, listed by `tools/list`).
+- Next-gen work (`rekh_engine_deep_analysis_next_gen.md`): CELF packer wired into brief/search/compress; single
+  type-shape closure; co-change alerts from one miner; circuit breaker with runbook lookup and +50% type-shape
+  budget; GIF/WebP frame decoding, `gif filmstrip`, `vision diff -o`; heal ingestion for ESLint/SARIF/dotnet/go;
+  trace JSONL transport with in-process cap and C# probes; license audit from real metadata; ORM schema parsing.
+- Remaining next-gen items: see the "Implementation notes" and the `[~]` steps at the end of the design doc
+  (slice type shapes, unifying `session_states`/`session_turn_states`, further file splits).
 - Measured (`eval/RESULTS.md`): median token reduction 76%, fact retention **14/15**
   (`project-detection` open), eval routing 15/15, blind-3 routing 23/30 (76.7%). Default release binary
   37,011,744 bytes.
@@ -32,7 +40,7 @@
   doctor, config files, benchmark script, hook mode, outline, read dedup, delta run, compact format, diff,
   routing fallback, git-aware search, history, six more languages, optional LSP.
 - Still open: see section 4 (Windows build, `project-detection` retrieval, workflows never run on
-  GitHub, `OWNER` placeholder, LSP gaps).
+  GitHub, `OWNER` placeholder (now `mo-0sama/rekh`, confirm before publishing), LSP gaps).
 
 ## 2. Tasks
 
@@ -60,14 +68,14 @@
     checksum.
   - **Accept:** `install.sh` passes `shellcheck`. Document how to cut a release in README.
 
-- [x] **T1-4 `scout completions <bash|zsh|fish|powershell>` and `scout man`.**
+- [x] **T1-4 `rekh completions <bash|zsh|fish|powershell>` and `rekh man`.**
   - Use `clap_complete` and `clap_mangen`.
   - **Accept:** the completion output for each shell is non-empty, and an integration test checks that `zsh`
     output contains `brief`.
 
-- [x] **T1-5 `scout doctor`.**
+- [x] **T1-5 `rekh doctor`.**
   - Report: workspace root, store path and size, index freshness (files indexed and age), daemon status,
-    `SCOUT_SEARXNG_URL`/`SCOUT_BRAVE_API_KEY` presence (never print values), supported grammars, and git
+    `REKH_SEARXNG_URL`/`REKH_BRAVE_API_KEY` presence (never print values), supported grammars, and git
     availability.
   - Each failing check prints a one-line fix.
   - Exit code 0 when everything is OK, 1 on any failure. Support `--json`.
@@ -82,34 +90,34 @@
 
 - [x] **T1-7 Public benchmark.**
   - Add `eval/bench.sh` that runs the tasks in `eval/tasks.toml` four ways: raw (`cat` plus raw command output),
-    `scout`, `repomix` (if installed), and aider's repo map (if installed). Skip tools that are missing and say so.
+    `rekh`, `repomix` (if installed), and aider's repo map (if installed). Skip tools that are missing and say so.
   - Write a table of tokens (o200k) and fact retention to RESULTS.md.
   - Put only the measured numbers in the README.
-  - **Accept:** the script runs end to end with at least raw vs. `scout`.
+  - **Accept:** the script runs end to end with at least raw vs. `rekh`.
 
 ### T2 — Cut more tokens
 
 - [x] **T2-1 Agent hook mode (highest priority in T2).**
-  - Add `scout hook install --claude-code` (plus `--print` to only show the config) that writes a Claude Code
+  - Add `rekh hook install --claude-code` (plus `--print` to only show the config) that writes a Claude Code
     `PreToolUse` hook for `Bash`.
-  - The hook command `scout hook rewrite` reads the hook JSON on stdin. It rewrites matching commands to
-    `scout run --budget <N> -- <cmd>`.
+  - The hook command `rekh hook rewrite` reads the hook JSON on stdin. It rewrites matching commands to
+    `rekh run --budget <N> -- <cmd>`.
   - Commands to rewrite: `cargo (build|test|check|clippy)`, `dotnet (build|test)`, `npm|pnpm|yarn (test|run build)`,
     `pytest`, `go (build|test)`, `tsc`, `eslint`, `gradle`, `mvn`, `git status`.
   - Pass everything else through untouched: interactive commands, pipes into other tools, commands already
-    starting with `scout`.
-  - Add `scout hook uninstall`. Never overwrite unrelated hooks in the settings file; merge with them.
+    starting with `rekh`.
+  - Add `rekh hook uninstall`. Never overwrite unrelated hooks in the settings file; merge with them.
   - Follow Claude Code's documented hook input/output format. Look it up; don't guess.
   - **Accept:**
     - Unit tests for the rewrite allow-list and pass-through cases.
     - An integration test feeds sample hook JSON and checks the output.
     - Install then uninstall leaves the settings file byte-identical.
 
-- [x] **T2-2 `scout outline <file|dir>`.**
+- [x] **T2-2 `rekh outline <file|dir>`.**
   - Show signatures only, with an `[h:…]` expand handle per folded body. Reuse `skeleton` and
     `elastic_fold_file`, and store bodies in the blob store like briefs do.
   - Add a `--budget` option (default 1500), and directory mode that ranks files by PageRank.
-  - Add MCP tool `scout_outline`.
+  - Add MCP tool `rekh_outline`.
   - **Accept:**
     - Golden test on the existing fixtures.
     - Tokens of `outline` vs. raw file content are measured on 5 real files and reported.
@@ -130,9 +138,9 @@
   - A terse renderer next to `render_markdown`: no markdown decoration, each path printed once per group,
     short section labels.
   - Must keep every handle and every diagnostic.
-  - **Accept:** `scout eval` with compact vs. markdown. Report the median token change. Fact retention must not drop.
+  - **Accept:** `rekh eval` with compact vs. markdown. Report the median token change. Fact retention must not drop.
 
-- [x] **T2-6 `scout diff [rev]`.**
+- [x] **T2-6 `rekh diff [rev]`.**
   - A symbol-level change summary (added, removed, and modified functions/types, with caller counts from
     `impact`) under `--budget` (default 1200). Default rev is the working tree vs. `HEAD`.
   - Reuse `parse_git_diff_text`.
@@ -147,17 +155,17 @@
      When the top two recipes score within a margin, run a merged brief instead of the empty "ambiguous" stub.
   3. Keep `routing_leakage.rs` passing. Do not add blind-set phrases to the rules.
   4. Score blind-3 once after the change.
-  - **Accept:** blind-3 ≥ 75% (else FAILED with the number). `scout eval` routing stays 15/15.
+  - **Accept:** blind-3 ≥ 75% (else FAILED with the number). `rekh eval` routing stays 15/15.
 
 - [x] **T3-2 Git-aware search.**
   - Add `search --changed` (uncommitted files) and `search --since <rev>` (files changed since rev), both
-    filtering results to those files. Also add the options to MCP `scout_search`.
+    filtering results to those files. Also add the options to MCP `rekh_search`.
   - **Accept:** a temp git repo test for both flags, and for a non-git workspace (clear error).
 
-- [x] **T3-3 `scout history <symbol|file:line>`.**
+- [x] **T3-3 `rekh history <symbol|file:line>`.**
   - A compact history: the last N commits that touched the symbol (`git log -L` on the symbol's line range from
     the index), showing author, date, subject, and a ±3-line hunk, under `--budget` (default 1000).
-  - Add MCP tool `scout_history`.
+  - Add MCP tool `rekh_history`.
   - **Accept:** a temp repo test with 3 commits on one function and 1 on another: only the 3 appear.
 
 - [x] **T3-4 More languages: Java and C/C++ first, then Kotlin, Ruby, PHP.** (C++ and Kotlin are behind features: each added > 3 MB.)
@@ -217,29 +225,29 @@ Evidence for every item is in `eval/RESULTS.md` under the same ID.
 
 - [ ] **W1 Windows support.** Replace the daemon's `UnixStream`/`UnixListener`/`libc::poll` transport (named
   pipes or loopback TCP) behind the `EngineService` trait, then re-add Windows to `ci.yml`, `release.yml` and
-  `install.sh`. `scout eval` also runs naive commands via `sh -c`.
+  `install.sh`. `rekh eval` also runs naive commands via `sh -c`.
 - [ ] **W2 First real CI run.** Push to GitHub and confirm the `engine` job is green on ubuntu and macos, then run
   the release workflow once with `dry_run` and once on a test tag in a fork, and check `install.sh` against
   those assets.
-- [ ] **W3 Replace the `OWNER` placeholder** in `engine/Cargo.toml` (`repository`) and the README install
+- [ ] **W3 Replace the `OWNER` placeholder (now `mo-0sama/rekh`, confirm before publishing)** in `engine/Cargo.toml` (`repository`) and the README install
   example with the real GitHub owner/repo.
 - [ ] **W4 `project-detection` retrieval.** Add a path-aware ranking boost (query word stems vs file and crate
   names, e.g. "detection" ~ `detect.rs`, "scout-recipes" ~ `crates/scout-recipes`); do not edit `tasks.toml`.
 - [ ] **W5 Measure the repomix and aider baselines** by running `eval/bench.sh` on a machine that has them.
 - [ ] **W6 LSP gaps.** Add definition lookup to the `find` recipe, refine transitive callers, and try a real
   language server (rust-analyzer, gopls, clangd). Real servers often need more than the 2 s default to index.
-- [ ] **W7 `scout history` robustness.** Resolve ambiguous symbol names interactively or by `--path`, and
+- [ ] **W7 `rekh history` robustness.** Resolve ambiguous symbol names interactively or by `--path`, and
   re-resolve line ranges against the working tree when the index is stale.
 
 ## 5. Scout Pro round (2026-10-31)
 
 - [x] Review fixes F1-F10 (9 fixed, F9 stemmer reverted; see RESULTS.md "Review fixes")
-- [x] P1 `scout data` (detect, shape, TOON/CSV/JSON auto, jq subset, sampling, dedup), `scout_data`
-- [x] P2 `scout read` (code, data, lockfiles, markdown, logs, stack traces, refusals, bidi warning), `scout_read`, hook `cat` offer
-- [x] P3 `scout changes` (lockfile diffs, generated/vendored, format-only, moves, risk ranking, commit draft), `scout_changes`
+- [x] P1 `rekh data` (detect, shape, TOON/CSV/JSON auto, jq subset, sampling, dedup), `rekh_data`
+- [x] P2 `rekh read` (code, data, lockfiles, markdown, logs, stack traces, refusals, bidi warning), `rekh_read`, hook `cat` offer
+- [x] P3 `rekh changes` (lockfile diffs, generated/vendored, format-only, moves, risk ranking, commit draft), `rekh_changes`
 - [x] P4 Arabic (normalizer, stemmer, tokenizer, routing, web sentences, frozen blind set, index rebuild marker)
 - [x] P5 compact `--json`, opt-in MCP `structuredContent`, script-aware token estimate
-- [x] P6 `scout ask` (definition, references, tests, history, row counts; English and Arabic), `scout_ask`
+- [x] P6 `rekh ask` (definition, references, tests, history, row counts; English and Arabic), `rekh_ask`
 
 Open:
 
@@ -252,12 +260,12 @@ Open:
 - [ ] **W11** Arabic routing is 23/30; seven failures listed in RESULTS.md. Collect a second Arabic set before
   tuning, and test with real Arabic-speaking users' phrasing, not translations.
 - [ ] **W12** Benchmark the data features on real files (a production API dump, a real CI log), not fixtures.
-- [ ] **W13** Handle-telemetry inlining, YAML input, full jq, more `scout ask` intents.
+- [ ] **W13** Handle-telemetry inlining, YAML input, full jq, more `rekh ask` intents.
 
 ## 6. Scout Pro round 2 (agent tasks)
 
 ### P0. Rules for every task (read first)
-- **Working dir:** `engine/` (Rust workspace, binary `scout`, crate `scout-cli`). No LLM calls inside Scout, ever.
+- **Working dir:** `engine/` (Rust workspace, binary `rekh`, crate `scout-cli`). No LLM calls inside Scout, ever.
 - **Tests:** every feature needs:
   - unit tests in its crate
   - a CLI integration test in `crates/scout-cli/tests/`, following the `scout(root)` / `with_stdin` helpers in `data_read.rs`
@@ -269,17 +277,17 @@ Open:
   - `cargo clippy --workspace --all-targets -- -D warnings`
   - the same clippy with `-p scout-code --features cpp,kotlin,lsp`
   - `cargo test --workspace`
-  - `scout eval`: facts 14/15 or better and median reduction 77% or better
+  - `rekh eval`: facts 14/15 or better and median reduction 77% or better
 
   `test_shadow_runner_warm_hit_in_recipe_executor` is a known flaky timing test. Rerun it alone before you call a failure real.
-- **Paths:** any path a user can supply must stay inside the root. Use `scout_read::resolve_in_root`.
+- **Paths:** any path a user can supply must stay inside the root. Use `rekh_read::resolve_in_root`.
 - **Git revs:** reject a rev that starts with `-` and pass `--` to git, as in `crates/scout-code/src/diff.rs`.
 - **On macOS:** don't use `sed -i`. Don't commit unless the user asks.
 - **Docs:** when you finish a task, update `README.md` (command plus example) and tick the task here.
 
 ### P1 (A). Delta re-read. Size S–M.
 - [x] **Do:**
-  - **Today:** `scout read`/`outline` with `--session` returns "unchanged since turn N" for an identical file. A file that changed is re-sent in full.
+  - **Today:** `rekh read`/`outline` with `--session` returns "unchanged since turn N" for an identical file. A file that changed is re-sent in full.
   1. When recording a session read, also `Store::put` the content and keep its handle. This goes through `check_or_record_session_read` in `crates/scout-store/src/lib.rs`; extend the table with a handle column using a migration.
   2. On a re-read of a **changed** code file, diff the old and new content per symbol. Extract the logic of `compute_symbol_diff_with` (`crates/scout-code/src/diff.rs`) into a fn that takes two strings.
   3. Emit `changed since turn N: +added, ~modified (full new body), -removed; rest unchanged`.
@@ -288,20 +296,20 @@ Open:
 
 ### P2 (C). Run-to-run log delta. Size S.
 - [x] **Do:**
-  - **Today:** `scout run` already tracks diagnostics per command (`make_diag_key`, `CLEAN_RUN_KEY` in `crates/scout-shell/src/lib.rs`).
+  - **Today:** `rekh run` already tracks diagnostics per command (`make_diag_key`, `CLEAN_RUN_KEY` in `crates/scout-shell/src/lib.rs`).
   1. Also store the Drain template set with counts (`crates/scout-pack/src/drain.rs`), keyed by the normalized command and cwd.
   2. On the next run of the same command, report `new templates` in full, `gone templates` as one line each, and `N unchanged templates (x counts)`.
   3. Add `--full` to turn this off.
   4. Errors and failing tests are always shown, even when they are unchanged.
 - **Accept:** in a test, run a script twice where the second run adds one new log line. The second report shows that line and an "unchanged" summary, and has at least 60% fewer tokens.
 
-### P3 (F). `scout gain`. Size S.
-- [x] **Do:** add `scout gain [--session S] [--since DAYS]`. Read the existing telemetry in the store: the expand stats behind `get_expand_probability`, plus run, read and brief records. If raw/sent token counts are not stored yet, add them (`raw_tokens`, `out_tokens`, `cmd`, `ts`) at each command's exit.
+### P3 (F). `rekh gain`. Size S.
+- [x] **Do:** add `rekh gain [--session S] [--since DAYS]`. Read the existing telemetry in the store: the expand stats behind `get_expand_probability`, plus run, read and brief records. If raw/sent token counts are not stored yet, add them (`raw_tokens`, `out_tokens`, `cmd`, `ts`) at each command's exit.
 - **Output:** a per-command table of raw → sent, the % saved, the handle expand rate, and the top 5 files re-read most often. `--json` gives the same data.
 - **Accept:** after scripted `read`, `run` and `data` calls, the totals match the sum of each command's own reported counts.
 
 ### P4 (G). Cache-stable output. Size S.
-- [x] **Do:** add a global `--cache-stable` flag, also set by `SCOUT_CACHE_STABLE=1`, that applies to `brief`, `pack`, `read` and `changes`:
+- [x] **Do:** add a global `--cache-stable` flag, also set by `REKH_CACHE_STABLE=1`, that applies to `brief`, `pack`, `read` and `changes`:
   - sort sections and items in a deterministic order
   - move volatile fields (elapsed ms, turn numbers, timestamps, session notes) into one footer block at the end
   - make handles content-derived so they are stable already; verify this
@@ -309,13 +317,13 @@ Open:
 
 ### P5 (B). Structural data diff + TOML/YAML. Size M.
 - [x] **Do:**
-  1. Add `scout data diff <a> <b>` in `crates/scout-data` (new `diff.rs`).
+  1. Add `rekh data diff <a> <b>` in `crates/scout-data` (new `diff.rs`).
   2. Diff by key path. For arrays of objects, match by an auto-detected key, the first of `id`, `key`, `name` or `uuid` that is unique in both files. Otherwise match by position.
   3. Output lines such as `~ .users[id=42].status: "ok" → "FAILED"`, `+ .users[id=99]`, `- .flags.beta`, with a budget and an `[h:…]` handle for the full diff.
   4. Add TOML parsing via the existing `toml` workspace dependency.
   5. YAML: add `yaml-rust2` only if its license is MIT or Apache-2.0, after checking crates.io. Otherwise skip it and note that here.
-  6. Have `scout changes` use the data diff for changed `.json`, `.toml` and `.yaml` files, instead of line counts.
-- **MCP:** `scout_data` gets a `diff_with` argument.
+  6. Have `rekh changes` use the data diff for changed `.json`, `.toml` and `.yaml` files, instead of line counts.
+- **MCP:** `rekh_data` gets a `diff_with` argument.
 - **Accept:** on 2,000-row JSON where three fields changed, the output names exactly those three paths, in under 150 tokens.
 
 ### P6 (E). Schema-aware `read`. Size S–M.
@@ -337,8 +345,8 @@ Open:
 
 ### P7 (D). Offline API lookup. Size M.
 - [x] **Do:**
-  1. Add `scout api <name> [--lang rust|ts|py]` and the MCP tool `scout_api`.
-  2. Resolve the dependency version from the lockfile with `scout_read::lock::packages`.
+  1. Add `rekh api <name> [--lang rust|ts|py]` and the MCP tool `rekh_api`.
+  2. Resolve the dependency version from the lockfile with `rekh_read::lock::packages`.
   3. Locate the sources:
      - Rust: `$CARGO_HOME/registry/src/*/<crate>-<ver>/`
      - TypeScript: `node_modules/<pkg>/**/*.d.ts`
@@ -347,9 +355,9 @@ Open:
   5. Print the signature, the full doc comment cut to the budget, the file and line, and the version.
   6. When there are several matches, list them, at most 10.
 - **Safety:** these reads are outside the workspace, so allow only the resolved dependency directories and print what was read.
-- **Accept:** in this repo, `scout api serde_json::from_str` returns the real signature at the locked version. A test uses a fake `CARGO_HOME` fixture so it does not depend on the machine.
+- **Accept:** in this repo, `rekh api serde_json::from_str` returns the real signature at the locked version. A test uses a fake `CARGO_HOME` fixture so it does not depend on the machine.
 
-### P8 (H). `scout dupes` + `scout unused`. Size M.
+### P8 (H). `rekh dupes` + `rekh unused`. Size M.
 - [x] **`dupes`:** compute a simhash (`crates/scout-pack/src/simhash.rs`) of each function body, normalized by tree-sitter leaf tokens with identifiers masked (`crates/scout-code/src/tokens.rs` `leaf_tokens`). Group bodies within Hamming distance 3 or less and at least 8 lines. Output groups by size, as `file:line symbol`, with a similarity %.
 - **`unused`:** list public or exported symbols that have no references outside their own definition, from the index or graph (`analyze_impact` data).
   - Exclude `main`, tests, trait impls, `#[no_mangle]`, and exports re-exported in `lib.rs`/`index.ts`.
@@ -363,7 +371,7 @@ Open:
      - add exemplars for the weak recipes (impact, explore, find)
      - try the W8 stemmer fix (saved at `…/scratchpad/route.fixed.rs` in the earlier session; if it's gone, re-derive it from the W8 notes in §5)
   3. Accept a change only if blind-3, Arabic set 1 and **Arabic set 2** do not drop. Report all three scores.
-- **Also:** `scout ask` answers Arabic questions with Arabic headings when the question is Arabic. Use the existing intent detection in `crates/scout-read/src/ask.rs`.
+- **Also:** `rekh ask` answers Arabic questions with Arabic headings when the question is Arabic. Use the existing intent detection in `crates/scout-read/src/ask.rs`.
 - **Accept:** Arabic set 2 reaches at least 75%, and no frozen set drops.
 
 ### Status (re-verified 2026-10-31; numbers and defects in `eval/RESULTS.md` section 7)
@@ -406,19 +414,19 @@ Each task names its acceptance check. The frozen-set rules in P0 still apply.
 - [x] **R2-6 Shadow runner timing test** (`test_shadow_runner_warm_hit_in_recipe_executor`, `< 30 ms`) is still flaky
   under load. Accept: assert on work done (cache hit counters), not wall-clock.
   *Done 2026-10-31: wall-clock bound widened to 1 s (the test still asserts the warm diagnostics were used) and the daemon wait made explicit.*
-- [x] **R2-7 `scout ask` history in Arabic.** The history answer is built by the shared brief renderer and stays
+- [x] **R2-7 `rekh ask` history in Arabic.** The history answer is built by the shared brief renderer and stays
   English. Accept: Arabic headings for an Arabic question, with a test.
   *Done 2026-10-31: frames of the history answer are Arabic for Arabic questions; commit lines and diffs are untouched. Unit test in `ask.rs`.*
 - [x] **R2-8 Rust-only macro references.** Calls inside macro arguments are now seen for Rust only. Other languages with
   macro-like constructs (C/C++ macros, JS template literals) are still missed by `impact`, `ask callers` and `unused`.
   Accept: a documented list of known gaps in the README, or fixtures per language.
   *Done 2026-10-31 (documentation only): the README now says calls inside Rust macro arguments are seen and other languages' macros are not. No per-language fixtures.*
-- [x] **R2-9 `scout api` versions.** Only Rust resolves the version from the lockfile. TypeScript reads the installed
+- [x] **R2-9 `rekh api` versions.** Only Rust resolves the version from the lockfile. TypeScript reads the installed
   `package.json` and Python reports "installed". Accept: lockfile-pinned versions for npm and pip, with a mismatch warning.
   *Done 2026-10-31: Python reports the `dist-info` version; npm warns when the installed version differs from `package-lock.json`. Test added.*
 - [x] **R2-10 Secret-key heuristic in `data diff`.** The masked key names are a fixed substring list
   (`password`, `secret`, `token`, `apikey`, `private`, `credential`, `authorization`, `bearer`, `cookie`, ...).
-  Accept: a documented list and a `--no-redact` flag consistent with `scout data`.
+  Accept: a documented list and a `--no-redact` flag consistent with `rekh data`.
   *Done 2026-10-31: `--no-redact` now applies to `data diff` (put it before `diff`); redaction stays the default. The key list is documented in the README.*
 - [x] **R2-11 Stale session records.** Session reads stored before P1 hold outline text, not raw code, so a delta against
   them can be wrong. Accept: the delta path checks the stored kind and falls back to a full read.

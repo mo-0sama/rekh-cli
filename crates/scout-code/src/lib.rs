@@ -28,6 +28,7 @@ pub mod subproject;
 pub mod symbols;
 pub mod test_gen;
 pub mod tokens;
+pub mod trace_instrument;
 pub mod type_closure;
 pub mod typeshape;
 pub mod unused;
@@ -99,13 +100,10 @@ pub use symbols::{extract_symbols, FileAnalysis, Reference, Symbol};
 pub use test_gen::{generate_tests, BoundaryCase, TestGenResult};
 pub use tokens::leaf_tokens;
 pub use type_closure::{
-    compute_type_shape_closure, extract_signature_types, extract_type_closure, strip_type_body,
-    TypeClosureReport, TypeSkeleton,
+    build_type_shapes_section, compute_type_shape_closure, extract_signature_types,
+    extract_type_closure, strip_type_body, TypeClosureReport, TypeSkeleton,
 };
-pub use typeshape::{
-    build_type_shapes_section, extract_candidate_types, extract_resolved_symbols_from_sections,
-    format_type_shapes_section, resolve_type_shapes, resolve_type_shapes_for_symbols, TypeShape,
-};
+pub use typeshape::{extract_candidate_types, extract_resolved_symbols_from_sections};
 pub use unused::{find_unused_symbols, UnusedReport, UnusedSymbol};
 
 use anyhow::Result;

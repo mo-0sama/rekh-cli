@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tree_sitter::{Node, Parser};
 
-/// Location of a hollowed `SCOUT_MIMIC_FILL` stub for LLM completion.
+/// Location of a hollowed `REKH_MIMIC_FILL` stub for LLM completion.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MimicFillStub {
     pub file: PathBuf,
@@ -55,11 +55,14 @@ pub fn split_words(s: &str) -> Vec<String> {
         }
 
         if c.is_ascii_uppercase() {
-            let prev_is_lower_or_digit = i > 0 && (chars[i - 1].is_ascii_lowercase() || chars[i - 1].is_ascii_digit());
+            let prev_is_lower_or_digit =
+                i > 0 && (chars[i - 1].is_ascii_lowercase() || chars[i - 1].is_ascii_digit());
             let next_is_lower = (i + 1 < len) && chars[i + 1].is_ascii_lowercase();
-            let has_multi_upper = current.chars().all(|ch| ch.is_ascii_uppercase()) && !current.is_empty();
+            let has_multi_upper =
+                current.chars().all(|ch| ch.is_ascii_uppercase()) && !current.is_empty();
 
-            if (prev_is_lower_or_digit || (next_is_lower && has_multi_upper)) && !current.is_empty() {
+            if (prev_is_lower_or_digit || (next_is_lower && has_multi_upper)) && !current.is_empty()
+            {
                 words.push(current.to_ascii_lowercase());
                 current.clear();
             }
@@ -121,9 +124,18 @@ pub fn to_camel_case(s: &str) -> String {
 
 pub fn pluralize_word(s: &str) -> String {
     let lower = s.to_ascii_lowercase();
-    if lower.ends_with('y') && !lower.ends_with("ey") && !lower.ends_with("ay") && !lower.ends_with("oy") {
+    if lower.ends_with('y')
+        && !lower.ends_with("ey")
+        && !lower.ends_with("ay")
+        && !lower.ends_with("oy")
+    {
         format!("{}ies", &s[..s.len() - 1])
-    } else if lower.ends_with('s') || lower.ends_with('x') || lower.ends_with('z') || lower.ends_with("ch") || lower.ends_with("sh") {
+    } else if lower.ends_with('s')
+        || lower.ends_with('x')
+        || lower.ends_with('z')
+        || lower.ends_with("ch")
+        || lower.ends_with("sh")
+    {
         format!("{}es", s)
     } else {
         format!("{}s", s)
@@ -151,24 +163,32 @@ pub fn build_casing_table(from: &str, to: &str) -> Vec<CaseMapping> {
 
     // Helpers to build strings from words
     let make_pascal = |words: &[String]| -> String {
-        words.iter().map(|w| {
-            let mut ch = w.chars();
-            match ch.next() {
-                Some(f) => f.to_ascii_uppercase().to_string() + ch.as_str(),
-                None => String::new(),
-            }
-        }).collect()
+        words
+            .iter()
+            .map(|w| {
+                let mut ch = w.chars();
+                match ch.next() {
+                    Some(f) => f.to_ascii_uppercase().to_string() + ch.as_str(),
+                    None => String::new(),
+                }
+            })
+            .collect()
     };
     let make_camel = |words: &[String]| -> String {
-        if words.is_empty() { return String::new(); }
+        if words.is_empty() {
+            return String::new();
+        }
         let first = words[0].clone();
-        let rest: String = words[1..].iter().map(|w| {
-            let mut ch = w.chars();
-            match ch.next() {
-                Some(f) => f.to_ascii_uppercase().to_string() + ch.as_str(),
-                None => String::new(),
-            }
-        }).collect();
+        let rest: String = words[1..]
+            .iter()
+            .map(|w| {
+                let mut ch = w.chars();
+                match ch.next() {
+                    Some(f) => f.to_ascii_uppercase().to_string() + ch.as_str(),
+                    None => String::new(),
+                }
+            })
+            .collect();
         format!("{}{}", first, rest)
     };
 
@@ -262,7 +282,11 @@ pub fn clone_pattern(from: &str, to: &str, scope: &Path) -> Result<MimicResult> 
     }
 
     if exemplar_files.is_empty() {
-        bail!("No exemplar files containing pattern '{}' found under '{}'", from, scope.display());
+        bail!(
+            "No exemplar files containing pattern '{}' found under '{}'",
+            from,
+            scope.display()
+        );
     }
 
     let mut created_files = Vec::new();
@@ -278,7 +302,14 @@ pub fn clone_pattern(from: &str, to: &str, scope: &Path) -> Result<MimicResult> 
         let target_file_name = apply_casing_table(file_name, &casing_table);
         let target_path = exemplar_path.with_file_name(target_file_name);
 
-        let (hollowed, stubs) = hollow_and_morph(&content, lang, to, &casing_table, &target_path, store.as_ref())?;
+        let (hollowed, stubs) = hollow_and_morph(
+            &content,
+            lang,
+            to,
+            &casing_table,
+            &target_path,
+            store.as_ref(),
+        )?;
 
         if let Some(parent) = target_path.parent() {
             fs::create_dir_all(parent)?;
@@ -289,7 +320,7 @@ pub fn clone_pattern(from: &str, to: &str, scope: &Path) -> Result<MimicResult> 
     }
 
     let summary = format!(
-        "Cloned {} files from '{}' to '{}'. Created {} SCOUT_MIMIC_FILL stubs for completion.",
+        "Cloned {} files from '{}' to '{}'. Created {} REKH_MIMIC_FILL stubs for completion.",
         created_files.len(),
         from,
         to,
@@ -324,7 +355,9 @@ pub fn hollow_and_morph(
     };
 
     let mut parser = Parser::new();
-    parser.set_language(&language).map_err(|e| anyhow::anyhow!("{:?}", e))?;
+    parser
+        .set_language(&language)
+        .map_err(|e| anyhow::anyhow!("{:?}", e))?;
     let tree = match parser.parse(content, None) {
         Some(t) => t,
         None => return Ok((apply_casing_table(content, casing_table), Vec::new())),
@@ -344,7 +377,11 @@ pub fn hollow_and_morph(
     let mut stubs = Vec::new();
 
     for (fn_node, body_node, fn_name) in candidate_functions {
-        let body_lines = body_node.end_position().row.saturating_sub(body_node.start_position().row) + 1;
+        let body_lines = body_node
+            .end_position()
+            .row
+            .saturating_sub(body_node.start_position().row)
+            + 1;
         if body_lines <= 5 {
             continue;
         }
@@ -353,7 +390,12 @@ pub fn hollow_and_morph(
         let original_body = &content[body_node.start_byte()..body_node.end_byte()];
 
         let handle = if let Some(s) = store {
-            s.put("exemplar", &format!("{}:{}", target_path.display(), body_start_line), original_body.as_bytes()).ok()
+            s.put(
+                "exemplar",
+                &format!("{}:{}", target_path.display(), body_start_line),
+                original_body.as_bytes(),
+            )
+            .ok()
         } else {
             None
         };
@@ -368,12 +410,12 @@ pub fn hollow_and_morph(
         let indent = format!("{}    ", parent_indent);
 
         let stub_replacement = match lang {
-            Lang::Rust => format!("{{\n{}todo!(\"SCOUT_MIMIC_FILL: implement {} logic\");\n{}}}", indent, target_name, parent_indent),
-            Lang::CSharp => format!("{{\n{}throw new System.NotImplementedException(\"SCOUT_MIMIC_FILL: implement {} logic\");\n{}}}", indent, target_name, parent_indent),
-            Lang::TypeScript | Lang::Tsx | Lang::JavaScript => format!("{{\n{}throw new Error(\"SCOUT_MIMIC_FILL: implement {} logic\");\n{}}}", indent, target_name, parent_indent),
-            Lang::Python => format!("\n{}raise NotImplementedError(\"SCOUT_MIMIC_FILL: implement {} logic\")", indent, target_name),
-            Lang::Go => format!("{{\n{}panic(\"SCOUT_MIMIC_FILL: implement {} logic\")\n{}}}", indent, target_name, parent_indent),
-            _ => format!("{{\n{}// SCOUT_MIMIC_FILL: implement {} logic\n{}}}", indent, target_name, parent_indent),
+            Lang::Rust => format!("{{\n{}todo!(\"REKH_MIMIC_FILL: implement {} logic\");\n{}}}", indent, target_name, parent_indent),
+            Lang::CSharp => format!("{{\n{}throw new System.NotImplementedException(\"REKH_MIMIC_FILL: implement {} logic\");\n{}}}", indent, target_name, parent_indent),
+            Lang::TypeScript | Lang::Tsx | Lang::JavaScript => format!("{{\n{}throw new Error(\"REKH_MIMIC_FILL: implement {} logic\");\n{}}}", indent, target_name, parent_indent),
+            Lang::Python => format!("\n{}raise NotImplementedError(\"REKH_MIMIC_FILL: implement {} logic\")", indent, target_name),
+            Lang::Go => format!("{{\n{}panic(\"REKH_MIMIC_FILL: implement {} logic\")\n{}}}", indent, target_name, parent_indent),
+            _ => format!("{{\n{}// REKH_MIMIC_FILL: implement {} logic\n{}}}", indent, target_name, parent_indent),
         };
 
         edits.push(crate::morph::TextEdit {
@@ -433,7 +475,9 @@ fn collect_functions_to_hollow<'a>(
         if !is_constructor {
             let body_node = node.child_by_field_name("body").or_else(|| {
                 let mut walk = node.walk();
-                let res = node.children(&mut walk).find(|&c| c.kind() == "block" || c.kind() == "statement_block");
+                let res = node
+                    .children(&mut walk)
+                    .find(|&c| c.kind() == "block" || c.kind() == "statement_block");
                 res
             });
 
@@ -458,7 +502,10 @@ mod tests {
         let table = build_casing_table("Order", "Invoice");
         let sample = "let order = Order::new(); let orders: Vec<Order> = Vec::new();";
         let replaced = apply_casing_table(sample, &table);
-        assert_eq!(replaced, "let invoice = Invoice::new(); let invoices: Vec<Invoice> = Vec::new();");
+        assert_eq!(
+            replaced,
+            "let invoice = Invoice::new(); let invoices: Vec<Invoice> = Vec::new();"
+        );
     }
 
     #[test]
@@ -466,7 +513,10 @@ mod tests {
         let table = build_casing_table("ORDER_ITEM", "INVOICE_ITEM");
         let sample = "const MAX_ORDER_ITEMS: usize = 100; struct OrderItem;";
         let replaced = apply_casing_table(sample, &table);
-        assert_eq!(replaced, "const MAX_INVOICE_ITEMS: usize = 100; struct InvoiceItem;");
+        assert_eq!(
+            replaced,
+            "const MAX_INVOICE_ITEMS: usize = 100; struct InvoiceItem;"
+        );
     }
 
     #[test]
@@ -501,9 +551,20 @@ class PaymentProcessor:
         line6 = 6
         return True
 "#;
-        let (hollowed, stubs) = hollow_and_morph(py_code, Lang::Python, "Refund", &[], Path::new("dummy.py"), None).unwrap();
+        let (hollowed, stubs) = hollow_and_morph(
+            py_code,
+            Lang::Python,
+            "Refund",
+            &[],
+            Path::new("dummy.py"),
+            None,
+        )
+        .unwrap();
         assert!(hollowed.contains("raise NotImplementedError"));
-        assert!(!hollowed.contains('}'), "Python file must not contain closing brace");
+        assert!(
+            !hollowed.contains('}'),
+            "Python file must not contain closing brace"
+        );
         assert_eq!(stubs.len(), 1);
     }
 
@@ -538,7 +599,7 @@ impl OrderService {
         assert!(gen_path.to_string_lossy().contains("invoice_service.rs"));
         let gen_content = std::fs::read_to_string(gen_path).unwrap();
         assert!(gen_content.contains("pub struct InvoiceService"));
-        assert!(gen_content.contains("SCOUT_MIMIC_FILL"));
+        assert!(gen_content.contains("REKH_MIMIC_FILL"));
         assert_eq!(res.fill_stubs.len(), 1);
     }
 }

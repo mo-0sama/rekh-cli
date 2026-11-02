@@ -22,7 +22,7 @@ fn test_mcp_in_memory_flow() {
         .expect("must respond to initialize");
     assert_eq!(resp.id, Some(json!(1)));
     let result = resp.result.expect("result must be present");
-    assert_eq!(result["serverInfo"]["name"], "scout");
+    assert_eq!(result["serverInfo"]["name"], "rekh");
 
     // 2. Tools list
     let list_req = JsonRpcRequest {
@@ -39,39 +39,39 @@ fn test_mcp_in_memory_flow() {
     assert_eq!(tools.len(), 35);
 
     let tool_names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
-    assert!(tool_names.contains(&"scout_search"));
-    assert!(tool_names.contains(&"scout_api"));
-    assert!(tool_names.contains(&"scout_map"));
-    assert!(tool_names.contains(&"scout_run"));
-    assert!(tool_names.contains(&"scout_brief"));
-    assert!(tool_names.contains(&"scout_expand"));
-    assert!(tool_names.contains(&"scout_web_search"));
-    assert!(tool_names.contains(&"scout_web_fetch"));
-    assert!(tool_names.contains(&"scout_recall"));
-    assert!(tool_names.contains(&"scout_remember"));
-    assert!(tool_names.contains(&"scout_slice"));
-    assert!(tool_names.contains(&"scout_impact"));
-    assert!(tool_names.contains(&"scout_graph"));
-    assert!(tool_names.contains(&"scout_patch"));
-    assert!(tool_names.contains(&"scout_contracts"));
-    assert!(tool_names.contains(&"scout_merge"));
-    assert!(tool_names.contains(&"scout_outline"));
-    assert!(tool_names.contains(&"scout_history"));
+    assert!(tool_names.contains(&"rekh_search"));
+    assert!(tool_names.contains(&"rekh_api"));
+    assert!(tool_names.contains(&"rekh_map"));
+    assert!(tool_names.contains(&"rekh_run"));
+    assert!(tool_names.contains(&"rekh_brief"));
+    assert!(tool_names.contains(&"rekh_expand"));
+    assert!(tool_names.contains(&"rekh_web_search"));
+    assert!(tool_names.contains(&"rekh_web_fetch"));
+    assert!(tool_names.contains(&"rekh_recall"));
+    assert!(tool_names.contains(&"rekh_remember"));
+    assert!(tool_names.contains(&"rekh_slice"));
+    assert!(tool_names.contains(&"rekh_impact"));
+    assert!(tool_names.contains(&"rekh_graph"));
+    assert!(tool_names.contains(&"rekh_patch"));
+    assert!(tool_names.contains(&"rekh_contracts"));
+    assert!(tool_names.contains(&"rekh_merge"));
+    assert!(tool_names.contains(&"rekh_outline"));
+    assert!(tool_names.contains(&"rekh_history"));
 
     // Next-Gen 13 Tools
-    assert!(tool_names.contains(&"scout_tx"));
-    assert!(tool_names.contains(&"scout_heal"));
-    assert!(tool_names.contains(&"scout_trace"));
-    assert!(tool_names.contains(&"scout_bisect"));
-    assert!(tool_names.contains(&"scout_test_gen"));
-    assert!(tool_names.contains(&"scout_fuzz_smoke"));
-    assert!(tool_names.contains(&"scout_morph"));
-    assert!(tool_names.contains(&"scout_mimic"));
-    assert!(tool_names.contains(&"scout_mock_gen"));
-    assert!(tool_names.contains(&"scout_quality"));
-    assert!(tool_names.contains(&"scout_hotspot"));
-    assert!(tool_names.contains(&"scout_vision"));
-    assert!(tool_names.contains(&"scout_db_env"));
+    assert!(tool_names.contains(&"rekh_tx"));
+    assert!(tool_names.contains(&"rekh_heal"));
+    assert!(tool_names.contains(&"rekh_trace"));
+    assert!(tool_names.contains(&"rekh_bisect"));
+    assert!(tool_names.contains(&"rekh_test_gen"));
+    assert!(tool_names.contains(&"rekh_fuzz_smoke"));
+    assert!(tool_names.contains(&"rekh_morph"));
+    assert!(tool_names.contains(&"rekh_mimic"));
+    assert!(tool_names.contains(&"rekh_mock_gen"));
+    assert!(tool_names.contains(&"rekh_quality"));
+    assert!(tool_names.contains(&"rekh_hotspot"));
+    assert!(tool_names.contains(&"rekh_vision"));
+    assert!(tool_names.contains(&"rekh_db_env"));
 
     // 3. Tools call scout_search
     let call_req = JsonRpcRequest {
@@ -79,7 +79,7 @@ fn test_mcp_in_memory_flow() {
         id: Some(json!(3)),
         method: "tools/call".to_string(),
         params: json!({
-            "name": "scout_search",
+            "name": "rekh_search",
             "arguments": {
                 "query": "RouterService",
                 "budget": 1000
@@ -103,7 +103,7 @@ fn test_mcp_spawn_stdio_flow() {
     let root = find_root(&cwd);
 
     // Always build: a leftover binary from an older source tree would silently test stale code.
-    let scout_bin = root.join("engine/target/debug/scout");
+    let scout_bin = root.join("engine/target/debug/rekh");
     let status = Command::new("cargo")
         .args(["build", "-q", "-p", "scout-cli"])
         .current_dir(root.join("engine"))
@@ -117,7 +117,7 @@ fn test_mcp_spawn_stdio_flow() {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .expect("failed to spawn scout mcp");
+        .expect("failed to spawn rekh mcp");
 
     let mut stdin = child.stdin.take().expect("failed to get stdin");
     let stdout = child.stdout.take().expect("failed to get stdout");
@@ -136,7 +136,7 @@ fn test_mcp_spawn_stdio_flow() {
     reader.read_line(&mut line).unwrap();
     let resp: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(resp["id"], 1);
-    assert_eq!(resp["result"]["serverInfo"]["name"], "scout");
+    assert_eq!(resp["result"]["serverInfo"]["name"], "rekh");
 
     // 2. Send tools/list
     let list_msg = json!({
@@ -160,7 +160,7 @@ fn test_mcp_spawn_stdio_flow() {
         "id": 3,
         "method": "tools/call",
         "params": {
-            "name": "scout_search",
+            "name": "rekh_search",
             "arguments": {
                 "query": "RouterService",
                 "budget": 1000
@@ -211,7 +211,7 @@ fn test_mcp_data_and_read_tools() {
 
     let r = call(
         &server,
-        "scout_data",
+        "rekh_data",
         json!({"path": "d.json", "shape": true}),
     );
     assert_eq!(r["isError"], false);
@@ -222,21 +222,21 @@ fn test_mcp_data_and_read_tools() {
 
     let r = call(
         &server,
-        "scout_data",
+        "rekh_data",
         json!({"text": serde_json::to_string(&rows).unwrap(), "query": ".[] | select(.status == \"FAILED\") | .id", "encoding": "json"}),
     );
     assert_eq!(r["content"][0]["text"].as_str().unwrap().trim(), "42");
 
     let r = call(
         &server,
-        "scout_read",
+        "rekh_read",
         json!({"path": "d.json", "budget": 200}),
     );
     assert_eq!(r["isError"], false);
     assert!(r["content"][0]["text"].as_str().unwrap().contains("FAILED"));
 
     // Containment: neither tool may leave the workspace.
-    for tool in ["scout_read", "scout_data", "scout_outline"] {
+    for tool in ["rekh_read", "rekh_data", "rekh_outline"] {
         let r = call(&server, tool, json!({"path": "/etc/hosts"}));
         assert_eq!(r["isError"], true, "{tool} read outside the root");
     }
@@ -251,12 +251,12 @@ fn test_mcp_structured_content_is_opt_in_and_halves_the_payload() {
     let text = serde_json::to_string(&rows).unwrap();
     let server = McpServer::new(dir.path().to_path_buf());
 
-    let lean = call(&server, "scout_data", json!({"text": text, "budget": 400}));
+    let lean = call(&server, "rekh_data", json!({"text": text, "budget": 400}));
     assert!(lean.get("structuredContent").is_none());
 
     let full = call(
         &server,
-        "scout_data",
+        "rekh_data",
         json!({"text": text, "budget": 400, "structured": true}),
     );
     assert!(full["structuredContent"]["text"].is_string());

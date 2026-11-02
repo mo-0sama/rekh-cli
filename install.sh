@@ -5,7 +5,7 @@ set -eu
 # this script runs the downloaded binary, so it must only ever fetch from a repo you chose.
 REPO="${REPO:-}"
 if [ -z "${REPO}" ]; then
-  echo "Error: set REPO to the GitHub repository that hosts the releases, e.g. REPO=owner/scout" >&2
+  echo "Error: set REPO to the GitHub repository that hosts the releases, e.g. REPO=owner/rekh" >&2
   exit 1
 fi
 INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"
@@ -20,7 +20,7 @@ case "${OS_RAW}" in
     OS="apple-darwin"
     ;;
   MINGW* | MSYS* | CYGWIN*)
-    echo "Error: Windows is not supported yet (the scout daemon needs a non-Unix-socket transport)." >&2
+    echo "Error: Windows is not supported yet (the rekh daemon needs a non-Unix-socket transport)." >&2
     exit 1
     ;;
   *)
@@ -55,7 +55,7 @@ if [ -z "${VERSION:-}" ]; then
   elif command -v wget >/dev/null 2>&1; then
     VERSION="$(wget -qO- --header="Accept: application/vnd.github.v3+json" "${LATEST_URL}" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')"
   else
-    echo "Error: curl or wget is required to download scout" >&2
+    echo "Error: curl or wget is required to download rekh" >&2
     exit 1
   fi
 
@@ -65,15 +65,15 @@ if [ -z "${VERSION:-}" ]; then
   fi
 fi
 
-ARCHIVE_NAME="scout-${VERSION}-${TARGET}"
+ARCHIVE_NAME="rekh-${VERSION}-${TARGET}"
 ARCHIVE_FILE="${ARCHIVE_NAME}.tar.gz"
-BINARY_NAME="scout"
+BINARY_NAME="rekh"
 
 BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
 DOWNLOAD_URL="${BASE_URL}/${ARCHIVE_FILE}"
 CHECKSUM_URL="${DOWNLOAD_URL}.sha256"
 
-TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t 'scout')"
+TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t 'rekh')"
 cleanup() {
   rm -rf "${TMP_DIR}"
 }

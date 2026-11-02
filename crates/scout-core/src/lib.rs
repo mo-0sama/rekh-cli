@@ -12,6 +12,7 @@ pub mod config;
 pub mod contracts;
 pub mod diff;
 pub mod heal;
+pub mod paths;
 pub mod run;
 pub mod text;
 pub mod trace;
@@ -22,16 +23,11 @@ pub use contracts::{
     GuardClause, GuardKind, PanicCondition, PanicKind, SideEffect, SymbolicContract,
 };
 pub use diff::{parse_git_diff_text, DiffFileChange};
-pub use heal::{
-    AppliedFix, DiagnosticChannel, HealReport, HealRequest, HealStrategy, SpanEdit,
-};
+pub use heal::{AppliedFix, DiagnosticChannel, HealReport, HealRequest, HealStrategy, SpanEdit};
 pub use run::{DrainDelta, RunDelta, RunReport};
-pub use trace::{
-    AnomalyFlag, AnomalyKind, TraceEvent, TraceEventKind, TraceTimeline,
-};
+pub use trace::{AnomalyFlag, AnomalyKind, TraceEvent, TraceEventKind, TraceTimeline};
 pub use tx::{
-    ImpactTestConfig, MorphOp, ParamPosition, PatchOp, PatchSpec, TxOutcome, TxReceipt,
-    TxRequest,
+    ImpactTestConfig, MorphOp, ParamPosition, PatchOp, PatchSpec, TxOutcome, TxReceipt, TxRequest,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

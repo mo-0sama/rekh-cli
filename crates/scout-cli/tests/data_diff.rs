@@ -4,7 +4,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn scout(root: &Path) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_scout"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_rekh"));
     c.args(["--root", root.to_str().unwrap()])
         .env("SCOUT_STORE", root.join(".scout"));
     c
@@ -39,7 +39,7 @@ fn test_data_diff_2000_rows_three_changes() {
     fs::write(root.join("a.json"), &json_a).unwrap();
     fs::write(root.join("b.json"), &json_b).unwrap();
 
-    // 1. Test `scout data diff a.json b.json`
+    // 1. Test `rekh data diff a.json b.json`
     let mut cmd = scout(root);
     cmd.args(["data", "diff", "a.json", "b.json"]);
     let out = cmd.output().unwrap();
@@ -59,7 +59,7 @@ fn test_data_diff_2000_rows_three_changes() {
     let tokens = scout_pack::tokens::count(&stdout);
     assert!(tokens < 150, "token count {tokens} must be < 150");
 
-    // 2. Test `scout data a.json --diff-with b.json`
+    // 2. Test `rekh data a.json --diff-with b.json`
     let mut cmd2 = scout(root);
     cmd2.args(["data", "a.json", "--diff-with", "b.json"]);
     let out2 = cmd2.output().unwrap();

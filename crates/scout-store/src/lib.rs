@@ -21,31 +21,36 @@ pub use migrations::{
 };
 pub use snapshot::{SnapshotMode, WorkspaceRollbackGuard, DEFAULT_DISK_SPILL_THRESHOLD};
 
-pub const DIR: &str = ".scout";
+pub const DIR: &str = scout_core::paths::STATE_DIR;
 
-/// Resolves the `.scout` directory for a given workspace root.
+/// Resolves the state directory (`.rekh`, legacy `.scout`) for a given workspace root.
 /// If `SCOUT_STORE` is set in the environment, returns that path directly.
 /// If `SCOUT_HOME` is set, uses `<SCOUT_HOME>/.scout` (or SCOUT_HOME if already ending in `.scout`).
 /// If `workspace_root` is a git worktree (`git-common-dir` != `git-dir`), resolves to `<common-dir>/../.scout`.
 /// Otherwise defaults to `<workspace_root>/.scout`.
 pub fn resolve_store_dir(workspace_root: &Path) -> PathBuf {
-    if let Ok(store) = std::env::var("SCOUT_STORE") {
+    if let Ok(store) = scout_core::paths::env_var("SCOUT_STORE") {
         if !store.trim().is_empty() {
             return PathBuf::from(store);
         }
     }
-    if let Ok(home) = std::env::var("SCOUT_HOME") {
+    if let Ok(home) = scout_core::paths::env_var("SCOUT_HOME") {
         if !home.trim().is_empty() {
             let p = PathBuf::from(home);
-            return if p.ends_with(DIR) { p } else { p.join(DIR) };
+            let legacy = scout_core::paths::LEGACY_STATE_DIR;
+            return if p.ends_with(DIR) || p.ends_with(legacy) {
+                p
+            } else {
+                scout_core::paths::state_dir(&p)
+            };
         }
     }
 
     if let Some(main_root) = find_git_worktree_main_root(workspace_root) {
-        return main_root.join(DIR);
+        return scout_core::paths::state_dir(&main_root);
     }
 
-    workspace_root.join(DIR)
+    scout_core::paths::state_dir(workspace_root)
 }
 
 /// Identifies if `workspace_root` is a git worktree and returns the main repo root path if so.
