@@ -182,7 +182,7 @@ impl MemoryStore {
 
         // Check working memory
         if opts.kind == "working" {
-            let mut working = self.working.lock().unwrap();
+            let mut working = self.working.lock().expect("lock poisoned");
             let key = opts
                 .key
                 .clone()
@@ -208,7 +208,7 @@ impl MemoryStore {
             return Ok(mem);
         }
 
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().expect("lock poisoned");
 
         // Check near-duplicate in SQLite: check top recent memories in scope
         {
@@ -333,7 +333,7 @@ impl MemoryStore {
 
     pub fn remember_batch(&self, items: Vec<RememberOptions>) -> Result<()> {
         let now = now_epoch_secs();
-        let mut conn = self.conn.lock().unwrap();
+        let mut conn = self.conn.lock().expect("lock poisoned");
         let tx = conn.transaction()?;
         {
             let mut stmt = tx.prepare(
@@ -376,7 +376,7 @@ impl MemoryStore {
 
     pub fn recall(&self, opts: RecallOptions) -> Result<Vec<Memory>> {
         let now = now_epoch_secs();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().expect("lock poisoned");
 
         let query_clean = sanitize_fts_query(&opts.query);
 
@@ -470,7 +470,7 @@ impl MemoryStore {
 
         // Add working memories
         {
-            let working = self.working.lock().unwrap();
+            let working = self.working.lock().expect("lock poisoned");
             for w in working.iter() {
                 let bm25 = if opts.query.is_empty() {
                     0.0
@@ -560,7 +560,7 @@ impl MemoryStore {
 
     pub fn consolidate(&self) -> Result<ConsolidationReport> {
         let now = now_epoch_secs();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().expect("lock poisoned");
 
         // 1. Delete memories with score < 0.1 that were never accessed (access_count <= 1 and created > 7 days ago)
         let seven_days_ago = now - (7 * 86400);

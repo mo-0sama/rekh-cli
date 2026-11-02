@@ -62,6 +62,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
 
     let started = Instant::now();
     let mut report = execute(Some(&store), &effective_cmd, &exec.options(cwd, budget / 2))?;
+    scout_shell::workflows::record_green_if_test_run(&store, &root, &effective_cmd, &report);
 
     let session_id = session.or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok());
     if let Some(ref sid) = session_id {

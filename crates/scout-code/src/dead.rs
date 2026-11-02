@@ -334,7 +334,8 @@ fn audit_unused_dependencies(root: &Path) -> Vec<DeadDependency> {
             "StyleCop",
             "Roslynator",
         ];
-        let re = regex::Regex::new(r#"<PackageReference\s+[^>]*?Include="([^"]+)""#).unwrap();
+        let re = regex::Regex::new(r#"<PackageReference\s+[^>]*?Include="([^"]+)""#)
+            .expect("valid regex literal");
         for cs in csprojs {
             let Ok(text) = fs::read_to_string(&cs) else {
                 continue;

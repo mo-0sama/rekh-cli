@@ -206,21 +206,49 @@ pub fn build_repo_map_full(
     contracts: bool,
     root: Option<&Path>,
 ) -> Result<RepoMap> {
-    build_repo_map_scoped(conn, graph, budget, focus, churn, contracts, root, None)
+    build_repo_map_scoped(
+        conn,
+        graph,
+        budget,
+        &MapOptions {
+            focus,
+            churn,
+            contracts,
+            root,
+            scope: None,
+        },
+    )
+}
+
+/// Optional inputs of a repo-map build.
+#[derive(Clone, Copy, Default)]
+pub struct MapOptions<'a> {
+    /// Query or path terms that personalise PageRank.
+    pub focus: Option<&'a str>,
+    /// Per-file git churn weights.
+    pub churn: Option<&'a HashMap<String, f64>>,
+    /// Annotate functions with synthesized contracts.
+    pub contracts: bool,
+    /// Workspace root (needed to read sources for contracts and scopes).
+    pub root: Option<&'a Path>,
+    /// Restrict the map to a sub-project scope.
+    pub scope: Option<&'a str>,
 }
 
 /// Build a token-budgeted repo map using PageRank with optional git churn weighting, contracts, root, and sub-project scope.
-#[allow(clippy::too_many_arguments)]
 pub fn build_repo_map_scoped(
     conn: &Connection,
     graph: &RefGraph,
     budget: usize,
-    focus: Option<&str>,
-    churn: Option<&HashMap<String, f64>>,
-    contracts: bool,
-    root: Option<&Path>,
-    scope: Option<&str>,
+    opts: &MapOptions<'_>,
 ) -> Result<RepoMap> {
+    let MapOptions {
+        focus,
+        churn,
+        contracts,
+        root,
+        scope,
+    } = *opts;
     let started = Instant::now();
     let n = graph.files.len();
     if n == 0 {

@@ -47,8 +47,7 @@ enum AnchorKind {
     BearerPrefix,
     PasswordAssign,
     ApiKeyAssign,
-    #[allow(dead_code)]
-    CustomLiteral(usize),
+    CustomLiteral,
 }
 
 struct AnchorPattern {
@@ -60,8 +59,6 @@ struct AnchorPattern {
 pub struct AhoRedactor {
     ac: AhoCorasick,
     anchors: Vec<AnchorPattern>,
-    #[allow(dead_code)]
-    custom_literals: Vec<String>,
 }
 
 impl Default for AhoRedactor {
@@ -187,11 +184,11 @@ impl AhoRedactor {
             }
         }
 
-        for (idx, lit) in config.custom_literals.iter().enumerate() {
+        for lit in config.custom_literals.iter() {
             if !lit.is_empty() {
                 anchors.push(AnchorPattern {
                     pattern: lit.clone(),
-                    kind: AnchorKind::CustomLiteral(idx),
+                    kind: AnchorKind::CustomLiteral,
                 });
             }
         }
@@ -203,11 +200,7 @@ impl AhoRedactor {
             .build(&patterns)
             .unwrap_or_else(|_| AhoCorasick::new(Vec::<String>::new()).unwrap());
 
-        Self {
-            ac,
-            anchors,
-            custom_literals: config.custom_literals,
-        }
+        Self { ac, anchors }
     }
 
     /// Redacts all detected secrets and credentials from `input`.
@@ -445,7 +438,7 @@ impl AhoRedactor {
                     }
                 }
 
-                AnchorKind::CustomLiteral(_) => {
+                AnchorKind::CustomLiteral => {
                     output.push_str(&input[last_idx..mat.start()]);
                     output.push_str("[REDACTED]");
                     last_idx = mat.end();

@@ -160,4 +160,44 @@ mod tests {
         assert!(!cache.workspace_hash.is_empty());
         assert_eq!(cache.impacted_tests, vec!["test_dummy"]);
     }
+
+    #[test]
+    fn dotnet_projects_use_dotnet_build_and_surface_csharp_errors() {
+        let tmp = tempfile::tempdir().unwrap();
+        let primary = tmp.path();
+        fs::write(
+            primary.join("App.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>",
+        )
+        .unwrap();
+        assert!(
+            scout_shell::heal::default_check_command(primary).starts_with("dotnet build"),
+            "csproj workspaces must be checked with dotnet build"
+        );
+
+        // Running the real compiler needs the SDK; the command selection above does not.
+        if Command::new("dotnet").arg("--version").output().is_err() {
+            return;
+        }
+        fs::write(
+            primary.join("Program.cs"),
+            "class P { static void Main() { UnknownType x = null; } }\n",
+        )
+        .unwrap();
+        let shadow = tmp.path().join("shadow");
+        fs::create_dir_all(&shadow).unwrap();
+        for f in ["App.csproj", "Program.cs"] {
+            fs::copy(primary.join(f), shadow.join(f)).unwrap();
+        }
+        let cache = run_speculative_cycle(primary, &shadow, &[primary.join("Program.cs")]).unwrap();
+        assert!(!cache.is_clean(), "diagnostics: {:?}", cache.diagnostics);
+        assert!(
+            cache
+                .diagnostics
+                .iter()
+                .any(|d| d.code.as_deref() == Some("CS0246")),
+            "expected CS0246, got {:?}",
+            cache.diagnostics
+        );
+    }
 }

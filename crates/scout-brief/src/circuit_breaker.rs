@@ -295,34 +295,13 @@ pub fn record_and_check_loop_internal(
     conn: &Connection,
     session_id: &str,
     state_hash: &str,
-    diff_hash: &str,
     diff_summary: &str,
     diagnostic_codes: &[String],
     action: &str,
 ) -> rusqlite::Result<LoopAlert> {
-    let _ = conn.execute(
-        "CREATE TABLE IF NOT EXISTS session_states (
-             id           INTEGER PRIMARY KEY AUTOINCREMENT,
-             session_id   TEXT NOT NULL,
-             turn         INTEGER NOT NULL,
-             state_hash   TEXT NOT NULL,
-             diff_hash    TEXT NOT NULL,
-             diff_summary TEXT NOT NULL DEFAULT '',
-             diag_codes   TEXT NOT NULL,
-             diag_count   INTEGER NOT NULL DEFAULT 0,
-             action       TEXT NOT NULL,
-             created_at   INTEGER NOT NULL
-         )",
-        [],
-    );
-    let _ = conn.execute(
-        "ALTER TABLE session_states ADD COLUMN diff_summary TEXT NOT NULL DEFAULT ''",
-        [],
-    );
-    let _ = conn.execute(
-        "ALTER TABLE session_states ADD COLUMN diag_count INTEGER NOT NULL DEFAULT 0",
-        [],
-    );
+    // Idempotent: brings bare connections (and pre-v5 stores) up to the merged schema.
+    scout_store::migrations::apply_migrations(conn)
+        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
 
     let mut sorted_codes = diagnostic_codes.to_vec();
     sorted_codes.sort();
@@ -332,7 +311,7 @@ pub fn record_and_check_loop_internal(
     // Get current turn number for this session
     let last_turn: usize = conn
         .query_row(
-            "SELECT COALESCE(MAX(turn), 0) FROM session_states WHERE session_id = ?1",
+            "SELECT COALESCE(MAX(turn_seq), 0) FROM session_turn_states WHERE session_id = ?1 AND source = 'brief'",
             params![session_id],
             |r| r.get(0),
         )
@@ -346,10 +325,10 @@ pub fn record_and_check_loop_internal(
 
     // Query recent history for cycle detection
     let mut stmt = conn.prepare(
-        "SELECT turn, state_hash, diff_summary, diag_codes, diag_count, action
-         FROM session_states
-         WHERE session_id = ?1
-         ORDER BY turn DESC
+        "SELECT turn_seq, git_diff_hash, diff_summary, diag_codes, error_count, action
+         FROM session_turn_states
+         WHERE session_id = ?1 AND source = 'brief'
+         ORDER BY turn_seq DESC
          LIMIT 10",
     )?;
 
@@ -469,7 +448,7 @@ pub fn record_and_check_loop_internal(
             .take(2)
             .map(|r| {
                 format!(
-                    "{} (verified {}x for {})",
+                    "changed {} (verified {}x for {})",
                     r.fix_description, r.success_count, r.error_code
                 )
             })
@@ -517,18 +496,21 @@ pub fn record_and_check_loop_internal(
 
     // Record current state in database
     conn.execute(
-        "INSERT INTO session_states (session_id, turn, state_hash, diff_hash, diff_summary, diag_codes, diag_count, action, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO session_turn_states
+             (session_id, source, turn_seq, git_diff_hash, error_signature_hash, top_error_code,
+              error_count, created_at_ms, diff_summary, diag_codes, action)
+         VALUES (?1, 'brief', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             session_id,
             current_turn as i64,
             state_hash,
-            diff_hash,
+            format!("{:016x}", xxh3_64(diag_codes.as_bytes())),
+            diagnostic_codes.first(),
+            current_diag_count as i64,
+            now * 1000,
             diff_summary,
             diag_codes,
-            current_diag_count as i64,
-            action,
-            now
+            action
         ],
     )?;
 
@@ -557,7 +539,6 @@ pub fn record_and_check_loop(
     record_and_check_loop_internal(
         conn,
         session_id,
-        &state_hash,
         &state_hash,
         &diff_summary,
         diagnostic_codes,
@@ -606,7 +587,6 @@ mod tests {
             &conn,
             sid,
             "HASH_STATE_A",
-            "HASH_DIFF_A",
             "edit foo.rs (+3 -1)",
             &diags,
             "initial edit in foo.rs",
@@ -620,7 +600,6 @@ mod tests {
             &conn,
             sid,
             "HASH_STATE_B",
-            "HASH_DIFF_B",
             "edit bar.rs (+10 -2)",
             &diags,
             "attempt alternative fix in bar.rs",
@@ -634,7 +613,6 @@ mod tests {
             &conn,
             sid,
             "HASH_STATE_A",
-            "HASH_DIFF_A",
             "revert bar.rs (+2 -10)",
             &diags,
             "reverted bar.rs back to foo",
@@ -666,20 +644,17 @@ mod tests {
 
         // Turn 1
         let a1 =
-            record_and_check_loop_internal(&conn, sid, "HASH_1", "DIFF_1", "diff1", &diags, "act1")
-                .unwrap();
+            record_and_check_loop_internal(&conn, sid, "HASH_1", "diff1", &diags, "act1").unwrap();
         assert!(!a1.detected);
 
         // Turn 2
         let a2 =
-            record_and_check_loop_internal(&conn, sid, "HASH_2", "DIFF_2", "diff2", &diags, "act2")
-                .unwrap();
+            record_and_check_loop_internal(&conn, sid, "HASH_2", "diff2", &diags, "act2").unwrap();
         assert!(!a2.detected);
 
         // Turn 3: 3 consecutive turns with same diagnostics and count not shrinking (2 -> 2 -> 2)
         let a3 =
-            record_and_check_loop_internal(&conn, sid, "HASH_3", "DIFF_3", "diff3", &diags, "act3")
-                .unwrap();
+            record_and_check_loop_internal(&conn, sid, "HASH_3", "diff3", &diags, "act3").unwrap();
         assert!(
             a3.detected,
             "Stagnant diagnostics must trigger circuit breaker on 3rd turn"
@@ -706,17 +681,14 @@ mod tests {
         let diags2 = vec!["E0308".to_string(), "E0425".to_string()];
         let diags3 = vec!["E0308".to_string()];
 
-        let a1 =
-            record_and_check_loop_internal(&conn, sid, "H1", "D1", "d1", &diags1, "act1").unwrap();
+        let a1 = record_and_check_loop_internal(&conn, sid, "H1", "d1", &diags1, "act1").unwrap();
         assert!(!a1.detected);
 
-        let a2 =
-            record_and_check_loop_internal(&conn, sid, "H2", "D2", "d2", &diags2, "act2").unwrap();
+        let a2 = record_and_check_loop_internal(&conn, sid, "H2", "d2", &diags2, "act2").unwrap();
         assert!(!a2.detected);
 
         // Turn 3: count shrank from 3 -> 2 -> 1, so developer is making progress
-        let a3 =
-            record_and_check_loop_internal(&conn, sid, "H3", "D3", "d3", &diags3, "act3").unwrap();
+        let a3 = record_and_check_loop_internal(&conn, sid, "H3", "d3", &diags3, "act3").unwrap();
         assert!(
             !a3.detected,
             "Shrinking diagnostics must NOT trigger loop detector"

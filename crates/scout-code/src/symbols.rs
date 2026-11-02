@@ -79,7 +79,11 @@ pub fn extract_symbols(path: &str, content: &str, lang: Lang) -> Result<FileAnal
 
         if let (Some(kind), Some(d_node), Some(n_node)) = (def_kind, def_node, name_node) {
             let name = n_node.utf8_text(bytes).unwrap_or("").to_string();
-            if name.len() > 1 {
+            // `mod foo;` only declares where a file lives; indexing it would hand every
+            // module-list file the reference weight of identically named functions.
+            let is_mod_declaration =
+                d_node.kind() == "mod_item" && d_node.child_by_field_name("body").is_none();
+            if name.len() > 1 && !is_mod_declaration {
                 let line_start = d_node.start_position().row as u32 + 1;
                 let line_end = d_node.end_position().row as u32 + 1;
                 let signature = extract_signature(d_node, bytes);

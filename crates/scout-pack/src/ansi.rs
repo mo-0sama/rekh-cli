@@ -5,7 +5,8 @@ use std::sync::OnceLock;
 pub fn clean(text: &str) -> String {
     static ANSI: OnceLock<Regex> = OnceLock::new();
     let re = ANSI.get_or_init(|| {
-        Regex::new(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]").unwrap()
+        Regex::new(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]")
+            .expect("valid regex literal")
     });
     let stripped = re.replace_all(text, "");
     stripped

@@ -568,12 +568,14 @@ pub fn remove_parameter(
         let mut edits = Vec::new();
         find_and_delete_call_arg(
             tree.root_node(),
-            clean_symbol,
-            line_num as usize,
-            content.as_bytes(),
-            &content,
-            param_idx,
-            has_receiver_in_def,
+            &CallArgTarget {
+                func_name: clean_symbol,
+                target_line: line_num as usize,
+                bytes: content.as_bytes(),
+                content: &content,
+                param_idx,
+                has_receiver_in_def,
+            },
             &mut edits,
         );
 
@@ -623,17 +625,25 @@ pub fn remove_parameter(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn find_and_delete_call_arg(
-    node: Node,
-    func_name: &str,
+/// Which call-site argument to delete, and the source it lives in.
+struct CallArgTarget<'a> {
+    func_name: &'a str,
     target_line: usize,
-    bytes: &[u8],
-    content: &str,
+    bytes: &'a [u8],
+    content: &'a str,
     param_idx: usize,
     has_receiver_in_def: bool,
-    edits: &mut Vec<TextEdit>,
-) {
+}
+
+fn find_and_delete_call_arg(node: Node, target: &CallArgTarget<'_>, edits: &mut Vec<TextEdit>) {
+    let CallArgTarget {
+        func_name,
+        target_line,
+        bytes,
+        content,
+        param_idx,
+        has_receiver_in_def,
+    } = *target;
     let start_line = node.start_position().row + 1;
     let end_line = node.end_position().row + 1;
     if target_line < start_line || target_line > end_line {
@@ -706,15 +716,6 @@ fn find_and_delete_call_arg(
 
     let mut walk = node.walk();
     for child in node.children(&mut walk) {
-        find_and_delete_call_arg(
-            child,
-            func_name,
-            target_line,
-            bytes,
-            content,
-            param_idx,
-            has_receiver_in_def,
-            edits,
-        );
+        find_and_delete_call_arg(child, target, edits);
     }
 }

@@ -20,8 +20,6 @@ struct IntentRule {
     pattern: Regex,
     target: &'static str,
     weight: f64,
-    #[allow(dead_code)]
-    comment: &'static str,
 }
 
 /// Masks workspace symbols and file paths using Aho-Corasick before intent routing,
@@ -119,264 +117,223 @@ pub fn route_intent_with_entities(
         vec![
             // 1. Failure vocabulary x Build artifact vocabulary
             IntentRule {
-                pattern: Regex::new(r"\b(build|compile|compil\w*|compiler|compilation|syntax error|type error|link\w*|linker|linking|rustc|cargo|dotnet|nuget|msbuild|publish\w*|docker image|borrow\w*|contracts|binaries|artifact|package restore)\b.*\b(fail\w*|broken|broke|error\w*|red|crash\w*|complains?|breaks?|stopped|disappeared|hangs?|unhappy|refuses?|mismatch\w*|regressions?|squiggles|exits?|code \d+|stops at|cannot|can't|won't|nothing|dies|died|dead)\b").unwrap(),
+                pattern: Regex::new(r"\b(build|compile|compil\w*|compiler|compilation|syntax error|type error|link\w*|linker|linking|rustc|cargo|dotnet|nuget|msbuild|publish\w*|docker image|borrow\w*|contracts|binaries|artifact|package restore)\b.*\b(fail\w*|broken|broke|error\w*|red|crash\w*|complains?|breaks?|stopped|disappeared|hangs?|unhappy|refuses?|mismatch\w*|regressions?|squiggles|exits?|code \d+|stops at|cannot|can't|won't|nothing|dies|died|dead)\b").expect("valid regex literal"),
                 target: "diagnose-build",
                 weight: 10.0,
-                comment: "Build toolchain or compiler artifact paired with failure expression",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(fail\w*|broken|broke|error\w*|red|crash\w*|complains?|breaks?|stopped|disappeared|hangs?|unhappy|refuses?|mismatch\w*|regressions?|squiggles|exits?|code \d+|stops at|cannot|can't|won't|nothing|dies|died|dead)\b.*\b(build|compile|compil\w*|compiler|compilation|syntax error|type error|link\w*|linker|linking|rustc|cargo|dotnet|nuget|msbuild|publish\w*|docker image|borrow\w*|contracts|binaries|artifact|package restore)\b").unwrap(),
+                pattern: Regex::new(r"\b(fail\w*|broken|broke|error\w*|red|crash\w*|complains?|breaks?|stopped|disappeared|hangs?|unhappy|refuses?|mismatch\w*|regressions?|squiggles|exits?|code \d+|stops at|cannot|can't|won't|nothing|dies|died|dead)\b.*\b(build|compile|compil\w*|compiler|compilation|syntax error|type error|link\w*|linker|linking|rustc|cargo|dotnet|nuget|msbuild|publish\w*|docker image|borrow\w*|contracts|binaries|artifact|package restore)\b").expect("valid regex literal"),
                 target: "diagnose-build",
                 weight: 10.0,
-                comment: "Failure expression paired with build toolchain or compiler artifact",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(syntax error|type error|linker error|linking error|lifetime error|error cs\d+|ts\d+ errors?)\b").unwrap(),
+                pattern: Regex::new(r"\b(syntax error|type error|linker error|linking error|lifetime error|error cs\d+|ts\d+ errors?)\b").expect("valid regex literal"),
                 target: "diagnose-build",
                 weight: 10.0,
-                comment: "Standard compiler and language tool diagnostic errors",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(cannot link|link fails?|linking fails?|publish fails?|publish step|stage.*dies)\b").unwrap(),
+                pattern: Regex::new(r"\b(cannot link|link fails?|linking fails?|publish fails?|publish step|stage.*dies)\b").expect("valid regex literal"),
                 target: "diagnose-build",
                 weight: 10.0,
-                comment: "Direct link or publish failure expressions",
             },
 
             // 2. Failure vocabulary x Test & CI vocabulary
             IntentRule {
-                pattern: Regex::new(r"\b(test|tests|spec|specs|suite|assertion|assertions|runner|xunit|nunit|pytest|jest|ci\b|pipeline|workflow|checks?|nightly|explorer)\b.*\b(fail|broken|broke|error|red|crash|complains?|breaks?|stopped|disappeared|hangs|unhappy|refuses|mismatch|regressions?|exits?|code \d+|cannot|can't|won't|flaky|intermittent)\b").unwrap(),
+                pattern: Regex::new(r"\b(test|tests|spec|specs|suite|assertion|assertions|runner|xunit|nunit|pytest|jest|ci\b|pipeline|workflow|checks?|nightly|explorer)\b.*\b(fail|broken|broke|error|red|crash|complains?|breaks?|stopped|disappeared|hangs|unhappy|refuses|mismatch|regressions?|exits?|code \d+|cannot|can't|won't|flaky|intermittent)\b").expect("valid regex literal"),
                 target: "diagnose-tests",
                 weight: 10.0,
-                comment: "Test suite or CI indicator paired with failure expression",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(fail|broken|broke|error|red|crash|complains?|breaks?|stopped|disappeared|hangs|unhappy|refuses|mismatch|regressions?|exits?|code \d+|cannot|can't|won't|flaky|intermittent)\b.*\b(test|tests|spec|specs|suite|assertion|assertions|runner|xunit|nunit|pytest|jest|ci\b|pipeline|workflow|checks?|nightly|explorer)\b").unwrap(),
+                pattern: Regex::new(r"\b(fail|broken|broke|error|red|crash|complains?|breaks?|stopped|disappeared|hangs|unhappy|refuses|mismatch|regressions?|exits?|code \d+|cannot|can't|won't|flaky|intermittent)\b.*\b(test|tests|spec|specs|suite|assertion|assertions|runner|xunit|nunit|pytest|jest|ci\b|pipeline|workflow|checks?|nightly|explorer)\b").expect("valid regex literal"),
                 target: "diagnose-tests",
                 weight: 10.0,
-                comment: "Failure expression paired with test suite or CI indicator",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(assertion|assert)\b.*\b(failure|failed|mismatch|error|flaky)\b").unwrap(),
+                pattern: Regex::new(r"\b(assertion|assert)\b.*\b(failure|failed|mismatch|error|flaky)\b").expect("valid regex literal"),
                 target: "diagnose-tests",
                 weight: 10.0,
-                comment: "Direct assertion or test case failure phrase",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(expected \d{3}.*got \d{3}|status code mismatch|http status.*mismatch)\b").unwrap(),
+                pattern: Regex::new(r"\b(expected \d{3}.*got \d{3}|status code mismatch|http status.*mismatch)\b").expect("valid regex literal"),
                 target: "diagnose-tests",
                 weight: 10.0,
-                comment: "HTTP assertion and status code mismatch",
             },
 
             // 3. Newcomer & Project Onboarding
             IntentRule {
-                pattern: Regex::new(r"\b(new|joined|first|starter|starting)\b.*\b(here|codebase|project|repo|repository|team|hire|contributor|comer|system)\b").unwrap(),
+                pattern: Regex::new(r"\b(new|joined|first|starter|starting)\b.*\b(here|codebase|project|repo|repository|team|hire|contributor|comer|system)\b").expect("valid regex literal"),
                 target: "onboard",
                 weight: 10.0,
-                comment: "New contributor joined or exploring repository for first time",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(where|how)\b.*\b(start|begin|run them)\b").unwrap(),
+                pattern: Regex::new(r"\b(where|how)\b.*\b(start|begin|run them)\b").expect("valid regex literal"),
                 target: "onboard",
                 weight: 9.0,
-                comment: "Questions on orientation or where to begin",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(start|begin)\b.*\b(reading|contribute|guide|locally)\b").unwrap(),
+                pattern: Regex::new(r"\b(start|begin)\b.*\b(reading|contribute|guide|locally)\b").expect("valid regex literal"),
                 target: "onboard",
                 weight: 9.0,
-                comment: "Starting guides for contributors",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(walkthrough|orientation|onboard|onboarding|(get|getting)\s+started)\b").unwrap(),
+                pattern: Regex::new(r"\b(walkthrough|orientation|onboard|onboarding|(get|getting)\s+started)\b").expect("valid regex literal"),
                 target: "onboard",
                 weight: 9.0,
-                comment: "Explicit onboarding vocabulary",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(walk\b.*\bthrough|explain\b.*\b(repo|repository|system)|tour of)\b").unwrap(),
+                pattern: Regex::new(r"\b(walk\b.*\bthrough|explain\b.*\b(repo|repository|system)|tour of)\b").expect("valid regex literal"),
                 target: "onboard",
                 weight: 9.0,
-                comment: "Repository tour and overview requests",
             },
 
             // 4. Dependencies, Call Graph & Impact Analysis
             IntentRule {
-                pattern: Regex::new(r"\b(who|what|which|everything|all)\b.*\b(calls|uses|depends|depend|consumed|consumes|references?|dependents?|affected|break|breaks?|fails)\b").unwrap(),
+                pattern: Regex::new(r"\b(who|what|which|everything|all)\b.*\b(calls|uses|depends|depend|consumed|consumes|references?|dependents?|affected|break|breaks?|fails)\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 10.0,
-                comment: "Inquiries into downstream dependents and callers",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(consequences?|blast radius|impact)\b.*\b(of|from|changing|renaming|removing|deleting)\b").unwrap(),
+                pattern: Regex::new(r"\b(consequences?|blast radius|impact)\b.*\b(of|from|changing|renaming|removing|deleting)\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 10.0,
-                comment: "Impact and blast radius inquiries",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(blast radius|ripple|cascading|fallout)\b").unwrap(),
+                pattern: Regex::new(r"\b(blast radius|ripple|cascading|fallout)\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 10.0,
-                comment: "Ripple and fallout inquiries",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(safe|ok)\b.*\b(delete|remove|rename|change)\b").unwrap(),
+                pattern: Regex::new(r"\b(safe|ok)\b.*\b(delete|remove|rename|change)\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 9.0,
-                comment: "Safety of refactoring or removing symbols",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(break|breaks|breaking)\b.*\b(anything|anywhere|code|downstream|callers?|tests?)\b").unwrap(),
+                pattern: Regex::new(r"\b(break|breaks|breaking)\b.*\b(anything|anywhere|code|downstream|callers?|tests?)\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 10.0,
-                comment: "Inquiries about breaking changes",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(going to|will|would)\b.*\b(break|affect|impact)\b").unwrap(),
+                pattern: Regex::new(r"\b(going to|will|would)\b.*\b(break|affect|impact)\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 10.0,
-                comment: "Future consequence inquiries",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(references?|calls?|usages?)\b.*\b(of|to|by)\b").unwrap(),
+                pattern: Regex::new(r"\b(references?|calls?|usages?)\b.*\b(of|to|by)\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 10.0,
-                comment: "Direct references query",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(dependents?|callers?|usages?)\s+of\b").unwrap(),
+                pattern: Regex::new(r"\b(dependents?|callers?|usages?)\s+of\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 9.0,
-                comment: "Direct dependents query",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(all references?|who consumes|who references|all usages?)\b").unwrap(),
+                pattern: Regex::new(r"\b(all references?|who consumes|who references|all usages?)\b").expect("valid regex literal"),
                 target: "impact",
                 weight: 10.0,
-                comment: "Comprehensive usage queries across codebase",
             },
 
             // 5. External Research & Documentation
             IntentRule {
-                pattern: Regex::new(r"\b(documentation|docs|articles?|guidance|specifications?|standards?)\b.*\b(about|on|for|regarding|with)\b").unwrap(),
+                pattern: Regex::new(r"\b(documentation|docs|articles?|guidance|specifications?|standards?)\b.*\b(about|on|for|regarding|with)\b").expect("valid regex literal"),
                 target: "research",
                 weight: 9.0,
-                comment: "Inquiries regarding documentation or standards",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(industry|standard|recommended|canonical|idiomatic|best)\s+(approach|way|pattern|practice|practices|guideline|convention)\b").unwrap(),
+                pattern: Regex::new(r"\b(industry|standard|recommended|canonical|idiomatic|best)\s+(approach|way|pattern|practice|practices|guideline|convention)\b").expect("valid regex literal"),
                 target: "research",
                 weight: 9.0,
-                comment: "Industry standards and design conventions",
             },
             IntentRule {
-                pattern: Regex::new(r"\bhow\s+do\b.*\b(others?|other projects|community|teams?)\b").unwrap(),
+                pattern: Regex::new(r"\bhow\s+do\b.*\b(others?|other projects|community|teams?)\b").expect("valid regex literal"),
                 target: "research",
                 weight: 9.0,
-                comment: "Inquiries into external/community patterns",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(compare|comparing|comparison|difference between|tradeoffs?)\b").unwrap(),
+                pattern: Regex::new(r"\b(compare|comparing|comparison|difference between|tradeoffs?)\b").expect("valid regex literal"),
                 target: "research",
                 weight: 9.0,
-                comment: "Comparative analysis between technologies",
             },
             IntentRule {
-                pattern: Regex::new(r"\bbenchmark\b.*\b(comparing|comparison|vs)\b").unwrap(),
+                pattern: Regex::new(r"\bbenchmark\b.*\b(comparing|comparison|vs)\b").expect("valid regex literal"),
                 target: "research",
                 weight: 9.0,
-                comment: "Benchmark comparison inquiries",
             },
             IntentRule {
-                pattern: Regex::new(r"\bknown\b.*\b(bug|bugs|issue|issues|defect|defects|limitation|limitations)\b").unwrap(),
+                pattern: Regex::new(r"\bknown\b.*\b(bug|bugs|issue|issues|defect|defects|limitation|limitations)\b").expect("valid regex literal"),
                 target: "research",
                 weight: 9.0,
-                comment: "Upstream defect investigations",
             },
             IntentRule {
-                pattern: Regex::new(r"\bresearch\b").unwrap(),
+                pattern: Regex::new(r"\bresearch\b").expect("valid regex literal"),
                 target: "research",
                 weight: 4.0,
-                comment: "Explicit research verb",
             },
 
             // 6. Git Review (strictly requires git noun)
             IntentRule {
-                pattern: Regex::new(r"\b(review|summarize|inspect|look over)\b.*\b(diff|staged|commit|commits|uncommitted|git changes?|working tree)\b").unwrap(),
+                pattern: Regex::new(r"\b(review|summarize|inspect|look over)\b.*\b(diff|staged|commit|commits|uncommitted|git changes?|working tree)\b").expect("valid regex literal"),
                 target: "git-review",
                 weight: 10.0,
-                comment: "Review operation paired with git working state",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(diff|staged|commit|commits|uncommitted|git changes?|working tree)\b.*\b(review|summarize|inspect|look over)\b").unwrap(),
+                pattern: Regex::new(r"\b(diff|staged|commit|commits|uncommitted|git changes?|working tree)\b.*\b(review|summarize|inspect|look over)\b").expect("valid regex literal"),
                 target: "git-review",
                 weight: 10.0,
-                comment: "Git working state paired with review operation",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(git diff|uncommitted changes)\b").unwrap(),
+                pattern: Regex::new(r"\b(git diff|uncommitted changes)\b").expect("valid regex literal"),
                 target: "git-review",
                 weight: 8.0,
-                comment: "Direct git change expressions",
             },
             IntentRule {
-                pattern: Regex::new(r"\bstaged\b.*\b(changes?|edits?|diff)\b").unwrap(),
+                pattern: Regex::new(r"\bstaged\b.*\b(changes?|edits?|diff)\b").expect("valid regex literal"),
                 target: "git-review",
                 weight: 8.0,
-                comment: "Staged change expressions",
             },
 
             // 7. Explore (strictly requires repo-level nouns)
             IntentRule {
-                pattern: Regex::new(r"\b(explore|overview|structure|architecture|organization|components|modules|tour)\b.*\b(codebase|repo|repository|architecture|crates?|system)\b").unwrap(),
+                pattern: Regex::new(r"\b(explore|overview|structure|architecture|organization|components|modules|tour)\b.*\b(codebase|repo|repository|architecture|crates?|system)\b").expect("valid regex literal"),
                 target: "explore",
                 weight: 10.0,
-                comment: "Exploration verb paired with repo-level noun",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(codebase|repo|repository|architecture|crates?|system)\b.*\b(explore|overview|structure|architecture|organization|components|modules|tour)\b").unwrap(),
+                pattern: Regex::new(r"\b(codebase|repo|repository|architecture|crates?|system)\b.*\b(explore|overview|structure|architecture|organization|components|modules|tour)\b").expect("valid regex literal"),
                 target: "explore",
                 weight: 10.0,
-                comment: "Repo-level noun paired with exploration verb",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(code map|repo map|project structure|directory layout)\b").unwrap(),
+                pattern: Regex::new(r"\b(code map|repo map|project structure|directory layout)\b").expect("valid regex literal"),
                 target: "explore",
                 weight: 8.0,
-                comment: "Structural map requests",
             },
 
             // 8. Find (locating code elements, definitions, implementations)
             IntentRule {
-                pattern: Regex::new(r"\b(locate|find|show|point\b.*\bat)\b.*\b(code|function|method|class|struct|implementation|definition|crate|selection)\b").unwrap(),
+                pattern: Regex::new(r"\b(locate|find|show|point\b.*\bat)\b.*\b(code|function|method|class|struct|implementation|definition|crate|selection)\b").expect("valid regex literal"),
                 target: "find",
                 weight: 9.0,
-                comment: "Direct requests to locate code constructs",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(definition|implementation|structure)\s+of\b").unwrap(),
+                pattern: Regex::new(r"\b(definition|implementation|structure)\s+of\b").expect("valid regex literal"),
                 target: "find",
                 weight: 8.0,
-                comment: "Structure or definition requests",
             },
             IntentRule {
-                pattern: Regex::new(r"\bwhere\b.*\b(implemented|defined|located|calculated|computed|declared|handled|stored)\b").unwrap(),
+                pattern: Regex::new(r"\bwhere\b.*\b(implemented|defined|located|calculated|computed|declared|handled|stored)\b").expect("valid regex literal"),
                 target: "find",
                 weight: 9.0,
-                comment: "Location queries for specific features or implementations",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(where\b.*\bcompute|(which|who)\b.*\bowns?)\b").unwrap(),
+                pattern: Regex::new(r"\b(where\b.*\bcompute|(which|who)\b.*\bowns?)\b").expect("valid regex literal"),
                 target: "find",
                 weight: 8.0,
-                comment: "Location queries for specific features",
             },
             IntentRule {
-                pattern: Regex::new(r"\b(find|locate)\b").unwrap(),
+                pattern: Regex::new(r"\b(find|locate)\b").expect("valid regex literal"),
                 target: "find",
                 weight: 4.0,
-                comment: "Single search verb",
             },
         ]
     });
@@ -392,19 +349,19 @@ pub fn route_intent_with_entities(
     // 1. Failure indicators paired with build or test nouns
     static FAILURE_RE: OnceLock<Regex> = OnceLock::new();
     let failure_re = FAILURE_RE.get_or_init(|| {
-        Regex::new(r"\b(fail|failing|failed|failure|failures|broken|broke|error|errors|red|crash|crashes|crashed|complains?|breaks|stopped|disappeared|hangs|unhappy|refuses|mismatch|regressions?|squiggles|exit \d+|status code|stops at|cannot|can't|won't|flaky|intermittent|dies|died|dead|nothing)\b").unwrap()
+        Regex::new(r"\b(fail|failing|failed|failure|failures|broken|broke|error|errors|red|crash|crashes|crashed|complains?|breaks|stopped|disappeared|hangs|unhappy|refuses|mismatch|regressions?|squiggles|exit \d+|status code|stops at|cannot|can't|won't|flaky|intermittent|dies|died|dead|nothing)\b").expect("valid regex literal")
     });
     let has_failure = failure_re.is_match(&task_lower);
 
     static BUILD_NOUN_RE: OnceLock<Regex> = OnceLock::new();
     let build_noun_re = BUILD_NOUN_RE.get_or_init(|| {
-        Regex::new(r"\b(build|compile|compil|compiler|compilation|syntax|type|link|links|linker|linking|rustc|cargo|dotnet|nuget|msbuild|publish|publishing|docker|borrow|contracts|binaries|artifact)\b").unwrap()
+        Regex::new(r"\b(build|compile|compil|compiler|compilation|syntax|type|link|links|linker|linking|rustc|cargo|dotnet|nuget|msbuild|publish|publishing|docker|borrow|contracts|binaries|artifact)\b").expect("valid regex literal")
     });
     let has_build_noun = build_noun_re.is_match(&task_lower);
 
     static TEST_NOUN_RE: OnceLock<Regex> = OnceLock::new();
     let test_noun_re = TEST_NOUN_RE.get_or_init(|| {
-        Regex::new(r"\b(test|tests|spec|specs|suite|assertion|assertions|runner|xunit|nunit|pytest|jest|ci\b|pipeline|workflow|checks?|nightly|explorer)\b").unwrap()
+        Regex::new(r"\b(test|tests|spec|specs|suite|assertion|assertions|runner|xunit|nunit|pytest|jest|ci\b|pipeline|workflow|checks?|nightly|explorer)\b").expect("valid regex literal")
     });
     let has_test_noun = test_noun_re.is_match(&task_lower);
 

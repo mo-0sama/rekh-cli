@@ -13,6 +13,7 @@ pub mod contracts;
 pub mod diff;
 pub mod heal;
 pub mod paths;
+pub mod research;
 pub mod run;
 pub mod text;
 pub mod trace;
@@ -24,6 +25,10 @@ pub use contracts::{
 };
 pub use diff::{parse_git_diff_text, DiffFileChange};
 pub use heal::{AppliedFix, DiagnosticChannel, HealReport, HealRequest, HealStrategy, SpanEdit};
+pub use research::{
+    AuditViolationKind, EdgeConfidenceTier, MutantCandidate, MutantStatus, MutationOperator,
+    MutationReport, WorkAuditReport,
+};
 pub use run::{DrainDelta, RunDelta, RunReport};
 pub use trace::{AnomalyFlag, AnomalyKind, TraceEvent, TraceEventKind, TraceTimeline};
 pub use tx::{

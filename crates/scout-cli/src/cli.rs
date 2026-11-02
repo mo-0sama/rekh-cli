@@ -120,6 +120,10 @@ pub(crate) enum Cmd {
         /// Type-shape closure depth (1 or 2, default: 2).
         #[arg(long, default_value_t = 2)]
         typeshape_depth: usize,
+        /// Billing-aware prefix-cache locking: reuse the session's frozen prefix and append only a
+        /// delta ledger when that is cheaper (requires --session).
+        #[arg(long)]
+        cache_lock: bool,
     },
     /// Compress text from a file or stdin to fit a token budget.
     Pack {
@@ -180,6 +184,12 @@ pub(crate) enum Cmd {
         /// Scope repo map to a sub-project name or path prefix.
         #[arg(long)]
         scope: Option<String>,
+        /// Emit the Louvain architectural cluster map over the confidence-weighted call graph.
+        #[arg(long)]
+        clusters: bool,
+        /// With --clusters: ignore call edges whose confidence weight is below this (0.0-1.0).
+        #[arg(long, default_value_t = 0.0)]
+        min_confidence: f64,
     },
     /// List detected sub-projects in a multi-root workspace.
     Projects,
@@ -488,6 +498,59 @@ pub(crate) enum Cmd {
     Archive(ArchiveCmd),
     /// Dependency license compliance auditor against deny-lists.
     AuditLicenses(AuditLicensesArgs),
+    /// Differential AST mutation testing on the uncommitted diff, run against impacted tests.
+    Mutate {
+        /// Mutate only lines changed in the uncommitted diff (the only supported mode).
+        #[arg(long)]
+        diff: bool,
+        /// Maximum number of mutants to evaluate.
+        #[arg(long, default_value_t = 10)]
+        max_mutants: usize,
+        /// Base test command to narrow to impacted tests (default: detected for the project).
+        #[arg(long)]
+        test_cmd: Option<String>,
+        /// Token budget for the report.
+        #[arg(long)]
+        budget: Option<usize>,
+    },
+    /// Hybrid Ochiai spectrum + backward-slice fault localization for a failing test.
+    Localize {
+        /// Failing test name (filter passed to the project's test runner).
+        #[arg(long)]
+        test: String,
+        /// Additional test to compare against, expected to pass (repeatable).
+        #[arg(long = "also-test", value_name = "TEST")]
+        also_tests: Vec<String>,
+        /// Function to instrument as `path/to/file.ext::function` (repeatable; default: auto).
+        #[arg(long = "target", value_name = "FILE::FN")]
+        targets: Vec<String>,
+        /// Base test command (default: detected for the project).
+        #[arg(long)]
+        test_cmd: Option<String>,
+        /// Token budget for the report.
+        #[arg(long)]
+        budget: Option<usize>,
+    },
+    /// Pre-finish anti-cheat gate: deleted assertions, suppressions, stubs, skips, stale tests.
+    AuditWork {
+        /// Also fail on the advisory hardcoded-expected-value heuristic.
+        #[arg(long)]
+        strict: bool,
+        /// Token budget for the report.
+        #[arg(long)]
+        budget: Option<usize>,
+    },
+    /// Signatures and docs of a locked third-party dependency, read from local caches only.
+    DepInspect {
+        /// `<package>` or `<package>::<Symbol>`.
+        spec: String,
+        /// Ecosystem: cargo, npm, python or nuget (default: first lockfile that has the package).
+        #[arg(long)]
+        ecosystem: Option<String>,
+        /// Token budget for the report.
+        #[arg(long)]
+        budget: Option<usize>,
+    },
 }
 
 #[derive(Subcommand)]

@@ -102,18 +102,20 @@ pub fn fold_ancestral_spine_with_store(
     let mut best_view = None;
     for &(window, min_tokens) in tiers {
         let view = render_folded_view(
-            root,
-            n0,
-            &spine_nodes,
-            bytes,
-            &lines,
-            total_lines,
-            target_line,
+            &FoldInput {
+                root,
+                n0,
+                spine_nodes: &spine_nodes,
+                bytes,
+                lines: &lines,
+                total_lines,
+                target_line,
+                store,
+                file_path,
+                spine_labels: &spine_labels,
+            },
             window,
             min_tokens,
-            store,
-            file_path,
-            &spine_labels,
         );
         if view.token_count <= budget {
             return Ok(view);
@@ -131,21 +133,33 @@ pub fn fold_ancestral_spine_with_store(
     }))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_folded_view(
-    root: tree_sitter::Node,
-    n0: tree_sitter::Node,
-    spine_nodes: &[tree_sitter::Node],
-    bytes: &[u8],
-    lines: &[&str],
+/// Parsed file plus the spine that every folding tier renders from.
+struct FoldInput<'a> {
+    root: tree_sitter::Node<'a>,
+    n0: tree_sitter::Node<'a>,
+    spine_nodes: &'a [tree_sitter::Node<'a>],
+    bytes: &'a [u8],
+    lines: &'a [&'a str],
     total_lines: usize,
     target_line: usize,
-    window: usize,
-    min_tokens: usize,
-    store: Option<&Store>,
-    file_path: Option<&str>,
-    spine_labels: &[String],
-) -> FoldedView {
+    store: Option<&'a Store>,
+    file_path: Option<&'a str>,
+    spine_labels: &'a [String],
+}
+
+fn render_folded_view(input: &FoldInput<'_>, window: usize, min_tokens: usize) -> FoldedView {
+    let FoldInput {
+        root,
+        n0,
+        spine_nodes,
+        bytes,
+        lines,
+        total_lines,
+        target_line,
+        store,
+        file_path,
+        spine_labels,
+    } = *input;
     let mut preserved_lines = HashSet::new();
 
     // Always preserve opening/closing headers of all spine nodes

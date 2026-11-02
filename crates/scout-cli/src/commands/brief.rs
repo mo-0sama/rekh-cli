@@ -17,6 +17,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         read_only,
         index_budget_ms,
         typeshape_depth,
+        cache_lock,
     } = cmd
     else {
         unreachable!("dispatched by variant");
@@ -27,6 +28,9 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     }
     let started = Instant::now();
     let session_id = session.or_else(|| scout_core::paths::env_var("SCOUT_SESSION").ok());
+    if cache_lock && session_id.is_none() {
+        bail!("--cache-lock needs a session: pass --session <id> or set REKH_SESSION");
+    }
 
     let mut brief = if runs.is_empty() {
         // Route through declarative recipes or run explicitly requested recipe
@@ -96,7 +100,8 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                 }
             }
 
-            if let Ok(Some(prev_json)) = store.get_session_brief(sid) {
+            // With --cache-lock the anchored prefix plus a delta ledger replaces delta elision.
+            if let (false, Ok(Some(prev_json))) = (cache_lock, store.get_session_brief(sid)) {
                 if let Ok(prev_snap) = serde_json::from_str::<BriefSnapshot>(&prev_json) {
                     apply_delta(&mut brief, &prev_snap);
                 }
@@ -237,6 +242,45 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                 budget,
             );
         }
+    }
+
+    if cache_lock {
+        let (Some(sid), Ok(store)) = (session_id.as_deref(), Store::open(&root)) else {
+            bail!("--cache-lock needs a readable store");
+        };
+        let mut stable = brief.clone();
+        scout_brief::apply_cache_stable(&mut stable);
+        let prefix = scout_brief::render_markdown_stable(&stable);
+        let diagnostics_new: Vec<String> = brief
+            .sections
+            .iter()
+            .flat_map(|s| s.items.iter())
+            .flat_map(|i| i.text.lines())
+            .filter(|l| l.contains("error") || l.contains("FAILED"))
+            .take(8)
+            .map(|l| l.trim().chars().take(120).collect())
+            .collect();
+        let turn = store.advance_session_turn(sid)?;
+        let locked = scout_brief::prefix_lock::assemble_session_brief(
+            store.conn(),
+            &root,
+            scout_brief::prefix_lock::SessionTurn {
+                session_id: sid,
+                turn,
+                task: &task,
+                diagnostics_new,
+                budget,
+            },
+            &prefix,
+        )?;
+        let out_tokens = scout_pack::tokens::count(&locked.text);
+        let _ = store.record_telemetry(Some(sid), "brief", brief.stats.raw_tokens, out_tokens);
+        if cli.json {
+            println!("{}", json_out(&locked)?);
+        } else {
+            print!("{}", locked.text);
+        }
+        return Ok(ExitCode::SUCCESS);
     }
 
     let rendered = render_brief(&brief, cli.format);

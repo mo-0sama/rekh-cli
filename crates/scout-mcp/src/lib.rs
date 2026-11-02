@@ -195,6 +195,12 @@ impl McpServer {
             tools::hotspot::schema(),
             tools::vision::schema(),
             tools::db_env::schema(),
+            tools::prefix_brief::schema(),
+            tools::clusters::schema(),
+            tools::mutate_diff::schema(),
+            tools::localize::schema(),
+            tools::audit_work::schema(),
+            tools::dep_inspect::schema(),
         ]
     }
 
@@ -235,6 +241,12 @@ impl McpServer {
             "rekh_hotspot" => self.tool_hotspot(args),
             "rekh_vision" => self.tool_vision(args),
             "rekh_db_env" => self.tool_db_env(args),
+            "rekh_prefix_brief" => self.tool_prefix_brief(args),
+            "rekh_clusters" => self.tool_clusters(args),
+            "rekh_mutate_diff" => self.tool_mutate_diff(args),
+            "rekh_localize" => self.tool_localize(args),
+            "rekh_audit_work" => self.tool_audit_work(args),
+            "rekh_dep_inspect" => self.tool_dep_inspect(args),
             _ => Err(anyhow!("unknown tool: '{name}'")),
         }
     }

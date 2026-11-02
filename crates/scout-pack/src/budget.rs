@@ -30,6 +30,50 @@ pub fn select(cands: &[Candidate], budget: usize) -> Vec<bool> {
     keep
 }
 
+/// Joins `lines` (already in priority order, header first) into text of at most `budget`
+/// tokens. Leading lines are kept while they fit; when any are dropped a one-line marker
+/// naming how many is appended, and the marker itself is counted against the budget. A
+/// budget too small for even the marker yields the longest fitting prefix of the first line.
+pub fn fit_lines(lines: &[String], budget: usize) -> String {
+    let total: usize = lines.iter().map(|l| crate::tokens::count(l) + 1).sum();
+    if total <= budget {
+        return join_lines(lines);
+    }
+    let mut kept = 0usize;
+    let mut used = 0usize;
+    let reserve = crate::tokens::count("... 000000 more line(s) over budget") + 1;
+    for l in lines {
+        let cost = crate::tokens::count(l) + 1;
+        if used + cost + reserve > budget {
+            break;
+        }
+        used += cost;
+        kept += 1;
+    }
+    if kept == 0 {
+        let mut head: String = lines.first().cloned().unwrap_or_default();
+        while !head.is_empty() && crate::tokens::count(&head) > budget {
+            head.pop();
+        }
+        return head;
+    }
+    let mut out = join_lines(&lines[..kept]);
+    out.push_str(&format!(
+        "... {} more line(s) over budget\n",
+        lines.len() - kept
+    ));
+    out
+}
+
+fn join_lines(lines: &[String]) -> String {
+    let mut out = String::new();
+    for l in lines {
+        out.push_str(l);
+        out.push('\n');
+    }
+    out
+}
+
 fn density(c: &Candidate) -> f32 {
     c.score / c.tokens.max(1) as f32
 }
@@ -55,6 +99,23 @@ mod tests {
             cand(2, 10.0, false),
         ];
         assert_eq!(select(&cands, 6), vec![false, true, true]);
+    }
+
+    #[test]
+    fn fit_lines_respects_budget_and_marks_drops() {
+        let lines: Vec<String> = (0..40)
+            .map(|i| format!("line number {i} with words"))
+            .collect();
+        let out = fit_lines(&lines, 60);
+        assert!(crate::tokens::count(&out) <= 60, "{out}");
+        assert!(out.starts_with("line number 0"));
+        assert!(out.contains("more line(s) over budget"));
+        let whole = fit_lines(&lines[..2], 500);
+        assert_eq!(
+            whole,
+            "line number 0 with words\nline number 1 with words\n"
+        );
+        assert!(crate::tokens::count(&fit_lines(&lines, 3)) <= 3);
     }
 
     proptest! {

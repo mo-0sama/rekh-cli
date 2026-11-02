@@ -156,7 +156,8 @@ fn build_execution_order(steps: &[Step]) -> Result<Vec<&Step>> {
 fn extract_file_line_from_detail(detail: &str) -> Option<(&str, u64)> {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| {
-        Regex::new(r"([a-zA-Z0-9_\-./\\]+\.(?:cs|rs|ts|tsx|js|py|go)):(?:line\s+)?(\d+)").unwrap()
+        Regex::new(r"([a-zA-Z0-9_\-./\\]+\.(?:cs|rs|ts|tsx|js|py|go)):(?:line\s+)?(\d+)")
+            .expect("valid regex literal")
     });
     let caps = re.captures(detail)?;
     let p = caps.get(1)?.as_str();
@@ -814,7 +815,8 @@ fn resolve_vars(
             // Support arithmetic: {{item.line - N}} and {{item.line + N}} clamped to >= 1
             static RE_SUB: OnceLock<Regex> = OnceLock::new();
             let re_sub = RE_SUB.get_or_init(|| {
-                Regex::new(r"\{\{item\.(?:line|line_start)\s*-\s*(\d+)\}\}").unwrap()
+                Regex::new(r"\{\{item\.(?:line|line_start)\s*-\s*(\d+)\}\}")
+                    .expect("valid regex literal")
             });
             out = re_sub
                 .replace_all(&out, |caps: &regex::Captures| {
@@ -826,7 +828,8 @@ fn resolve_vars(
 
             static RE_ADD: OnceLock<Regex> = OnceLock::new();
             let re_add = RE_ADD.get_or_init(|| {
-                Regex::new(r"\{\{item\.(?:line|line_start)\s*\+\s*(\d+)\}\}").unwrap()
+                Regex::new(r"\{\{item\.(?:line|line_start)\s*\+\s*(\d+)\}\}")
+                    .expect("valid regex literal")
             });
             out = re_add
                 .replace_all(&out, |caps: &regex::Captures| {

@@ -8,6 +8,8 @@ pub mod bisect;
 pub mod fingerprint;
 pub mod fuzz_smoke;
 pub mod heal;
+pub mod localize;
+pub mod mutate_runner;
 pub mod parsers;
 pub mod policy;
 pub mod regression;
@@ -15,6 +17,7 @@ pub mod runner;
 pub mod speculative_cache;
 pub mod trace_runner;
 pub mod tx;
+pub mod workflows;
 
 pub use bisect::{
     execute_bisect, run_bisect, BisectOptions, BisectReport, CulpritCommit, GitBisectGuard,

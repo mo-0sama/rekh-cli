@@ -36,7 +36,7 @@ fn test_mcp_in_memory_flow() {
         .expect("must respond to tools/list");
     let result = resp.result.expect("result must be present");
     let tools = result["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 35);
+    assert_eq!(tools.len(), 41);
 
     let tool_names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert!(tool_names.contains(&"rekh_search"));
@@ -72,6 +72,16 @@ fn test_mcp_in_memory_flow() {
     assert!(tool_names.contains(&"rekh_hotspot"));
     assert!(tool_names.contains(&"rekh_vision"));
     assert!(tool_names.contains(&"rekh_db_env"));
+    for name in [
+        "rekh_prefix_brief",
+        "rekh_clusters",
+        "rekh_mutate_diff",
+        "rekh_localize",
+        "rekh_audit_work",
+        "rekh_dep_inspect",
+    ] {
+        assert!(tool_names.contains(&name), "missing {name}");
+    }
 
     // 3. Tools call scout_search
     let call_req = JsonRpcRequest {
@@ -152,7 +162,7 @@ fn test_mcp_spawn_stdio_flow() {
     let resp: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(resp["id"], 2);
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 35);
+    assert_eq!(tools.len(), 41);
 
     // 3. Send tools/call scout_search
     let call_msg = json!({

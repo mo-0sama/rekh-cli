@@ -97,11 +97,13 @@ fn real_main() -> Result<ExitCode> {
         cmd @ Cmd::Expand { .. } => commands::expand::run(&ctx, cmd),
         cmd @ Cmd::Index => commands::index::run(&ctx, cmd),
         cmd @ Cmd::Search { .. } => commands::search::run(&ctx, cmd),
+        cmd @ Cmd::Map { clusters: true, .. } => commands::clusters::run(&ctx, cmd),
         Cmd::Map {
             budget,
             focus,
             contracts,
             scope,
+            ..
         } => {
             let budget = scout_core::resolve_budget(budget, "map", config, 2000);
             let service = scout_daemon::get_service(&root);
@@ -276,6 +278,10 @@ fn real_main() -> Result<ExitCode> {
             println!("{}", text);
             Ok(ExitCode::SUCCESS)
         }
+        cmd @ Cmd::Mutate { .. } => commands::mutate::run(&ctx, cmd),
+        cmd @ Cmd::Localize { .. } => commands::localize::run(&ctx, cmd),
+        cmd @ Cmd::AuditWork { .. } => commands::audit_work::run(&ctx, cmd),
+        cmd @ Cmd::DepInspect { .. } => commands::dep_inspect::run(&ctx, cmd),
         Cmd::AuditLicenses(args) => {
             let text = execute_audit_licenses(&root, &args)?;
             println!("{}", text);

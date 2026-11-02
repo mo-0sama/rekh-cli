@@ -206,7 +206,7 @@ pub fn signal_level(line: &str) -> u8 {
         .unwrap()
     });
     let weak = WEAK.get_or_init(|| {
-        Regex::new(r"(?i)\b(error|err|fail(ed|ure|s)?|panic(ked)?|exception|fatal|traceback|assert(ion)?|denied|refused|timeout|timed out|cannot|unable)\b|^diff\s+--git\b").unwrap()
+        Regex::new(r"(?i)\b(error|err|fail(ed|ure|s)?|panic(ked)?|exception|fatal|traceback|assert(ion)?|denied|refused|timeout|timed out|cannot|unable)\b|^diff\s+--git\b").expect("valid regex literal")
     });
     if strong.is_match(line) {
         2

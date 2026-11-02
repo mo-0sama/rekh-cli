@@ -8,31 +8,37 @@ use super::*;
 
 #[derive(Debug, Clone)]
 struct VarDeclaration {
-    #[allow(dead_code)]
-    name: String,
     type_name: String,
     byte_offset: usize,
 }
 
+/// Variable sets collected while walking the parent function.
+#[derive(Default)]
+struct DataflowSets {
+    defs_before: HashMap<String, VarDeclaration>,
+    defs_inside: HashMap<String, VarDeclaration>,
+    reads_inside: HashSet<String>,
+    mutations_inside: HashSet<String>,
+    reads_after: HashSet<String>,
+}
+
+/// Outcome of the dataflow analysis for one extraction range.
+struct DataflowResult {
+    params: Vec<ExtractedParam>,
+    return_names: Vec<String>,
+    defs_before: HashMap<String, VarDeclaration>,
+    defs_inside: HashMap<String, VarDeclaration>,
+}
+
 /// Perform live-variable dataflow analysis on parent function AST node
-#[allow(clippy::type_complexity)]
 fn analyze_dataflow(
     parent_node: Node,
     bytes: &[u8],
     start_byte: usize,
     end_byte: usize,
     lang: Lang,
-) -> (
-    Vec<ExtractedParam>,
-    Vec<String>,
-    HashMap<String, VarDeclaration>,
-    HashMap<String, VarDeclaration>,
-) {
-    let mut defs_before: HashMap<String, VarDeclaration> = HashMap::new();
-    let mut defs_inside: HashMap<String, VarDeclaration> = HashMap::new();
-    let mut reads_inside: HashSet<String> = HashSet::new();
-    let mut mutations_inside: HashSet<String> = HashSet::new();
-    let mut reads_after: HashSet<String> = HashSet::new();
+) -> DataflowResult {
+    let mut sets = DataflowSets::default();
 
     // 1. Collect parent function parameters as Defs_before
     if let Some(params_node) = parent_node.child_by_field_name("parameters").or_else(|| {
@@ -76,10 +82,9 @@ fn analyze_dataflow(
                         _ => "usize".to_string(),
                     });
 
-                defs_before.insert(
+                sets.defs_before.insert(
                     name.clone(),
                     VarDeclaration {
-                        name,
                         type_name,
                         byte_offset: child.start_byte(),
                     },
@@ -89,18 +94,14 @@ fn analyze_dataflow(
     }
 
     // 2. Walk parent body to collect Defs, Reads, and Mutations
-    walk_ast_dataflow(
-        parent_node,
-        bytes,
-        start_byte,
-        end_byte,
-        &mut defs_before,
-        &mut defs_inside,
-        &mut reads_inside,
-        &mut mutations_inside,
-        &mut reads_after,
-        lang,
-    );
+    walk_ast_dataflow(parent_node, bytes, start_byte, end_byte, &mut sets, lang);
+    let DataflowSets {
+        defs_before,
+        defs_inside,
+        reads_inside,
+        mutations_inside,
+        reads_after,
+    } = sets;
 
     // Params = (Reads_inside U Mutated_inside) INTERSECT Defs_before
     let mut params = Vec::new();
@@ -130,22 +131,29 @@ fn analyze_dataflow(
     }
     return_names.sort();
 
-    (params, return_names, defs_before, defs_inside)
+    DataflowResult {
+        params,
+        return_names,
+        defs_before,
+        defs_inside,
+    }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn walk_ast_dataflow(
     node: Node,
     bytes: &[u8],
     start_byte: usize,
     end_byte: usize,
-    defs_before: &mut HashMap<String, VarDeclaration>,
-    defs_inside: &mut HashMap<String, VarDeclaration>,
-    reads_inside: &mut HashSet<String>,
-    mutations_inside: &mut HashSet<String>,
-    reads_after: &mut HashSet<String>,
+    sets: &mut DataflowSets,
     lang: Lang,
 ) {
+    let DataflowSets {
+        defs_before,
+        defs_inside,
+        reads_inside,
+        mutations_inside,
+        reads_after,
+    } = &mut *sets;
     let offset = node.start_byte();
     let kind = node.kind();
 
@@ -173,7 +181,6 @@ fn walk_ast_dataflow(
                     });
 
                 let decl = VarDeclaration {
-                    name: name.clone(),
                     type_name,
                     byte_offset: offset,
                 };
@@ -190,7 +197,6 @@ fn walk_ast_dataflow(
             let name = left.utf8_text(bytes).unwrap_or("").to_string();
             if !name.is_empty() {
                 let decl = VarDeclaration {
-                    name: name.clone(),
                     type_name: String::new(),
                     byte_offset: offset,
                 };
@@ -247,18 +253,7 @@ fn walk_ast_dataflow(
 
     let mut walk = node.walk();
     for child in node.children(&mut walk) {
-        walk_ast_dataflow(
-            child,
-            bytes,
-            start_byte,
-            end_byte,
-            defs_before,
-            defs_inside,
-            reads_inside,
-            mutations_inside,
-            reads_after,
-            lang,
-        );
+        walk_ast_dataflow(child, bytes, start_byte, end_byte, sets, lang);
     }
 }
 
@@ -321,8 +316,12 @@ pub fn extract_function(
     })?;
 
     // Perform real live-variable dataflow analysis
-    let (params, return_vars, defs_before, defs_inside) =
-        analyze_dataflow(parent_fn, bytes, start_byte, end_byte, lang);
+    let DataflowResult {
+        params,
+        return_names: return_vars,
+        defs_before,
+        defs_inside,
+    } = analyze_dataflow(parent_fn, bytes, start_byte, end_byte, lang);
     let extracted_slice = &content[start_byte..end_byte];
 
     let is_async = extracted_slice.contains("await");

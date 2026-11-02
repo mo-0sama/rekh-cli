@@ -33,11 +33,13 @@ impl McpServer {
             store.conn(),
             &graph,
             budget,
-            focus,
-            None,
-            contracts,
-            Some(&self.root),
-            scope,
+            &scout_code::MapOptions {
+                focus,
+                churn: None,
+                contracts,
+                root: Some(&self.root),
+                scope,
+            },
         )?;
         let json_val = serde_json::to_value(&map)?;
         Ok((map.text, json_val))

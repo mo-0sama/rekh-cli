@@ -11,12 +11,15 @@
 //! - Vision token optimization & regression diffing (`rekh vision`)
 
 pub mod api;
+pub mod audit_work;
 pub mod brief;
 pub mod changes;
+pub mod clusters;
 pub mod completions;
 pub mod contracts;
 pub mod daemon;
 pub mod data;
+pub mod dep_inspect;
 pub mod diff;
 pub mod eval;
 pub mod expand;
@@ -26,9 +29,11 @@ pub mod history;
 pub mod hook;
 pub mod impact;
 pub mod index;
+pub mod localize;
 pub mod man;
 pub mod memory;
 pub mod merge;
+pub mod mutate;
 pub mod outline;
 pub mod pack;
 pub mod patch;

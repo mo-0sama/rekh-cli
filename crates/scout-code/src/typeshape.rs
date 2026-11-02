@@ -10,7 +10,7 @@ pub fn extract_candidate_types(text: &str) -> Vec<String> {
         .iter()
         .copied()
         .collect();
-    let re = regex::Regex::new(r"\b[A-Z][A-Za-z0-9_]*\b").unwrap();
+    let re = regex::Regex::new(r"\b[A-Z][A-Za-z0-9_]*\b").expect("valid regex literal");
     let mut candidates = Vec::new();
     let mut seen = HashSet::new();
 

@@ -308,7 +308,7 @@ fn extract_env_reads_from_source(
     match lang {
         Lang::Rust => {
             // Match multiline and single-line env::var and env!
-            let var_regex = regex::Regex::new(r#"(?s)(?:std::)?env::var\s*\(\s*"([^"]+)"\s*\)(?:\s*\.\s*(unwrap|expect|unwrap_or)\b)?"#).unwrap();
+            let var_regex = regex::Regex::new(r#"(?s)(?:std::)?env::var\s*\(\s*"([^"]+)"\s*\)(?:\s*\.\s*(unwrap|expect|unwrap_or)\b)?"#).expect("valid regex literal");
             for cap in var_regex.captures_iter(content) {
                 let m = cap.get(0).unwrap();
                 let key = cap[1].to_string();
@@ -331,7 +331,8 @@ fn extract_env_reads_from_source(
                 });
             }
 
-            let macro_regex = regex::Regex::new(r#"(?s)env!\s*\(\s*"([^"]+)"\s*\)"#).unwrap();
+            let macro_regex = regex::Regex::new(r#"(?s)env!\s*\(\s*"([^"]+)"\s*\)"#)
+                .expect("valid regex literal");
             for cap in macro_regex.captures_iter(content) {
                 let m = cap.get(0).unwrap();
                 let key = cap[1].to_string();
@@ -350,7 +351,8 @@ fn extract_env_reads_from_source(
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
             // 1. Destructuring: const { A, B } = process.env;
             let destructure_regex =
-                regex::Regex::new(r#"(?s)const\s*\{\s*([^}]+)\s*\}\s*=\s*process\.env"#).unwrap();
+                regex::Regex::new(r#"(?s)const\s*\{\s*([^}]+)\s*\}\s*=\s*process\.env"#)
+                    .expect("valid regex literal");
             for cap in destructure_regex.captures_iter(content) {
                 let m = cap.get(0).unwrap();
                 let line_num = get_line_num(m.start());
@@ -374,7 +376,7 @@ fn extract_env_reads_from_source(
             // Vite-style: import.meta.env.KEY or import.meta.env["KEY"]
             let meta_regex =
                 regex::Regex::new(r#"import\.meta\.env(?:\.([a-zA-Z0-9_]+)|\["([^"]+)"\])"#)
-                    .unwrap();
+                    .expect("valid regex literal");
             for cap in meta_regex.captures_iter(content) {
                 let m = cap.get(0).unwrap();
                 let key = cap
@@ -400,7 +402,7 @@ fn extract_env_reads_from_source(
             // 2. Direct property reads: process.env.KEY or process.env["KEY"]
             let direct_regex =
                 regex::Regex::new(r#"process\.env(?:\.([a-zA-Z0-9_]+)|\["([^"]+)"\])(!)?"#)
-                    .unwrap();
+                    .expect("valid regex literal");
             for cap in direct_regex.captures_iter(content) {
                 let m = cap.get(0).unwrap();
                 let key = cap
@@ -449,7 +451,7 @@ fn extract_env_reads_from_source(
             }
             let cs_regex =
                 regex::Regex::new(r#"Environment\.GetEnvironmentVariable\s*\(\s*"([^"]+)"\s*\)"#)
-                    .unwrap();
+                    .expect("valid regex literal");
             for cap in cs_regex.captures_iter(content) {
                 let m = cap.get(0).unwrap();
                 let key = cap[1].to_string();
@@ -465,7 +467,8 @@ fn extract_env_reads_from_source(
             }
         }
         Lang::Python => {
-            let py_env_regex = regex::Regex::new(r#"os\.environ\["([^"]+)"\]"#).unwrap();
+            let py_env_regex =
+                regex::Regex::new(r#"os\.environ\["([^"]+)"\]"#).expect("valid regex literal");
             for cap in py_env_regex.captures_iter(content) {
                 let m = cap.get(0).unwrap();
                 let key = cap[1].to_string();
@@ -498,7 +501,8 @@ fn extract_env_reads_from_source(
             }
         }
         Lang::Go => {
-            let go_regex = regex::Regex::new(r#"os\.Getenv\s*\(\s*"([^"]+)"\s*\)"#).unwrap();
+            let go_regex = regex::Regex::new(r#"os\.Getenv\s*\(\s*"([^"]+)"\s*\)"#)
+                .expect("valid regex literal");
             for cap in go_regex.captures_iter(content) {
                 let m = cap.get(0).unwrap();
                 let key = cap[1].to_string();

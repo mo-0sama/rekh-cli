@@ -399,7 +399,7 @@ mod tests {
     #[test]
     fn history_frames_are_arabic_but_commits_are_untouched() {
         let md = "# Brief: history foo
-> scout · 5 tokens
+> rekh · 5 tokens
 
 ## History of foo (a.rs:1-2) · +2 other match(es)
 abc123 2026-01-01 T: History of the world

@@ -1,8 +1,12 @@
 //! Code intelligence for Scout: tree-sitter symbols, references, skeletons, and reference graph.
 
+pub mod anti_cheat;
 pub mod bridge;
+pub mod cluster_map;
+pub mod confidence_graph;
 pub mod contracts;
 pub mod dead;
+pub mod dep_inspect;
 pub mod diff;
 pub mod dupes;
 pub mod expand;
@@ -10,6 +14,7 @@ pub mod folding;
 pub mod graph;
 pub mod history;
 pub mod impact;
+pub mod louvain;
 #[cfg(feature = "lsp")]
 pub mod lsp;
 pub mod map;
@@ -17,6 +22,7 @@ pub mod merge;
 pub mod mimic;
 pub mod mock_gen;
 pub mod morph;
+pub mod mutator;
 pub mod outline;
 pub mod patch;
 pub mod perf_check;
@@ -24,6 +30,7 @@ pub mod scc;
 pub mod semver;
 pub mod skeleton;
 pub mod slice;
+pub mod spectrum;
 pub mod subproject;
 pub mod symbols;
 pub mod test_gen;
@@ -64,7 +71,7 @@ pub use impact::{
 pub use map::{
     build_repo_map, build_repo_map_full, build_repo_map_scoped, build_repo_map_with_churn,
     build_repo_map_with_contracts, compute_git_churn_weights, get_or_compute_churn_weights_conn,
-    pagerank, RepoMap,
+    pagerank, MapOptions, RepoMap,
 };
 pub use merge::{
     can_ast_merge, merge_3way_files, merge_branches, merge_conflicted_file,

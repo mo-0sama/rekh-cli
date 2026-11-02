@@ -31,10 +31,10 @@ fn list_items(s: &str) -> Vec<String> {
 /// Prisma models. Scalar fields become columns; `@relation(fields: [a], references: [b])`
 /// creates a foreign key to the related model's table (`@@map` honoured).
 pub fn parse_prisma(src: &str) -> Vec<TableSchema> {
-    let model_re = Regex::new(r"(?m)^\s*model\s+(\w+)\s*\{").unwrap();
+    let model_re = Regex::new(r"(?m)^\s*model\s+(\w+)\s*\{").expect("valid regex literal");
     let rel_re =
         Regex::new(r"@relation\([^)]*fields:\s*\[([^\]]+)\][^)]*references:\s*\[([^\]]+)\]")
-            .unwrap();
+            .expect("valid regex literal");
     let mut models: Vec<(String, String)> = Vec::new(); // (name, body)
     for m in model_re.captures_iter(src) {
         let start = m.get(0).unwrap().end();
@@ -57,7 +57,7 @@ pub fn parse_prisma(src: &str) -> Vec<TableSchema> {
     }
 
     // Table-name map (@@map("x")).
-    let map_re = Regex::new(r#"@@map\("([^"]+)"\)"#).unwrap();
+    let map_re = Regex::new(r#"@@map\("([^"]+)"\)"#).expect("valid regex literal");
     let table_name: HashMap<String, String> = models
         .iter()
         .map(|(n, body)| {
@@ -145,9 +145,10 @@ pub fn parse_prisma(src: &str) -> Vec<TableSchema> {
 
 /// Diesel `table! { name (pk) { col -> Type, ... } }` plus `joinable!(child -> parent (fk))`.
 pub fn parse_diesel(src: &str) -> Vec<TableSchema> {
-    let table_re = Regex::new(r"table!\s*\{\s*(\w+)\s*\(([^)]*)\)\s*\{([^}]*)\}").unwrap();
-    let join_re =
-        Regex::new(r"joinable!\s*\(\s*(\w+)\s*->\s*(\w+)\s*\(\s*(\w+)\s*\)\s*\)").unwrap();
+    let table_re = Regex::new(r"table!\s*\{\s*(\w+)\s*\(([^)]*)\)\s*\{([^}]*)\}")
+        .expect("valid regex literal");
+    let join_re = Regex::new(r"joinable!\s*\(\s*(\w+)\s*->\s*(\w+)\s*\(\s*(\w+)\s*\)\s*\)")
+        .expect("valid regex literal");
     let mut tables: HashMap<String, TableSchema> = HashMap::new();
     for c in table_re.captures_iter(src) {
         let mut t = new_table(&c[1]);
@@ -176,16 +177,19 @@ pub fn parse_diesel(src: &str) -> Vec<TableSchema> {
 
 /// EF Core `*ModelSnapshot.cs`: entities, properties, keys, indexes, `ToTable` and FKs.
 pub fn parse_ef_snapshot(src: &str) -> Vec<TableSchema> {
-    let entity_re = Regex::new(r#"modelBuilder\.Entity\("([^"]+)",\s*b\s*=>"#).unwrap();
+    let entity_re =
+        Regex::new(r#"modelBuilder\.Entity\("([^"]+)",\s*b\s*=>"#).expect("valid regex literal");
     let starts: Vec<(usize, String)> = entity_re
         .captures_iter(src)
         .map(|c| (c.get(0).unwrap().start(), c[1].to_string()))
         .collect();
-    let prop_re = Regex::new(r#"b\.Property<[^>]+>\("([^"]+)"\)"#).unwrap();
-    let key_re = Regex::new(r#"b\.HasKey\(([^)]*)\)"#).unwrap();
-    let idx_re = Regex::new(r#"b\.HasIndex\(([^)]*)\)(\.IsUnique\(\))?"#).unwrap();
-    let table_re = Regex::new(r#"b\.ToTable\("([^"]+)"\)"#).unwrap();
-    let fk_re = Regex::new(r#"b\.HasOne\("([^"]+)"[^;]*?\.HasForeignKey\("([^"]+)"\)"#).unwrap();
+    let prop_re = Regex::new(r#"b\.Property<[^>]+>\("([^"]+)"\)"#).expect("valid regex literal");
+    let key_re = Regex::new(r#"b\.HasKey\(([^)]*)\)"#).expect("valid regex literal");
+    let idx_re =
+        Regex::new(r#"b\.HasIndex\(([^)]*)\)(\.IsUnique\(\))?"#).expect("valid regex literal");
+    let table_re = Regex::new(r#"b\.ToTable\("([^"]+)"\)"#).expect("valid regex literal");
+    let fk_re = Regex::new(r#"b\.HasOne\("([^"]+)"[^;]*?\.HasForeignKey\("([^"]+)"\)"#)
+        .expect("valid regex literal");
 
     let mut entity_table: HashMap<String, String> = HashMap::new();
     let mut bodies: Vec<(String, &str)> = Vec::new();

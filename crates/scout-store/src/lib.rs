@@ -204,29 +204,6 @@ impl Store {
                      emits       INTEGER NOT NULL DEFAULT 0,
                      PRIMARY KEY (recipe, error_code, item_kind, target)
                  );
-                 CREATE TABLE IF NOT EXISTS session_states (
-                     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-                     session_id   TEXT NOT NULL,
-                     turn         INTEGER NOT NULL,
-                     state_hash   TEXT NOT NULL,
-                     diff_hash    TEXT NOT NULL,
-                     diff_summary TEXT NOT NULL DEFAULT '',
-                     diag_codes   TEXT NOT NULL,
-                     diag_count   INTEGER NOT NULL DEFAULT 0,
-                     action       TEXT NOT NULL,
-                     created_at   INTEGER NOT NULL
-                 );
-                 CREATE INDEX IF NOT EXISTS idx_session_states ON session_states(session_id, turn);
-                 CREATE TABLE IF NOT EXISTS runbooks (
-                     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-                     error_template  TEXT NOT NULL,
-                     error_code      TEXT NOT NULL,
-                     resolution_diff TEXT NOT NULL,
-                     files_changed   TEXT NOT NULL,
-                     created_at      INTEGER NOT NULL,
-                     success_count   INTEGER NOT NULL DEFAULT 1
-                 );
-                 CREATE INDEX IF NOT EXISTS idx_runbooks_err ON runbooks(error_code);
                  CREATE TABLE IF NOT EXISTS session_diagnostics (
                      id              INTEGER PRIMARY KEY AUTOINCREMENT,
                      session_id      TEXT NOT NULL,
@@ -257,14 +234,6 @@ impl Store {
                  PRAGMA user_version = 3;",
             )?;
         }
-        let _ = conn.execute(
-            "ALTER TABLE session_states ADD COLUMN diff_summary TEXT NOT NULL DEFAULT ''",
-            [],
-        );
-        let _ = conn.execute(
-            "ALTER TABLE session_states ADD COLUMN diag_count INTEGER NOT NULL DEFAULT 0",
-            [],
-        );
         let _ = conn.execute(
             "ALTER TABLE session_reads ADD COLUMN read_count INTEGER NOT NULL DEFAULT 1",
             [],

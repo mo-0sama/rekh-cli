@@ -165,12 +165,14 @@ pub fn extract_member_and_receiver(msg: &str) -> Option<(String, String)> {
 
     let re_method = RE_RUST_METHOD.get_or_init(|| {
         regex::Regex::new(r"no method named `([^`]+)` found for (?:struct|enum|type) `([^`]+)`")
-            .unwrap()
+            .expect("valid regex literal")
     });
-    let re_field = RE_RUST_FIELD
-        .get_or_init(|| regex::Regex::new(r"no field `([^`]+)` on type `([^`]+)`").unwrap());
+    let re_field = RE_RUST_FIELD.get_or_init(|| {
+        regex::Regex::new(r"no field `([^`]+)` on type `([^`]+)`").expect("valid regex literal")
+    });
     let re_ts = RE_TS.get_or_init(|| {
-        regex::Regex::new(r"Property '([^']+)' does not exist on type '([^']+)'").unwrap()
+        regex::Regex::new(r"Property '([^']+)' does not exist on type '([^']+)'")
+            .expect("valid regex literal")
     });
 
     if let Some(c) = re_method.captures(msg) {

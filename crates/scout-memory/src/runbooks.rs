@@ -1,5 +1,5 @@
 use anyhow::Result;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Runbook {
-    pub id: i64,
+    pub id: String,
     pub error_template: String,
     pub error_code: String,
     pub resolution_diff: String,
@@ -106,87 +106,38 @@ pub fn template_matches(template: &str, message: &str) -> bool {
     true
 }
 
-/// Mirror a harvested runbook into the store's canonical `fix_runbooks` table, which the
-/// circuit breaker queries via `find_fix_runbooks`. Best effort: the table may not exist
-/// on bare connections (unit tests).
-fn mirror_to_fix_runbooks(
-    conn: &Connection,
-    error_template: &str,
-    error_code: &str,
-    resolution_diff: &str,
-    files: &str,
-    now_s: i64,
-) {
-    let language = if error_code.starts_with("CS") {
-        "csharp"
-    } else if error_code.starts_with("TS") {
-        "typescript"
-    } else {
-        "rust"
-    };
-    let rec = scout_store::FixRunbookRecord {
-        id: format!(
-            "{language}:{error_code}:{:016x}",
-            xxhash_rust::xxh3::xxh3_64(error_template.as_bytes())
-        ),
-        language: language.to_string(),
-        error_code: error_code.to_string(),
-        error_pattern_template: error_template.to_string(),
-        fix_description: format!("changed {files}"),
-        minimal_ast_diff: resolution_diff.chars().take(2000).collect(),
-        success_count: 1,
-        last_verified_ms: now_s * 1000,
-    };
-    let _ = scout_store::migrations::save_fix_runbook(conn, &rec);
-}
-
 /// Record an auto-harvested episodic solution runbook when a failing error turns green.
+///
+/// Stored in the store's `fix_runbooks` table (one row per language, error code and
+/// template); re-recording the same fix bumps `success_count`. Returns the row id.
 pub fn record_verified_runbook(
     conn: &Connection,
     error_template: &str,
     error_code: &str,
     resolution_diff: &str,
     files_changed: &[String],
-) -> Result<i64> {
-    let now = SystemTime::now()
+) -> Result<String> {
+    let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
+        .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-
-    let files_str = files_changed.join(", ");
-
-    // Check if an existing runbook for this error code & template exists
-    let existing_id: Option<i64> = conn
-        .query_row(
-            "SELECT id FROM runbooks WHERE error_code = ?1 AND error_template = ?2 LIMIT 1",
-            params![error_code, error_template],
-            |r| r.get(0),
-        )
-        .optional()?;
-
-    mirror_to_fix_runbooks(
-        conn,
-        error_template,
-        error_code,
-        resolution_diff,
-        &files_str,
-        now,
+    let language = scout_store::migrations::language_for_error_code(error_code);
+    let id = format!(
+        "{language}:{error_code}:{:016x}",
+        xxhash_rust::xxh3::xxh3_64(error_template.as_bytes())
     );
-
-    if let Some(id) = existing_id {
-        conn.execute(
-            "UPDATE runbooks SET success_count = success_count + 1, resolution_diff = ?1 WHERE id = ?2",
-            params![resolution_diff, id],
-        )?;
-        Ok(id)
-    } else {
-        conn.execute(
-            "INSERT INTO runbooks (error_template, error_code, resolution_diff, files_changed, created_at, success_count)
-             VALUES (?1, ?2, ?3, ?4, ?5, 1)",
-            params![error_template, error_code, resolution_diff, files_str, now],
-        )?;
-        Ok(conn.last_insert_rowid())
-    }
+    let rec = scout_store::FixRunbookRecord {
+        id: id.clone(),
+        language: language.to_string(),
+        error_code: error_code.to_string(),
+        error_pattern_template: error_template.to_string(),
+        fix_description: files_changed.join(", "),
+        minimal_ast_diff: resolution_diff.to_string(),
+        success_count: 1,
+        last_verified_ms: now_ms,
+    };
+    scout_store::migrations::save_fix_runbook(conn, &rec)?;
+    Ok(id)
 }
 
 /// Extract changed files and hunks via git diff
@@ -262,7 +213,7 @@ pub fn auto_harvest_runbook(
     session_id: &str,
     current_exit_code: i32,
     current_signatures: &[DiagnosticSignature],
-) -> Result<Vec<i64>> {
+) -> Result<Vec<String>> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -372,27 +323,19 @@ pub fn find_matching_runbook(
     error_code: &str,
     error_message: &str,
 ) -> Result<Option<Runbook>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, error_template, error_code, resolution_diff, files_changed, created_at, success_count
-         FROM runbooks
-         WHERE error_code = ?1 OR ?1 = ''
-         ORDER BY success_count DESC, created_at DESC
-         LIMIT 5",
-    )?;
+    let rows = scout_store::migrations::find_fix_runbooks_any_language(conn, error_code, 5)?
+        .into_iter()
+        .map(|r| Runbook {
+            id: r.id,
+            error_template: r.error_pattern_template,
+            error_code: r.error_code,
+            resolution_diff: r.minimal_ast_diff,
+            files_changed: r.fix_description,
+            created_at: r.last_verified_ms / 1000,
+            success_count: r.success_count as u32,
+        });
 
-    let rows = stmt.query_map(params![error_code], |r| {
-        Ok(Runbook {
-            id: r.get(0)?,
-            error_template: r.get(1)?,
-            error_code: r.get(2)?,
-            resolution_diff: r.get(3)?,
-            files_changed: r.get(4)?,
-            created_at: r.get(5)?,
-            success_count: r.get(6)?,
-        })
-    })?;
-
-    for r in rows.flatten() {
+    for r in rows {
         let code_match = !error_code.is_empty() && r.error_code == error_code;
         let template_match = !error_message.is_empty()
             && (error_message.contains(&r.error_template)
@@ -431,18 +374,7 @@ mod tests {
     #[test]
     fn test_record_and_find_runbook() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE runbooks (
-                 id              INTEGER PRIMARY KEY AUTOINCREMENT,
-                 error_template  TEXT NOT NULL,
-                 error_code      TEXT NOT NULL,
-                 resolution_diff TEXT NOT NULL,
-                 files_changed   TEXT NOT NULL,
-                 created_at      INTEGER NOT NULL,
-                 success_count   INTEGER NOT NULL DEFAULT 1
-             );",
-        )
-        .unwrap();
+        scout_store::migrations::apply_migrations(&conn).unwrap();
 
         let id = record_verified_runbook(
             &conn,
@@ -453,7 +385,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(id > 0);
+        assert!(id.starts_with("csharp:CS0246:"));
 
         let found =
             find_matching_runbook(&conn, "CS0246", "cannot find type `IRouterService`").unwrap();
@@ -489,16 +421,7 @@ mod tests {
     fn test_auto_harvest_runbook_turn_transition() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
-            "CREATE TABLE runbooks (
-                 id              INTEGER PRIMARY KEY AUTOINCREMENT,
-                 error_template  TEXT NOT NULL,
-                 error_code      TEXT NOT NULL,
-                 resolution_diff TEXT NOT NULL,
-                 files_changed   TEXT NOT NULL,
-                 created_at      INTEGER NOT NULL,
-                 success_count   INTEGER NOT NULL DEFAULT 1
-             );
-             CREATE TABLE session_diagnostics (
+            "CREATE TABLE session_diagnostics (
                  id              INTEGER PRIMARY KEY AUTOINCREMENT,
                  session_id      TEXT NOT NULL,
                  turn            INTEGER NOT NULL,
@@ -510,6 +433,7 @@ mod tests {
              );",
         )
         .unwrap();
+        scout_store::migrations::apply_migrations(&conn).unwrap();
 
         let dir = tempdir().unwrap();
         let sid = "sess_harvest_test";

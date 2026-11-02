@@ -20,6 +20,14 @@ pub(crate) fn schema() -> Value {
 
 impl McpServer {
     pub(crate) fn tool_brief(&self, args: &Value) -> Result<(String, Value)> {
+        let brief = self.build_brief(args)?;
+        let markdown = render_markdown(&brief);
+        let json_val = serde_json::to_value(&brief)?;
+        Ok((markdown, json_val))
+    }
+
+    /// Assembles the budgeted Brief for `args` (`task`, `budget`, `run`, `depth`).
+    pub(crate) fn build_brief(&self, args: &Value) -> Result<scout_core::Brief> {
         let task = args
             .get("task")
             .and_then(|v| v.as_str())
@@ -61,9 +69,6 @@ impl McpServer {
         }
 
         let elapsed = started.elapsed().as_millis() as u64;
-        let brief = assemble(task, sections, raw, budget, elapsed);
-        let markdown = render_markdown(&brief);
-        let json_val = serde_json::to_value(&brief)?;
-        Ok((markdown, json_val))
+        Ok(assemble(task, sections, raw, budget, elapsed))
     }
 }

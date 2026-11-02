@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const TARGET_USER_VERSION: i64 = 4;
+pub const TARGET_USER_VERSION: i64 = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionTurnStateRecord {
@@ -53,14 +53,15 @@ pub struct PolyglotBridgeRecord {
     pub frontend_type_symbol: Option<String>,
 }
 
-/// Applies all pending migrations up to version 4 idempotently.
+/// Applies all pending migrations up to [`TARGET_USER_VERSION`] idempotently.
 pub fn apply_migrations(conn: &Connection) -> Result<()> {
     let current_version: i64 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap_or(0);
 
     if current_version < 4 {
-        conn.execute_batch(
+        run_transactional_batch(
+            conn,
             "BEGIN TRANSACTION;
 
              -- 1. Anti-Thrashing Session State History
@@ -131,6 +132,200 @@ pub fn apply_migrations(conn: &Connection) -> Result<()> {
         .context("Failed executing Next-Gen SQLite migration to v4")?;
     }
 
+    if current_version < 5 {
+        migrate_v5_merge_duplicate_tables(conn)
+            .context("Failed executing SQLite migration to v5 (merge duplicate tables)")?;
+    }
+
+    if current_version < 6 {
+        migrate_v6_research_intelligence(conn)
+            .context("Failed executing SQLite migration to v6 (research intelligence)")?;
+    }
+
+    Ok(())
+}
+
+/// Runs a `BEGIN ... COMMIT` script and rolls back if any statement fails, so a failed
+/// migration never leaves a pooled connection stuck inside an open transaction.
+fn run_transactional_batch(conn: &Connection, sql: &str) -> rusqlite::Result<()> {
+    let result = conn.execute_batch(sql);
+    if result.is_err() && !conn.is_autocommit() {
+        let _ = conn.execute_batch("ROLLBACK;");
+    }
+    result
+}
+
+fn table_exists(conn: &Connection, name: &str) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",
+            params![name],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// Language bucket used by `fix_runbooks` for a compiler error code.
+pub fn language_for_error_code(code: &str) -> &'static str {
+    if code.starts_with("CS") {
+        "csharp"
+    } else if code.starts_with("TS") {
+        "typescript"
+    } else {
+        "rust"
+    }
+}
+
+/// v5: one table per concept.
+///
+/// * `session_states` (circuit breaker) is folded into `session_turn_states`, which gains
+///   `source` (`heal` | `brief`), `diff_summary`, `diag_codes` and `action`, with the primary
+///   key `(session_id, source, turn_seq)` so the two writers never overwrite each other.
+/// * `runbooks` (auto-harvested fixes) is folded into `fix_runbooks`.
+///
+/// Existing rows are copied before the legacy tables are dropped.
+fn migrate_v5_merge_duplicate_tables(conn: &Connection) -> Result<()> {
+    let mut sql = String::from(
+        "BEGIN TRANSACTION;
+         CREATE TABLE IF NOT EXISTS session_turn_states (
+             session_id TEXT NOT NULL,
+             turn_seq INTEGER NOT NULL,
+             git_diff_hash TEXT NOT NULL,
+             error_signature_hash TEXT NOT NULL,
+             top_error_code TEXT,
+             error_count INTEGER NOT NULL DEFAULT 0,
+             created_at_ms INTEGER NOT NULL,
+             PRIMARY KEY (session_id, turn_seq)
+         );
+         CREATE TABLE session_turn_states_v5 (
+             session_id TEXT NOT NULL,
+             source TEXT NOT NULL DEFAULT 'heal',
+             turn_seq INTEGER NOT NULL,
+             git_diff_hash TEXT NOT NULL,
+             error_signature_hash TEXT NOT NULL,
+             top_error_code TEXT,
+             error_count INTEGER NOT NULL DEFAULT 0,
+             created_at_ms INTEGER NOT NULL,
+             diff_summary TEXT NOT NULL DEFAULT '',
+             diag_codes TEXT NOT NULL DEFAULT '',
+             action TEXT NOT NULL DEFAULT '',
+             PRIMARY KEY (session_id, source, turn_seq)
+         );
+         INSERT INTO session_turn_states_v5
+             (session_id, source, turn_seq, git_diff_hash, error_signature_hash,
+              top_error_code, error_count, created_at_ms)
+             SELECT session_id, 'heal', turn_seq, git_diff_hash, error_signature_hash,
+                    top_error_code, error_count, created_at_ms
+             FROM session_turn_states;",
+    );
+    if table_exists(conn, "session_states")? {
+        sql.push_str(
+            "INSERT OR IGNORE INTO session_turn_states_v5
+                 (session_id, source, turn_seq, git_diff_hash, error_signature_hash,
+                  top_error_code, error_count, created_at_ms, diff_summary, diag_codes, action)
+                 SELECT session_id, 'brief', turn, state_hash, '', NULL,
+                        diag_count, created_at * 1000, diff_summary, diag_codes, action
+                 FROM session_states;
+             DROP TABLE session_states;",
+        );
+    }
+    sql.push_str(
+        "DROP TABLE session_turn_states;
+         ALTER TABLE session_turn_states_v5 RENAME TO session_turn_states;
+         CREATE INDEX IF NOT EXISTS idx_turn_states_session
+             ON session_turn_states(session_id, source, turn_seq);",
+    );
+    if table_exists(conn, "runbooks")? {
+        sql.push_str(
+            "INSERT OR IGNORE INTO fix_runbooks
+                 (id, language, error_code, error_pattern_template, fix_description,
+                  minimal_ast_diff, success_count, last_verified_ms)
+                 SELECT 'legacy:' || id,
+                        CASE WHEN error_code LIKE 'CS%' THEN 'csharp'
+                             WHEN error_code LIKE 'TS%' THEN 'typescript'
+                             ELSE 'rust' END,
+                        error_code, error_template, files_changed, resolution_diff,
+                        success_count, created_at * 1000
+                 FROM runbooks;
+             DROP TABLE runbooks;",
+        );
+    }
+    sql.push_str("PRAGMA user_version = 5; COMMIT;");
+    run_transactional_batch(conn, &sql)?;
+    Ok(())
+}
+
+/// v6: research-intelligence tables (prefix-cache anchors, confidence call graph, Louvain
+/// clusters, mutation runs, test-verification ledger, dependency source cache).
+/// Purely additive and `IF NOT EXISTS`, so safe to re-run.
+fn migrate_v6_research_intelligence(conn: &Connection) -> Result<()> {
+    run_transactional_batch(
+        conn,
+        "BEGIN TRANSACTION;
+
+         CREATE TABLE IF NOT EXISTS prefix_cache_anchors (
+             session_id TEXT PRIMARY KEY,
+             prefix_blake3_hash TEXT NOT NULL,
+             prefix_markdown TEXT NOT NULL,
+             prefix_tokens INTEGER NOT NULL,
+             cumulative_delta_tokens INTEGER NOT NULL DEFAULT 0,
+             turn_created INTEGER NOT NULL,
+             last_hit_turn INTEGER NOT NULL,
+             updated_at_ms INTEGER NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS call_edge_confidence (
+             caller_symbol_id INTEGER NOT NULL,
+             callee_symbol_id INTEGER NOT NULL,
+             confidence_tier INTEGER NOT NULL,
+             confidence_weight REAL NOT NULL, -- 0.05..=1.00; tier 5 = 0.15/ln(1+N) clamped to [0.05, 0.15]
+             edge_kind TEXT NOT NULL,
+             PRIMARY KEY (caller_symbol_id, callee_symbol_id, edge_kind)
+         );
+
+         CREATE TABLE IF NOT EXISTS symbol_clusters (
+             symbol_id INTEGER PRIMARY KEY,
+             cluster_id INTEGER NOT NULL,
+             cluster_label TEXT NOT NULL,
+             modularity_contribution REAL NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_symbol_clusters_cid ON symbol_clusters(cluster_id);
+
+         CREATE TABLE IF NOT EXISTS mutation_runs (
+             run_id TEXT PRIMARY KEY,
+             git_diff_hash TEXT NOT NULL,
+             total_mutants INTEGER NOT NULL,
+             killed_mutants INTEGER NOT NULL,
+             survived_mutants INTEGER NOT NULL,
+             mutation_score REAL NOT NULL,
+             survived_details_json TEXT NOT NULL,
+             created_at_ms INTEGER NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS test_verification_ledger (
+             workspace_root TEXT PRIMARY KEY,
+             last_green_test_ms INTEGER NOT NULL,
+             tested_git_diff_hash TEXT NOT NULL,
+             max_source_mtime_ms INTEGER NOT NULL,
+             test_command TEXT NOT NULL,
+             passed_count INTEGER NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS dep_source_cache (
+             ecosystem TEXT NOT NULL,
+             package_name TEXT NOT NULL,
+             locked_version TEXT NOT NULL,
+             symbol_query TEXT NOT NULL,
+             skeleton_markdown TEXT NOT NULL,
+             expand_handle TEXT NOT NULL,
+             cached_at_ms INTEGER NOT NULL,
+             PRIMARY KEY (ecosystem, package_name, locked_version, symbol_query)
+         );
+
+         PRAGMA user_version = 6;
+         COMMIT;",
+    )?;
     Ok(())
 }
 
@@ -144,7 +339,7 @@ pub fn insert_turn_state(conn: &Connection, state: &SessionTurnStateRecord) -> R
              session_id, turn_seq, git_diff_hash, error_signature_hash, 
              top_error_code, error_count, created_at_ms
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(session_id, turn_seq) DO UPDATE SET
+         ON CONFLICT(session_id, source, turn_seq) DO UPDATE SET
              git_diff_hash = excluded.git_diff_hash,
              error_signature_hash = excluded.error_signature_hash,
              top_error_code = excluded.top_error_code,
@@ -173,7 +368,7 @@ pub fn get_turn_state(
             "SELECT session_id, turn_seq, git_diff_hash, error_signature_hash, 
                     top_error_code, error_count, created_at_ms
              FROM session_turn_states
-             WHERE session_id = ?1 AND turn_seq = ?2",
+             WHERE session_id = ?1 AND source = 'heal' AND turn_seq = ?2",
             params![session_id, turn_seq as i64],
             |r| {
                 Ok(SessionTurnStateRecord {
@@ -199,7 +394,7 @@ pub fn list_turn_states(
         "SELECT session_id, turn_seq, git_diff_hash, error_signature_hash, 
                 top_error_code, error_count, created_at_ms
          FROM session_turn_states
-         WHERE session_id = ?1
+         WHERE session_id = ?1 AND source = 'heal'
          ORDER BY turn_seq ASC",
     )?;
     let rows = stmt.query_map(params![session_id], |r| {
@@ -236,7 +431,7 @@ pub fn check_state_oscillation(
     let matched_turn: Option<i64> = conn
         .query_row(
             "SELECT turn_seq FROM session_turn_states
-             WHERE session_id = ?1 
+             WHERE session_id = ?1 AND source = 'heal'
                AND turn_seq < ?2
                AND git_diff_hash = ?3
                AND error_signature_hash = ?4
@@ -266,7 +461,7 @@ pub fn check_error_stagnation(
     }
     let mut stmt = conn.prepare(
         "SELECT top_error_code FROM session_turn_states
-         WHERE session_id = ?1 AND turn_seq <= ?2
+         WHERE session_id = ?1 AND source = 'heal' AND turn_seq <= ?2
          ORDER BY turn_seq DESC LIMIT ?3",
     )?;
     let rows = stmt.query_map(
@@ -346,6 +541,35 @@ pub fn find_fix_runbooks(
         result.push(r?);
     }
     Ok(result)
+}
+
+/// Best matches for an error code in any language (all runbooks when `error_code` is empty).
+pub fn find_fix_runbooks_any_language(
+    conn: &Connection,
+    error_code: &str,
+    limit: usize,
+) -> Result<Vec<FixRunbookRecord>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, language, error_code, error_pattern_template,
+                fix_description, minimal_ast_diff, success_count, last_verified_ms
+         FROM fix_runbooks
+         WHERE error_code = ?1 OR ?1 = ''
+         ORDER BY success_count DESC, last_verified_ms DESC
+         LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(params![error_code, limit as i64], |r| {
+        Ok(FixRunbookRecord {
+            id: r.get(0)?,
+            language: r.get(1)?,
+            error_code: r.get(2)?,
+            error_pattern_template: r.get(3)?,
+            fix_description: r.get(4)?,
+            minimal_ast_diff: r.get(5)?,
+            success_count: r.get::<_, i64>(6)? as usize,
+            last_verified_ms: r.get(7)?,
+        })
+    })?;
+    Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
 pub fn find_fix_runbook_by_template(
@@ -547,4 +771,124 @@ pub fn find_bridges_by_file(
         result.push(r?);
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod v5_tests {
+    use super::*;
+
+    #[test]
+    fn v5_moves_legacy_rows_into_merged_tables() {
+        let conn = Connection::open_in_memory().unwrap();
+        // A v4 store: heal table in its old shape plus both legacy duplicate tables with data.
+        conn.execute_batch(
+            "CREATE TABLE session_turn_states (
+                 session_id TEXT NOT NULL, turn_seq INTEGER NOT NULL, git_diff_hash TEXT NOT NULL,
+                 error_signature_hash TEXT NOT NULL, top_error_code TEXT,
+                 error_count INTEGER NOT NULL DEFAULT 0, created_at_ms INTEGER NOT NULL,
+                 PRIMARY KEY (session_id, turn_seq));
+             INSERT INTO session_turn_states VALUES ('s', 1, 'gd', 'es', 'E0308', 2, 5000);
+             CREATE TABLE fix_runbooks (
+                 id TEXT PRIMARY KEY, language TEXT NOT NULL, error_code TEXT NOT NULL,
+                 error_pattern_template TEXT NOT NULL, fix_description TEXT NOT NULL,
+                 minimal_ast_diff TEXT NOT NULL, success_count INTEGER NOT NULL DEFAULT 1,
+                 last_verified_ms INTEGER NOT NULL);
+             CREATE TABLE session_states (
+                 id INTEGER PRIMARY KEY, session_id TEXT, turn INTEGER, state_hash TEXT,
+                 diff_hash TEXT, diff_summary TEXT, diag_codes TEXT, diag_count INTEGER,
+                 action TEXT, created_at INTEGER);
+             INSERT INTO session_states VALUES (1, 's', 1, 'HASHA', 'D', '+1 -1', 'E0425', 1, 'edit', 7);
+             CREATE TABLE runbooks (
+                 id INTEGER PRIMARY KEY, error_template TEXT, error_code TEXT,
+                 resolution_diff TEXT, files_changed TEXT, created_at INTEGER, success_count INTEGER);
+             INSERT INTO runbooks VALUES (3, 'cannot find type', 'CS0246', '+using X;', 'a.cs', 9, 4);
+             PRAGMA user_version = 4;",
+        )
+        .unwrap();
+
+        apply_migrations(&conn).unwrap();
+
+        assert!(!table_exists(&conn, "session_states").unwrap());
+        assert!(!table_exists(&conn, "runbooks").unwrap());
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, TARGET_USER_VERSION);
+
+        // Heal row kept, breaker row folded in under its own source.
+        let heal = get_turn_state(&conn, "s", 1).unwrap().unwrap();
+        assert_eq!(heal.git_diff_hash, "gd");
+        let (hash, codes, action, ms): (String, String, String, i64) = conn
+            .query_row(
+                "SELECT git_diff_hash, diag_codes, action, created_at_ms FROM session_turn_states
+                 WHERE session_id='s' AND source='brief' AND turn_seq=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (hash.as_str(), codes.as_str(), action.as_str(), ms),
+            ("HASHA", "E0425", "edit", 7000)
+        );
+
+        let rbs = find_fix_runbooks(&conn, "csharp", "CS0246").unwrap();
+        assert_eq!(rbs.len(), 1);
+        assert_eq!(rbs[0].success_count, 4);
+        assert_eq!(rbs[0].minimal_ast_diff, "+using X;");
+
+        // Idempotent: a second run changes nothing.
+        apply_migrations(&conn).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod v6_tests {
+    use super::*;
+
+    const V6_TABLES: [&str; 6] = [
+        "prefix_cache_anchors",
+        "call_edge_confidence",
+        "symbol_clusters",
+        "mutation_runs",
+        "test_verification_ledger",
+        "dep_source_cache",
+    ];
+
+    fn version(conn: &Connection) -> i64 {
+        conn.pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn v6_creates_research_tables_idempotently_and_upgrades_v5() {
+        // Fresh store reaches v6 with every table.
+        let conn = Connection::open_in_memory().unwrap();
+        apply_migrations(&conn).unwrap();
+        assert_eq!(version(&conn), 6);
+        for t in V6_TABLES {
+            assert!(table_exists(&conn, t).unwrap(), "missing {t}");
+        }
+        conn.execute("INSERT INTO symbol_clusters VALUES (1, 2, 'core', 0.5)", [])
+            .unwrap();
+
+        // Re-running keeps data and version.
+        apply_migrations(&conn).unwrap();
+        assert_eq!(version(&conn), 6);
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM symbol_clusters", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1);
+
+        // A store sitting at v5 (v6 tables absent) upgrades without touching older tables.
+        for t in V6_TABLES {
+            conn.execute_batch(&format!("DROP TABLE {t};")).unwrap();
+        }
+        conn.execute_batch("PRAGMA user_version = 5;").unwrap();
+        apply_migrations(&conn).unwrap();
+        assert_eq!(version(&conn), 6);
+        for t in V6_TABLES {
+            assert!(table_exists(&conn, t).unwrap(), "missing {t} after upgrade");
+        }
+        assert!(table_exists(&conn, "fix_runbooks").unwrap());
+    }
 }

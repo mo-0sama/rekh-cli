@@ -105,8 +105,6 @@ impl SemVerReport {
 
 #[derive(Debug, Clone)]
 struct PublicSymbol {
-    #[allow(dead_code)]
-    name: String,
     kind: String,
     signature: String,
     line: usize,
@@ -423,7 +421,6 @@ fn walk_public_symbols(node: Node, bytes: &[u8], symbols: &mut HashMap<String, P
                 symbols.insert(
                     name.to_string(),
                     PublicSymbol {
-                        name: name.to_string(),
                         kind: kind.to_string(),
                         signature: sig,
                         line,

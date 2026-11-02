@@ -3,7 +3,7 @@ pub mod executor;
 pub mod route;
 pub mod schema;
 
-pub use detect::{detect_project, ProjectInfo};
+pub use detect::{default_test_command, detect_project, ProjectInfo};
 pub use executor::{collect_recipe_sections, execute_recipe, ExecutionContext};
 pub use route::{mask_entities, route_intent, route_intent_with_entities, RouteDecision};
 pub use schema::{load_all_recipes, load_builtin_recipes, Recipe, Step};

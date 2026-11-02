@@ -3172,6 +3172,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 name = "scout-brief"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "rusqlite",
  "scout-code",
  "scout-core",
@@ -3179,6 +3180,7 @@ dependencies = [
  "scout-store",
  "serde",
  "serde_json",
+ "tempfile",
  "xxhash-rust",
 ]
 
@@ -3339,10 +3341,12 @@ dependencies = [
  "scout-brief",
  "scout-code",
  "scout-core",
+ "scout-daemon",
  "scout-data",
  "scout-memory",
  "scout-pack",
  "scout-read",
+ "scout-recipes",
  "scout-search",
  "scout-shell",
  "scout-store",

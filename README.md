@@ -172,7 +172,18 @@ token-budgeted Brief for an LLM.
 | `--read-only` | off | No command execution and no workspace mutation. |
 | `--index-budget-ms <MS>` | `3000` | Indexing time limit when `--read-only` is set. |
 | `--typeshape-depth <1\|2>` | `2` | Depth of the type-shape closure. |
+| `--cache-lock` | off | Billing-aware prefix-cache locking; needs `--session`. See below. |
 | `--timeout`, `--no-cache`, `--allow-unsafe` | | Same as `run`. |
+
+**`rekh brief <task> --session <ID> --cache-lock`** keeps the session's previous brief byte-identical
+(a frozen prefix a provider's prompt cache bills at about 0.10x) and appends only a delta ledger after a
+`<!-- SCOUT_CACHE_BOUNDARY -->` marker: modified symbols, new errors, next focus. The prefix is reused
+only while the cumulative delta stays under 45% of it, fewer than 35% of its symbols (index symbols
+named in the prefix) were modified or removed in the uncommitted diff, and the locked form is cheaper than
+a rebuild; otherwise the prefix is rebuilt and becomes the new anchor (table `prefix_cache_anchors`).
+The last line is a receipt: locked or rebuilt, prefix and delta tokens, billed-token equivalent, savings.
+The whole output, receipt included, fits `--budget`. When the diff cannot be computed (no git checkout)
+drift is treated as total and the prefix is rebuilt. MCP: `rekh_prefix_brief`.
 
 ### Text tools
 
@@ -344,6 +355,51 @@ replaces the name matches with them. If no server is installed, or it fails or t
 (`REKH_LSP_TIMEOUT_MS`), the name-matched result is used unchanged. `REKH_LSP=0` turns it off and
 `REKH_LSP_CMD="prog args"` overrides the server command. Only direct callers are refined.
 
+**`rekh map --clusters [--min-confidence <0..1>] [--budget <N>]`** groups the symbol graph into
+architectural modules with deterministic Louvain modularity clustering. Call edges carry a confidence
+tier (0 LSP-verified 1.00, 1 explicit import 0.95, 2 same file 0.90, 3 path or qualifier match 0.85,
+4 unique name 0.75, 5 ambiguous name 0.05 to 0.15); `--min-confidence` drops edges below the weight
+before clustering. Each run persists the full graph to `call_edge_confidence` and `symbol_clusters`.
+Output: clusters with size, files and key symbols, modularity Q, and edge counts per tier. Default
+budget `2000`. MCP: `rekh_clusters`.
+
+**`rekh mutate --diff [--max-mutants <N>] [--test-cmd <CMD>] [--budget <N>]`** mutates only the lines
+changed in the uncommitted diff (`<`/`<=` boundaries, `==`/`!=`, `&&`/`||`, `+`/`-`, new `if` guards bypassed,
+`true`/`false` returns, at AST level) and runs the tests impacted by the changed files against each mutant (default test
+command is detected; `--test-cmd` overrides the base command). The suite must be green first. Surviving
+mutants are the changed behaviour no test pins down, listed with file, line, the replacement and a hint
+for the missing assertion. Uncompilable mutants are excluded from the score; timeouts count as not
+killed. Source edits are held under a rollback guard, so the worktree is byte-identical afterwards.
+Each run is stored in `mutation_runs`. Default `--max-mutants 10`, `--budget 600`. MCP: `rekh_mutate_diff`.
+
+**`rekh localize --test <NAME> [--also-test <NAME>]... [--target <FILE::FN>]... [--test-cmd <CMD>] [--budget <N>]`**
+ranks the statements most likely to contain the bug for a failing test. The failing test, plus any
+`--also-test` comparisons expected to pass, run with trace probes injected into the target functions;
+each statement scores Ochiai `ef / sqrt((ef + nf) * (ef + ep))`, times 1.5 if it is in the backward
+slice of the reported failure line and 1.35 if it is in the uncommitted diff. Without `--target`, the
+targets are the non-test functions the test references (from the index), then functions changed in the
+diff (up to four files). Probe sites are function entries, assignments, branch arms and loop bodies, so
+only those lines can be ranked. Files are restored byte for byte. Fails with a clear error when the test
+passes. Results are not persisted (the research schema has no table for them). Default `--budget 800`.
+MCP: `rekh_localize`.
+
+**`rekh audit-work [--strict] [--budget <N>]`** is the gate to run before declaring a task done. It
+checks the working-tree diff (and untracked files) for deleted or weakened assertions, new tests marked
+skipped or ignored, new linter or type suppressions, `todo!()`/`unimplemented!()` stubs, and source
+files modified after the last green test run. Exit code `1` when a blocking finding exists, `0` otherwise;
+`--strict` also blocks on the heuristic "implementation special-cases a test's expected value" finding.
+`rekh test` and `rekh run <test command>` record a fresh green run in `test_verification_ledger` (cached
+results, failures and timeouts are not recorded; with `--impact` the narrowed run is what is recorded).
+Default `--budget 600`. MCP: `rekh_audit_work`.
+
+**`rekh dep-inspect <package>[::<Symbol>] [--ecosystem cargo|npm|python|nuget] [--budget <N>]`** reads the
+exact signatures and doc comments of a locked third-party dependency from the local package cache, at the
+version in the lockfile (`Cargo.lock`, npm lockfiles including `pnpm-lock.yaml`, Python lockfiles, NuGet
+`packages.lock.json` or `obj/project.assets.json`). It never downloads: a
+locked version that is not cached is reported as such. Output is a skeleton of public items with
+`file:line`, plus an expand handle for the full source; results are cached in `dep_source_cache`.
+Default `--budget 500`. MCP: `rekh_dep_inspect`.
+
 **`rekh diff [REV]`** computes a symbol-level git change summary (added, removed, and modified functions/types with caller counts from impact analysis) under a token budget. Defaults to working tree vs. `HEAD`.
 Options: `--budget <N>` (default `1200`), `--json`.
 
@@ -410,7 +466,7 @@ automatically.
 background by default). **`rekh daemon stop`** stops it. **`rekh daemon status`**
 reports whether it is running.
 
-**`rekh mcp`** runs rekh as a Model Context Protocol server over stdio (35 tools, `rekh_*`). Tool results carry
+**`rekh mcp`** runs rekh as a Model Context Protocol server over stdio (41 tools, `rekh_*`). Tool results carry
 the answer as text only. Clients that also want the JSON payload pass `"structured": true` in the tool
 arguments, or start the server with `REKH_MCP_STRUCTURED=1`; keeping it opt-in halves the payload
 (measured: 413 vs 845 tokens for a `rekh_data` call).

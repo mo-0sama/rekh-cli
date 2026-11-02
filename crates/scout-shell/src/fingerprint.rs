@@ -22,7 +22,7 @@ pub fn is_cacheable(command: &str) -> bool {
         .unwrap()
     });
     let impure = IMPURE.get_or_init(|| {
-        Regex::new(r"\b(run|install|add|publish|push|deploy|watch|serve|start|update|upgrade|curl|wget)\b|--watch").unwrap()
+        Regex::new(r"\b(run|install|add|publish|push|deploy|watch|serve|start|update|upgrade|curl|wget)\b|--watch").expect("valid regex literal")
     });
     pure.is_match(command) && !impure.is_match(command)
 }

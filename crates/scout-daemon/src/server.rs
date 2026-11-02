@@ -64,10 +64,10 @@ impl DaemonServer {
 
     pub fn refresh_all(&self) -> Result<RefreshStats> {
         let stats = {
-            let idx = self.index.lock().unwrap();
+            let idx = self.index.lock().expect("lock poisoned");
             idx.refresh()?
         };
-        let s = self.store.lock().unwrap();
+        let s = self.store.lock().expect("lock poisoned");
         let needs_code = stats.added > 0
             || stats.changed > 0
             || stats.removed > 0
@@ -82,13 +82,13 @@ impl DaemonServer {
         if needs_code {
             index_code(&s, &self.root)?;
             {
-                let lex = self.lexical.write().unwrap();
+                let lex = self.lexical.write().expect("lock poisoned");
                 lex.build_index(&s, &self.root)?;
             }
 
             let new_graph = RefGraph::build(s.conn())?;
             {
-                let mut g = self.graph.write().unwrap();
+                let mut g = self.graph.write().expect("lock poisoned");
                 *g = new_graph;
             }
         }
@@ -237,7 +237,16 @@ impl DaemonServer {
 
                         thread::spawn(move || {
                             let _ = handle_connection(
-                                stream, &root, &store, &index, &lexical, &graph, &shadow, &shutdown,
+                                stream,
+                                &ConnState {
+                                    root: &root,
+                                    store: &store,
+                                    index: &index,
+                                    lexical: &lexical,
+                                    graph: &graph,
+                                    shadow: &shadow,
+                                    shutdown: &shutdown,
+                                },
                             );
                         });
                     }
@@ -254,17 +263,27 @@ impl DaemonServer {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn handle_connection(
-    stream: UnixStream,
-    root: &Path,
-    store: &Mutex<Store>,
-    index: &Mutex<Index>,
-    lexical: &RwLock<LexicalIndex>,
-    graph: &RwLock<RefGraph>,
-    shadow: &Arc<ShadowRunner>,
-    shutdown: &AtomicBool,
-) -> Result<()> {
+/// Engine components shared by every client connection.
+struct ConnState<'a> {
+    root: &'a Path,
+    store: &'a Mutex<Store>,
+    index: &'a Mutex<Index>,
+    lexical: &'a RwLock<LexicalIndex>,
+    graph: &'a RwLock<RefGraph>,
+    shadow: &'a Arc<ShadowRunner>,
+    shutdown: &'a AtomicBool,
+}
+
+fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
+    let ConnState {
+        root,
+        store,
+        index,
+        lexical,
+        graph,
+        shadow,
+        shutdown,
+    } = *state;
     let reader_stream = stream.try_clone()?;
     let mut writer = stream;
     let reader = BufReader::new(reader_stream);
@@ -311,10 +330,20 @@ fn handle_connection(
                     .unwrap_or(false);
                 let scope = params.get("scope").and_then(|v| v.as_str());
 
-                let s = store.lock().unwrap();
-                let lex = lexical.read().unwrap();
-                match scout_search::search_with_components_scoped(
-                    root, &s, &lex, query, limit, budget, regex, scope,
+                let s = store.lock().expect("lock poisoned");
+                let lex = lexical.read().expect("lock poisoned");
+                match scout_search::search_with_params(
+                    root,
+                    &s,
+                    &lex,
+                    &scout_search::SearchParams {
+                        query,
+                        limit,
+                        budget,
+                        force_regex: regex,
+                        scope,
+                        file_filter: None,
+                    },
                 ) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
                     Err(e) => {
@@ -334,17 +363,19 @@ fn handle_connection(
                     .unwrap_or(false);
                 let scope = params.get("scope").and_then(|v| v.as_str());
 
-                let g = graph.read().unwrap();
-                let s = store.lock().unwrap();
+                let g = graph.read().expect("lock poisoned");
+                let s = store.lock().expect("lock poisoned");
                 match scout_code::build_repo_map_scoped(
                     s.conn(),
                     &g,
                     budget,
-                    focus,
-                    None,
-                    contracts,
-                    Some(root),
-                    scope,
+                    &scout_code::MapOptions {
+                        focus,
+                        churn: None,
+                        contracts,
+                        root: Some(root),
+                        scope,
+                    },
                 ) {
                     Ok(m) => json!({ "jsonrpc": "2.0", "id": id, "result": m }),
                     Err(e) => {
@@ -357,7 +388,7 @@ fn handle_connection(
                 let lines = params.get("lines").and_then(|v| v.as_str());
                 let grep = params.get("grep").and_then(|v| v.as_str());
 
-                let s = store.lock().unwrap();
+                let s = store.lock().expect("lock poisoned");
                 let _ = s.record_handle_expand(target);
                 match expand_target(root, &s, target, lines, grep) {
                     Ok(exp) => json!({ "jsonrpc": "2.0", "id": id, "result": exp }),
@@ -368,7 +399,7 @@ fn handle_connection(
             }
             "index.refresh" => {
                 let stats = {
-                    let idx = index.lock().unwrap();
+                    let idx = index.lock().expect("lock poisoned");
                     idx.refresh()
                 };
                 match stats {
@@ -445,7 +476,7 @@ fn handle_connection(
                             allow_unsafe: false,
                             excerpt_budget: 1000,
                         };
-                        let s = store.lock().unwrap();
+                        let s = store.lock().expect("lock poisoned");
                         execute(Some(&s), cmd, &opts)
                     };
 
@@ -457,7 +488,7 @@ fn handle_connection(
 
                 let depth = params.get("depth").and_then(|v| v.as_u64()).unwrap_or(2) as usize;
                 {
-                    let s = store.lock().unwrap();
+                    let s = store.lock().expect("lock poisoned");
                     if let Some(shape_sec) = scout_code::build_type_shapes_section(
                         s.conn(),
                         root,
@@ -490,7 +521,7 @@ fn handle_connection(
             "impact" => {
                 let target = params.get("target").and_then(|v| v.as_str()).unwrap_or("");
                 let depth = params.get("depth").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
-                let s = store.lock().unwrap();
+                let s = store.lock().expect("lock poisoned");
                 match scout_code::impact::analyze_impact(s.conn(), target, depth, 0.05) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
                     Err(e) => {
@@ -499,7 +530,7 @@ fn handle_connection(
                 }
             }
             "graph" => {
-                let s = store.lock().unwrap();
+                let s = store.lock().expect("lock poisoned");
                 match scout_code::scc::analyze_scc(s.conn()) {
                     Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
                     Err(e) => {

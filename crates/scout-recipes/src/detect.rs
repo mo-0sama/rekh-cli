@@ -10,6 +10,13 @@ pub struct ProjectInfo {
     pub markers_found: Vec<String>,
 }
 
+/// The project's detected test command, or `cargo test` when nothing is recognised.
+pub fn default_test_command(root: &Path) -> String {
+    detect_project(root)
+        .test_command
+        .unwrap_or_else(|| "cargo test".to_string())
+}
+
 pub fn detect_project(root: &Path) -> ProjectInfo {
     let mut markers = Vec::new();
     let mut project_type = "unknown".to_string();

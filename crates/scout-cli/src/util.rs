@@ -94,3 +94,19 @@ pub(crate) fn print_brief_json(brief: &scout_core::Brief, fields: &str) -> anyho
     }
     Ok(())
 }
+
+/// Serialises `build(k)` for the largest `k <= n` whose compact JSON fits `budget` tokens
+/// (`k` is the number of list items kept; `k == 0` is always returned as a last resort).
+pub(crate) fn json_fit(
+    n: usize,
+    budget: usize,
+    build: impl Fn(usize) -> serde_json::Value,
+) -> serde_json::Result<String> {
+    for k in (1..=n).rev() {
+        let s = json_out(&build(k))?;
+        if scout_pack::tokens::count(&s) <= budget {
+            return Ok(s);
+        }
+    }
+    json_out(&build(0))
+}

@@ -25,8 +25,8 @@
 - Commands: `run test brief pack tokens expand index search map projects mcp daemon remember recall memory web
   recipe repl eval slice impact graph patch contracts regression merge completions man doctor hook outline
   diff history read data ask changes gain api dupes unused tx heal trace bisect test-gen fuzz-smoke morph mimic
-  mock-gen quality hotspot db-env vision gif http regex archive audit-licenses`. There are 35 MCP tools in
-  `crates/scout-mcp` (`rekh_*`, listed by `tools/list`).
+  mock-gen quality hotspot db-env vision gif http regex archive audit-licenses mutate localize audit-work dep-inspect` (plus `brief --cache-lock` and
+  `map --clusters`). There are 41 MCP tools in `crates/scout-mcp` (`rekh_*`, listed by `tools/list`).
 - Next-gen work (`rekh_engine_deep_analysis_next_gen.md`): CELF packer wired into brief/search/compress; single
   type-shape closure; co-change alerts from one miner; circuit breaker with runbook lookup and +50% type-shape
   budget; GIF/WebP frame decoding, `gif filmstrip`, `vision diff -o`; heal ingestion for ESLint/SARIF/dotnet/go;
@@ -433,3 +433,32 @@ Each task names its acceptance check. The frozen-set rules in P0 still apply.
   *Done 2026-10-31: raw code blobs use kind `read-raw`; a delta is only computed against that kind. Test added.*
 - [ ] **R2-12 `SCOUT_ENGINE.md` placement.** It sits at the repo root, outside `engine/`, untracked, and its tool counts
   went stale once. Accept: the owner decides to keep, move into `engine/`, or delete it.
+
+## 8. Wave II research capabilities (`scout_engine_2026_research_tasks_agent_implementation_blueprint.md`)
+
+- [x] **W2-0 Foundation.** Migration v6 (`prefix_cache_anchors`, `call_edge_confidence`, `symbol_clusters`,
+  `mutation_runs`, `test_verification_ledger`, `dep_source_cache`) and `scout_core::research` types.
+- [x] **W2-1 Prefix-cache locking** (`scout-brief/src/prefix_lock.rs`).
+- [x] **W2-2 Confidence call graph and Louvain** (`scout-code/src/{confidence_graph,louvain}.rs`).
+- [x] **W2-3 Differential mutation** (`scout-code/src/mutator.rs`, `scout-shell/src/mutate_runner.rs`).
+- [x] **W2-4 Ochiai fault localization** (`scout-code/src/spectrum.rs`, `scout-shell/src/localize.rs`).
+- [x] **W2-5 Anti-cheat gate and dependency inspector** (`scout-code/src/{anti_cheat,dep_inspect}.rs`).
+- [x] **W2-6 CLI and MCP wiring.** Done 2026-11-02.
+  - CLI: `brief --cache-lock`, `map --clusters [--min-confidence]`, `mutate --diff`, `localize --test`,
+    `audit-work [--strict]`, `dep-inspect <pkg>[::Symbol]`; one file per command under
+    `crates/scout-cli/src/commands/` (`clusters.rs`, `mutate.rs`, `localize.rs`, `audit_work.rs`,
+    `dep_inspect.rs`; `brief.rs` extended).
+  - MCP: `rekh_prefix_brief`, `rekh_clusters`, `rekh_mutate_diff`, `rekh_localize`, `rekh_audit_work`,
+    `rekh_dep_inspect` (41 tools), one file each under `crates/scout-mcp/src/tools/`.
+  - Shared glue so CLI and MCP cannot drift: `scout_shell::workflows` (impacted-test mutation, test-name
+    localization with auto targets and failure-line seed, green-run recording),
+    `scout_code::cluster_map`, `scout_brief::prefix_lock::assemble_session_brief`.
+  - Loose ends closed: `record_green_test_run` is called by `rekh test`, `rekh run` and `rekh_run` on a fresh
+    green test run; `symbol_drift_ratio` is computed from the index and uncommitted symbol diff;
+    `confidence_graph::build_and_persist` runs with a disk `read_source` closure; every
+    `AuditViolationKind` (including `WeakenedAssertion`, `HardcodedExpectedValue`) is rendered and classified
+    as blocking or advisory.
+  - Not done / notes: localize results are not persisted (no table in the research schema); `--impact`
+    narrowed green runs count as verification; localize ranks probe sites only (entries, assignments,
+    branches, loops); `mutate` supports `--diff` only.
+  - Tests: `crates/scout-cli/tests/research_commands.rs`, `crates/scout-mcp/tests/research_tools.rs`.

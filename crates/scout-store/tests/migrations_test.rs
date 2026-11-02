@@ -12,7 +12,7 @@ fn test_01_fresh_db_migration_creates_v4_tables() {
     let version: i64 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, TARGET_USER_VERSION);
 
     let tables: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -38,7 +38,7 @@ fn test_02_migration_idempotency_double_run() {
     let version: i64 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, TARGET_USER_VERSION);
 }
 
 #[test]
@@ -49,7 +49,7 @@ fn test_03_store_open_executes_v4_migration() {
         .conn()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, TARGET_USER_VERSION);
 }
 
 #[test]
@@ -267,7 +267,7 @@ fn test_10_migration_upgrade_from_v3_schema() {
         .conn()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, TARGET_USER_VERSION);
 
     let has_blobs: bool = store
         .conn()

@@ -119,14 +119,21 @@ pub fn extract_unresolved_symbol(msg: &str) -> Option<String> {
     static RE_CS: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     static RE_FALLBACK: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
 
-    let re_type =
-        RE_RUST_TYPE.get_or_init(|| regex::Regex::new(r"cannot find type `([^`]+)`").unwrap());
-    let re_val =
-        RE_RUST_VAL.get_or_init(|| regex::Regex::new(r"cannot find value `([^`]+)`").unwrap());
-    let re_ts = RE_TS.get_or_init(|| regex::Regex::new(r"Cannot find name '([^']+)'").unwrap());
-    let re_cs = RE_CS
-        .get_or_init(|| regex::Regex::new(r"(?:type or namespace name|name) '([^']+)'").unwrap());
-    let re_fb = RE_FALLBACK.get_or_init(|| regex::Regex::new(r"`([^`]+)`|'([^']+)'").unwrap());
+    let re_type = RE_RUST_TYPE.get_or_init(|| {
+        regex::Regex::new(r"cannot find type `([^`]+)`").expect("valid regex literal")
+    });
+    let re_val = RE_RUST_VAL.get_or_init(|| {
+        regex::Regex::new(r"cannot find value `([^`]+)`").expect("valid regex literal")
+    });
+    let re_ts = RE_TS.get_or_init(|| {
+        regex::Regex::new(r"Cannot find name '([^']+)'").expect("valid regex literal")
+    });
+    let re_cs = RE_CS.get_or_init(|| {
+        regex::Regex::new(r"(?:type or namespace name|name) '([^']+)'")
+            .expect("valid regex literal")
+    });
+    let re_fb = RE_FALLBACK
+        .get_or_init(|| regex::Regex::new(r"`([^`]+)`|'([^']+)'").expect("valid regex literal"));
 
     if let Some(c) = re_type.captures(msg) {
         return Some(c[1].to_string());

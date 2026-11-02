@@ -57,11 +57,13 @@ impl EngineService for LocalEngineService {
             store.conn(),
             &graph,
             budget,
-            focus,
-            None,
-            contracts,
-            Some(&self.root),
-            scope,
+            &scout_code::MapOptions {
+                focus,
+                churn: None,
+                contracts,
+                root: Some(&self.root),
+                scope,
+            },
         )
     }
 

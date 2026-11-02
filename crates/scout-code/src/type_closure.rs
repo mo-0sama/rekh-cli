@@ -177,7 +177,7 @@ pub const POLYGLOT_BUILTINS: &[&str] = &[
 /// Extract custom type identifiers from function parameter lists and return types.
 pub fn extract_signature_types(signature: &str) -> Vec<String> {
     let builtins: HashSet<&'static str> = POLYGLOT_BUILTINS.iter().copied().collect();
-    let re = regex::Regex::new(r"\b[A-Z][A-Za-z0-9_]*\b").unwrap();
+    let re = regex::Regex::new(r"\b[A-Z][A-Za-z0-9_]*\b").expect("valid regex literal");
     let mut candidates = Vec::new();
     let mut seen = HashSet::new();
 

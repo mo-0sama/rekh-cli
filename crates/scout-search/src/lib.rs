@@ -43,56 +43,49 @@ pub fn search_with_components(
     budget: usize,
     force_regex: bool,
 ) -> Result<SearchResult> {
-    search_with_components_scoped(
+    search_with_params(
         root,
         store,
         lexical,
-        query,
-        limit,
-        budget,
-        force_regex,
-        None,
+        &SearchParams {
+            query,
+            limit,
+            budget,
+            force_regex,
+            scope: None,
+            file_filter: None,
+        },
     )
 }
 
-/// Execute a hybrid search using warm store and lexical index instances with optional sub-project scope.
-#[allow(clippy::too_many_arguments)]
-pub fn search_with_components_scoped(
+/// Knobs of one hybrid search over warm components.
+#[derive(Clone, Copy)]
+pub struct SearchParams<'a> {
+    pub query: &'a str,
+    pub limit: usize,
+    pub budget: usize,
+    pub force_regex: bool,
+    /// Restrict results to a sub-project scope.
+    pub scope: Option<&'a str>,
+    /// Restrict results to these files.
+    pub file_filter: Option<&'a HashSet<PathBuf>>,
+}
+
+/// Execute a hybrid search using warm store and lexical index instances with optional scope and file filter.
+pub fn search_with_params(
     root: &Path,
     store: &Store,
     lexical: &LexicalIndex,
-    query: &str,
-    limit: usize,
-    budget: usize,
-    force_regex: bool,
-    scope: Option<&str>,
+    params: &SearchParams<'_>,
 ) -> Result<SearchResult> {
-    search_with_components_filtered(
-        root,
-        store,
-        lexical,
+    let SearchParams {
         query,
         limit,
         budget,
         force_regex,
         scope,
-        None,
-    )
-}
-
-/// Execute a hybrid search using warm store and lexical index instances with optional scope and file filter.
-#[allow(clippy::too_many_arguments)]
-pub fn search_with_components_filtered(
-    root: &Path,
-    store: &Store,
-    lexical: &LexicalIndex,
-    query: &str,
-    limit: usize,
-    budget: usize,
-    force_regex: bool,
-    scope: Option<&str>,
-    file_filter: Option<&HashSet<PathBuf>>,
-) -> Result<SearchResult> {
+        file_filter,
+    } = *params;
     let trace = scout_core::paths::env_var("SCOUT_TRACE").is_ok();
     let started = Instant::now();
     let mut hit_lists = Vec::new();
@@ -333,16 +326,18 @@ pub fn search_filtered(
             t1.elapsed().as_secs_f64() * 1000.0
         );
     }
-    search_with_components_filtered(
+    search_with_params(
         root,
         &store,
         &lexical,
-        query,
-        limit,
-        budget,
-        force_regex,
-        scope,
-        file_filter,
+        &SearchParams {
+            query,
+            limit,
+            budget,
+            force_regex,
+            scope,
+            file_filter,
+        },
     )
 }
 

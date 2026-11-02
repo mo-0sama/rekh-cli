@@ -182,7 +182,7 @@ pub fn parse_jsonl_events(text: &str) -> Vec<TraceEvent> {
 
 /// Prefixes `command` with the tracing environment (POSIX shells). On Windows the file
 /// transport is skipped and probes fall back to stderr.
-fn wrap_command_env(command: &str, trace_file: &Path, cap: usize) -> String {
+pub(crate) fn wrap_command_env(command: &str, trace_file: &Path, cap: usize) -> String {
     if cfg!(windows) {
         return command.to_string();
     }

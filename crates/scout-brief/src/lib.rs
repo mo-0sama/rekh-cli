@@ -5,6 +5,7 @@
 pub mod cache_align;
 pub mod circuit_breaker;
 pub mod delta;
+pub mod prefix_lock;
 pub use circuit_breaker::{compute_state_hash, record_and_check_loop, LoopAlert};
 pub use delta::{apply_delta, BriefSnapshot, SectionSnapshot};
 
@@ -549,7 +550,7 @@ pub fn render_markdown(b: &Brief) -> String {
     let mut out = format!("# Brief: {}\n", b.task);
     let s = &b.stats;
     out.push_str(&format!(
-        "> scout · {} tokens (raw {}, budget {}) · {}\n",
+        "> rekh · {} tokens (raw {}, budget {}) · {}\n",
         s.packed_tokens,
         s.raw_tokens,
         s.budget,
@@ -606,7 +607,7 @@ pub fn render_markdown_stable(b: &Brief) -> String {
     let mut out = format!("# Brief: {}\n", b.task);
     let s = &b.stats;
     out.push_str(&format!(
-        "> scout · {} tokens (raw {}, budget {})\n",
+        "> rekh · {} tokens (raw {}, budget {})\n",
         s.packed_tokens, s.raw_tokens, s.budget
     ));
     for section in &b.sections {
@@ -1081,7 +1082,7 @@ mod tests {
         assert!(!compact.contains("# Brief:"));
         assert!(!compact.contains("## "));
         assert!(!compact.contains("```"));
-        assert!(!compact.contains("> scout"));
+        assert!(!compact.contains("> rekh"));
 
         // Short section labels
         assert!(compact.contains("[workspace]"));

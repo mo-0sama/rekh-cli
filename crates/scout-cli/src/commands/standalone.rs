@@ -588,23 +588,35 @@ pub fn execute_audit_licenses(root: &Path, args: &AuditLicensesArgs) -> Result<S
         out.push_str(
             "✅ **Zero license policy violations found.** All audited dependencies pass.\n",
         );
-    } else {
-        out.push_str("⚠️ **Policy Violations Found:**\n\n");
-        out.push_str("| Package | Version | License | Lockfile |\n");
-        out.push_str("| :--- | :--- | :--- | :--- |\n");
-        for (pkg, ver, lic, source) in &violations {
-            out.push_str(&format!(
-                "| `{}` | {} | **{}** | `{}` |\n",
-                pkg,
-                ver,
-                lic,
-                source.file_name().unwrap_or_default().to_string_lossy()
-            ));
-        }
+        return Ok(out);
     }
 
-    let packed = scout_pack::compress::compress(&out, args.budget);
-    Ok(packed.text)
+    // Rows are individually meaningful, so truncate to the budget instead of letting the
+    // log compressor cluster them into templates.
+    out.push_str("⚠️ **Policy Violations Found:**\n\n");
+    out.push_str("| Package | Version | License | Lockfile |\n");
+    out.push_str("| :--- | :--- | :--- | :--- |\n");
+    let mut used = scout_pack::tokens::count(&out);
+    for (i, (pkg, ver, lic, source)) in violations.iter().enumerate() {
+        let row = format!(
+            "| `{}` | {} | **{}** | `{}` |\n",
+            pkg,
+            ver,
+            lic,
+            source.file_name().unwrap_or_default().to_string_lossy()
+        );
+        let cost = scout_pack::tokens::count(&row);
+        if used + cost > args.budget {
+            out.push_str(&format!(
+                "| ... | {} more violations elided | | |\n",
+                violations.len() - i
+            ));
+            break;
+        }
+        used += cost;
+        out.push_str(&row);
+    }
+    Ok(out)
 }
 
 type DepRow = (String, String, String, PathBuf);
@@ -769,7 +781,8 @@ fn parse_pnpm_lock(path: &Path, out: &mut Vec<DepRow>) {
 fn parse_csproj_packages(root: &Path, out: &mut Vec<DepRow>) {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let re = RE.get_or_init(|| {
-        Regex::new(r#"<PackageReference\s+[^>]*?Include="([^"]+)"[^>]*?Version="([^"]+)""#).unwrap()
+        Regex::new(r#"<PackageReference\s+[^>]*?Include="([^"]+)"[^>]*?Version="([^"]+)""#)
+            .expect("valid regex literal")
     });
     let nuget_root = std::env::var_os("NUGET_PACKAGES")
         .map(PathBuf::from)
