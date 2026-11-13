@@ -157,7 +157,7 @@ impl<'a> Drop for GitBisectGuard<'a> {
     }
 }
 
-/// Main entry point adhering to PROJECT.md interface contract.
+/// Main entry point adhering to ARCHITECTURE.md interface contract.
 pub fn execute_bisect(test_name: &str, good_rev: &str) -> Result<BisectReport> {
     let opts = BisectOptions {
         good_rev: good_rev.to_string(),

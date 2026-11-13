@@ -16,7 +16,7 @@ pub struct FoldedScopeResult {
     pub folded_lines_count: usize,
 }
 
-/// Folded view output adhering to PROJECT.md interface contract.
+/// Folded view output adhering to ARCHITECTURE.md interface contract.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FoldedView {
     pub folded_text: String,

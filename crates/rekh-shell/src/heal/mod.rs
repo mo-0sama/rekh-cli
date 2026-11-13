@@ -81,7 +81,7 @@ pub enum SuggestionApplicability {
     Unspecified,
 }
 
-/// Closed-loop deterministic auto-healer entry point adhering to PROJECT.md interface contract.
+/// Closed-loop deterministic auto-healer entry point adhering to ARCHITECTURE.md interface contract.
 pub fn execute_heal(req: HealRequest) -> Result<HealReport> {
     let current_dir = std::env::current_dir().context("Getting current directory")?;
     let db_path = rekh_core::paths::db_path(&current_dir);

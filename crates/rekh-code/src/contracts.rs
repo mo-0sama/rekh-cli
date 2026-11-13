@@ -212,7 +212,7 @@ pub fn synthesize_symbolic_contract_from_node(
     })
 }
 
-/// Interface contract for PROJECT.md: contracts::synthesize_symbolic_contract(ast_node: Node) -> SymbolicContract
+/// Interface contract for ARCHITECTURE.md: contracts::synthesize_symbolic_contract(ast_node: Node) -> SymbolicContract
 pub fn synthesize_symbolic_contract(ast_node: Node) -> SymbolicContract {
     // If no bytes available directly, build placeholder
     let line_start = ast_node.start_position().row + 1;

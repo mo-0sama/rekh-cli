@@ -119,7 +119,7 @@ impl TraceRunner {
     }
 }
 
-/// Convenience entry point adhering to PROJECT.md interface contract.
+/// Convenience entry point adhering to ARCHITECTURE.md interface contract.
 pub fn execute_trace(symbol: &str, filter: &str) -> Result<TraceTimeline> {
     let opts = TraceOptions::default();
     TraceRunner::run_trace(symbol, filter, &opts)
