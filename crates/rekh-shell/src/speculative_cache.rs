@@ -45,7 +45,7 @@ fn collect_source_files(base: &Path, current: &Path, out: &mut Vec<PathBuf>) {
         let name = entry.file_name().to_string_lossy().to_string();
 
         if name == ".git"
-            || name == ".rekh"
+            || name == ".scout"
             || name == ".rekh"
             || name == "target"
             || name == "node_modules"

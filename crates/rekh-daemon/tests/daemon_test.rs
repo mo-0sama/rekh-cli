@@ -52,9 +52,9 @@ fn test_daemon_server_and_client_roundtrip() {
 
     // Wait for daemon socket to be ready
     let mut client = None;
-    // Starting the file watcher can take over a second on some volumes, so allow 10s and report
-    // a failed `run()` instead of timing out silently.
-    for _ in 0..500 {
+    // Starting the file watcher can take several seconds on some volumes (e.g. macOS FSEvents),
+    // so allow 30s and report a failed `run()` instead of timing out silently.
+    for _ in 0..1500 {
         if let Some(c) = DaemonClient::connect(&root, Duration::from_millis(50)) {
             client = Some(c);
             break;
@@ -64,7 +64,7 @@ fn test_daemon_server_and_client_roundtrip() {
         }
         thread::sleep(Duration::from_millis(20));
     }
-    let client = client.expect("daemon client should connect within 10s");
+    let client = client.expect("daemon client should connect within 30s");
 
     // Ping
     assert!(client.ping().unwrap());

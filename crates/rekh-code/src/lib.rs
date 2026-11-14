@@ -115,9 +115,9 @@ pub use unused::{find_unused_symbols, UnusedReport, UnusedSymbol};
 
 use anyhow::Result;
 use rayon::prelude::*;
-use rusqlite::params;
 use rekh_core::Lang;
 use rekh_store::Store;
+use rusqlite::params;
 use std::collections::HashSet;
 use std::path::Path;
 use std::str::FromStr;

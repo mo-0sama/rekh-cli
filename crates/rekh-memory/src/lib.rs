@@ -5,9 +5,9 @@ pub use runbooks::{
 };
 
 use anyhow::Result;
-use rusqlite::{params, Connection};
 use rekh_pack::simhash::{distance, simhash};
 use rekh_pack::tokens::count as count_tokens;
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs;

@@ -1,7 +1,5 @@
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
-use rustyline::error::ReadlineError;
-use rustyline::DefaultEditor;
 use rekh_brief::{
     apply_delta, assemble, render_compact, render_markdown, run_section, workspace_section,
     BriefSnapshot,
@@ -9,6 +7,8 @@ use rekh_brief::{
 use rekh_daemon::EngineService;
 use rekh_shell::{execute, ExecOptions, RunReport};
 use rekh_store::Store;
+use rustyline::error::ReadlineError;
+use rustyline::DefaultEditor;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

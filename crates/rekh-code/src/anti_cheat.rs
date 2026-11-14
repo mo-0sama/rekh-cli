@@ -6,10 +6,10 @@
 //! false-positive rate low.
 
 use anyhow::{Context, Result};
-use rusqlite::{params, OptionalExtension};
 use rekh_core::research::{AuditViolationKind, WorkAuditReport};
 use rekh_core::Lang;
 use rekh_store::Store;
+use rusqlite::{params, OptionalExtension};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;

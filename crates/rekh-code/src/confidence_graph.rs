@@ -26,8 +26,8 @@
 use crate::graph::RefGraph;
 use crate::louvain::{detect_louvain, WeightedEdge};
 use anyhow::Result;
-use rusqlite::{params, Connection};
 use rekh_core::EdgeConfidenceTier;
+use rusqlite::{params, Connection};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A definition row from the `symbols` table.

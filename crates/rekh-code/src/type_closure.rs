@@ -3,8 +3,8 @@
 //! capped at a token budget cap (default 25% of brief budget).
 
 use anyhow::Result;
-use rusqlite::Connection;
 use rekh_core::Lang;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::fs;

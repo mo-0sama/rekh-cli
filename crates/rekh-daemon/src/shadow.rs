@@ -69,7 +69,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path, primary_root: &Path) {
         let p = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if name == ".git"
-            || name == ".rekh"
+            || name == ".scout"
             || name == ".rekh"
             || name == "target"
             || name == "node_modules"

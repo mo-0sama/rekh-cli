@@ -6,9 +6,9 @@
 
 use anyhow::Result;
 use ignore::WalkBuilder;
-use rusqlite::params;
 use rekh_core::Lang;
 use rekh_store::Store;
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -145,7 +145,7 @@ impl Index {
                     if entry.file_type().is_some_and(|ft| ft.is_dir()) {
                         let name = entry.file_name().to_str().unwrap_or("");
                         if name == ".git"
-                            || name == ".rekh"
+                            || name == ".scout"
                             || name == ".rekh"
                             || name == ".agents"
                             || name == "target"

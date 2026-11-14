@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
-use rusqlite::Connection;
 use rekh_core::{Item, Lang, Provenance, Section};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;

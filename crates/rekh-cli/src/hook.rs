@@ -94,7 +94,7 @@ pub fn rewrite_command(command: &str, budget: usize) -> Option<String> {
     let tokens: Vec<&str> = rest.split_whitespace().collect();
     let first = *tokens.first()?;
 
-    if first == "rekh" || first == "rekh" {
+    if first == "rekh" || first == "scout" {
         return None;
     }
 

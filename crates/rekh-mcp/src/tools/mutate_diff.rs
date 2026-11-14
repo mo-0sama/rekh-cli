@@ -32,13 +32,8 @@ impl McpServer {
 
         rekh_daemon::get_service(&self.root).refresh()?;
         let store = Store::open(&self.root)?;
-        let out = rekh_shell::workflows::run_mutate_diff(
-            &store,
-            &self.root,
-            &base,
-            max_mutants,
-            budget,
-        )?;
+        let out =
+            rekh_shell::workflows::run_mutate_diff(&store, &self.root, &base, max_mutants, budget)?;
         let mut lines = vec![format!(
             "## Mutation score {:.0}% ({} killed, {} survived, {} timed out, {} uncompilable; {} evaluated, run {})",
             out.report.mutation_score_pct,

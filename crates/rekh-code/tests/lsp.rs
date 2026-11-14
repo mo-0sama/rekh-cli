@@ -2,9 +2,9 @@
 //! They need `python3` and a Unix shell; they skip themselves when python3 is missing.
 #![cfg(all(feature = "lsp", unix))]
 
-use rusqlite::Connection;
 use rekh_code::impact::analyze_impact;
 use rekh_code::lsp::{references_for, refine_direct_callers_with};
+use rusqlite::Connection;
 use std::fs;
 use std::path::Path;
 use std::process::Command;

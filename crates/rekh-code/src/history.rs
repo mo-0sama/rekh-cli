@@ -1,8 +1,8 @@
 //! Per-symbol git history: the commits that touched a symbol's line range, with a short hunk each.
 
 use anyhow::{bail, Context, Result};
-use rusqlite::{params, Connection};
 use rekh_core::{Item, Provenance, Section};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::Command;

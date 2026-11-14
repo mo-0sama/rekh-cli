@@ -1,6 +1,6 @@
-use rusqlite::Connection;
 use rekh_store::migrations::*;
 use rekh_store::Store;
+use rusqlite::Connection;
 use tempfile::tempdir;
 
 #[test]

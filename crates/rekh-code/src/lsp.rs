@@ -14,8 +14,8 @@
 
 use crate::impact::{blast_grade, DependentItem, ImpactReport};
 use anyhow::{anyhow, bail, Context, Result};
-use rusqlite::{params, Connection};
 use rekh_core::Lang;
+use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};

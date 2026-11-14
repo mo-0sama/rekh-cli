@@ -1068,10 +1068,8 @@ fn test_markov_handle_inlining_decision_and_budget() {
 
     let make_brief = |h: Option<String>| {
         let mut sec = rekh_core::Section::new("$ cargo build · exit 101", false);
-        sec.items.push(rekh_core::Item::new(
-            "error[E0425]: cannot find value",
-            1.0,
-        ));
+        sec.items
+            .push(rekh_core::Item::new("error[E0425]: cannot find value", 1.0));
         sec.handle = h;
         sec.elided = 3;
         rekh_brief::assemble("fix build", vec![sec], 500, 2000, 10)

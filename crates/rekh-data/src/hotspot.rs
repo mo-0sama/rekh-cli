@@ -5,9 +5,9 @@
 
 use anyhow::{anyhow, Result};
 use ignore::WalkBuilder;
-use rusqlite::Connection;
 use rekh_core::Lang;
 use rekh_store::migrations::GitCochangeEdgeRecord;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;

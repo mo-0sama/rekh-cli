@@ -8,9 +8,9 @@
 use crate::extract_symbols;
 use anyhow::{anyhow, bail, Result};
 use regex::Regex;
-use rusqlite::{params, OptionalExtension};
 use rekh_core::Lang;
 use rekh_store::Store;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};

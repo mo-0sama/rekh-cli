@@ -1,6 +1,6 @@
 use anyhow::Result;
-use rusqlite::params;
 use rekh_store::Store;
+use rusqlite::params;
 use serde::Serialize;
 use std::path::Path;
 

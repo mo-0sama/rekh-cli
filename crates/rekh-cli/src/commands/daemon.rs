@@ -28,10 +28,9 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
 
                 let wait_start = Instant::now();
                 while wait_start.elapsed() < Duration::from_secs(2) {
-                    if let Some(client) = rekh_daemon::client::DaemonClient::connect(
-                        &root,
-                        Duration::from_millis(50),
-                    ) {
+                    if let Some(client) =
+                        rekh_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50))
+                    {
                         if client.ping().unwrap_or(false) {
                             break;
                         }

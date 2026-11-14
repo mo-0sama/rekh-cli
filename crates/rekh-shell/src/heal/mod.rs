@@ -11,11 +11,11 @@
 //! Guaranteed monotonic error reduction and crash-safe byte-for-byte rollback via `WorkspaceRollbackGuard`.
 
 use anyhow::{Context, Result};
-use rusqlite::Connection;
 use rekh_core::heal::{AppliedFix, DiagnosticChannel, HealReport, HealRequest, HealStrategy};
 use rekh_core::{Diagnostic, Severity};
 use rekh_store::snapshot::WorkspaceRollbackGuard;
 use rekh_store::Store;
+use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};

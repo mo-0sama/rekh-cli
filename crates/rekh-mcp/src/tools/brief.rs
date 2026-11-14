@@ -57,13 +57,9 @@ impl McpServer {
             sections.push(run_section(&report));
         }
 
-        if let Some(shape_sec) = rekh_code::build_type_shapes_section(
-            store.conn(),
-            &self.root,
-            &sections,
-            depth,
-            budget,
-        ) {
+        if let Some(shape_sec) =
+            rekh_code::build_type_shapes_section(store.conn(), &self.root, &sections, depth, budget)
+        {
             raw += rekh_pack::tokens::count(&shape_sec.items[0].text);
             sections.push(shape_sec);
         }

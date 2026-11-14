@@ -5,8 +5,8 @@
 
 use anyhow::Result;
 use ignore::WalkBuilder;
-use rusqlite::Connection;
 use rekh_core::Lang;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;

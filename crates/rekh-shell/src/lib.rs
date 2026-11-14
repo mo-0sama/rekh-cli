@@ -40,9 +40,9 @@ pub use trace_runner::{execute_trace, trace_failing_test, TraceOptions, TraceRun
 pub use tx::{execute_tx, execute_tx_in};
 
 use anyhow::Result;
-use rusqlite::OptionalExtension;
 use rekh_core::Diagnostic;
 use rekh_store::Store;
+use rusqlite::OptionalExtension;
 use std::path::PathBuf;
 use std::time::Duration;
 use xxhash_rust::xxh3::xxh3_64;

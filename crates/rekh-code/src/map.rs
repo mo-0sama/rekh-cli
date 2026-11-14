@@ -1,7 +1,7 @@
 use crate::graph::RefGraph;
 use anyhow::Result;
-use rusqlite::Connection;
 use rekh_pack::tokens;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

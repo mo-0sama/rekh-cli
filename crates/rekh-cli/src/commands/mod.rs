@@ -460,8 +460,7 @@ pub fn run_hotspot(root: &Path, args: &HotspotArgs) -> Result<String> {
     let hotspots = rekh_data::hotspot::compute_hotspots(root, args.limit)?;
     let report = rekh_data::hotspot::HotspotReport {
         top_hotspots: hotspots,
-        coupling_alerts: rekh_data::hotspot::working_tree_coupling_alerts(root)
-            .unwrap_or_default(),
+        coupling_alerts: rekh_data::hotspot::working_tree_coupling_alerts(root).unwrap_or_default(),
     };
     Ok(report.render(args.budget))
 }

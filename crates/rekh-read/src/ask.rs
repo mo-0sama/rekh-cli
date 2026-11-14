@@ -6,10 +6,10 @@
 
 use anyhow::Result;
 use regex::Regex;
-use rusqlite::{params, Connection};
 use rekh_core::text::normalize_arabic;
 use rekh_pack::tokens::count;
 use rekh_store::Store;
+use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::path::Path;
 use std::sync::OnceLock;

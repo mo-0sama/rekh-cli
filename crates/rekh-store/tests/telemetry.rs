@@ -1,5 +1,5 @@
-use rusqlite::Connection;
 use rekh_store::Store;
+use rusqlite::Connection;
 
 /// One test, run sequentially: it sets `REKH_STORE`, which is process-global.
 #[test]

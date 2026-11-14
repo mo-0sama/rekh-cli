@@ -175,8 +175,7 @@ pub fn run_recipe_or_route_with_index_budget(
             if let Some(ref s) = fallback_ctx.store {
                 if let Ok(graph) = rekh_code::RefGraph::build(s.conn()) {
                     let map_budget = (budget / 4).max(150);
-                    if let Ok(map) = rekh_code::build_repo_map(s.conn(), &graph, map_budget, None)
-                    {
+                    if let Ok(map) = rekh_code::build_repo_map(s.conn(), &graph, map_budget, None) {
                         let sec_item = Item::new(map.text, 1.0);
                         let sec_toks =
                             rekh_pack::tokens::count(&rekh_brief::render_item(&sec_item));

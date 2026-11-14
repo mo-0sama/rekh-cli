@@ -1,7 +1,7 @@
 use anyhow::{anyhow, bail, Result};
+use rekh_store::Store;
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderValue, IF_MODIFIED_SINCE, IF_NONE_MATCH, USER_AGENT};
-use rekh_store::Store;
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::Mutex;
