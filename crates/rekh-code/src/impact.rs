@@ -52,7 +52,7 @@ pub(crate) fn blast_grade(total_impact: usize) -> &'static str {
 /// server is missing, slow, or fails, this is exactly [`analyze_impact`].
 pub fn analyze_impact_precise(
     conn: &Connection,
-    _root: &std::path::Path,
+    #[allow(unused_variables)] root: &std::path::Path,
     target: &str,
     max_depth: usize,
     min_confidence: f64,
