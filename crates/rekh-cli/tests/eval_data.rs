@@ -213,6 +213,33 @@ fn data_read_benchmark() {
         &|t| t.contains("status: string") && t.contains("latency_ms"),
     ));
 
+    // 9. session handoff: long transcript with noise and repeated error
+    let store = rekh_store::Store::open(r).unwrap();
+    let mut transcript_raw = String::new();
+    for i in 0..60 {
+        transcript_raw.push_str(&format!(
+            "{{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{{\"command\":\"cargo build --bin service\"}}}}\n\
+             {{\"type\":\"tool_result\",\"is_error\":true,\"content\":\"error[E0425]: cannot find value 'CRITICAL_ROOT_CAUSE' in this scope (iter {i})\"}}\n\
+             {{\"type\":\"assistant\",\"message\":{{\"content\":\"Investigating service error {i}\"}}}}\n"
+        ));
+    }
+    let handoff_opts = rekh_read::handoff::HandoffOptions {
+        session: "eval-handoff-sess",
+        goal: Some("Fix critical service compilation"),
+        transcript: Some(&transcript_raw),
+        since: None,
+        budget: 400,
+    };
+    let handoff = rekh_read::handoff::build_handoff(r, &store, &handoff_opts).unwrap();
+    cases.push(case(
+        "session transcript handoff",
+        &transcript_raw,
+        400,
+        handoff.tokens,
+        &handoff.markdown,
+        &|t| t.contains("CRITICAL_ROOT_CAUSE") && t.contains("×60"),
+    ));
+
     println!("\n| case | raw tokens | rekh tokens | reduction | key fact kept | old line compressor keeps it |\n|---|---:|---:|---:|---|---|");
     let mut reductions = Vec::new();
     for c in &cases {

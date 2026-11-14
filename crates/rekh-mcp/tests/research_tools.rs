@@ -90,7 +90,7 @@ fn tools_list_has_42_tools_including_the_six_research_tools() {
     let server = McpServer::new(std::env::temp_dir());
     let result = request(&server, "tools/list", json!({}));
     let tools = result["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 42);
+    assert_eq!(tools.len(), 43);
     let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     let mut unique = names.clone();
     unique.sort_unstable();

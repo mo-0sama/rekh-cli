@@ -8,9 +8,12 @@ pub mod api;
 pub mod ask;
 pub mod changes;
 pub mod docs;
+pub mod handoff;
 pub mod lock;
 pub mod logs;
 pub mod schema;
+
+pub use handoff::{build_handoff, last_handoff, Handoff, HandoffOptions, HandoffSection};
 
 use anyhow::{anyhow, Context, Result};
 use rekh_core::Lang;

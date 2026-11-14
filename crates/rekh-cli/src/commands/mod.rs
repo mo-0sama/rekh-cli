@@ -26,6 +26,7 @@ pub mod eval;
 pub mod expand;
 pub mod gain;
 pub mod graph;
+pub mod handoff;
 pub mod history;
 pub mod hook;
 pub mod impact;

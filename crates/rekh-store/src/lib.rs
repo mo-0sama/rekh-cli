@@ -17,7 +17,7 @@ pub mod snapshot;
 
 pub use migrations::{
     apply_migrations, FixRunbookRecord, GitCochangeEdgeRecord, PolyglotBridgeRecord,
-    SessionTurnStateRecord, TARGET_USER_VERSION,
+    SessionHandoffRecord, SessionTurnStateRecord, TARGET_USER_VERSION,
 };
 pub use snapshot::{SnapshotMode, WorkspaceRollbackGuard, DEFAULT_DISK_SPILL_THRESHOLD};
 
@@ -499,6 +499,52 @@ impl Store {
             params![session_id, brief_data, now()],
         )?;
         Ok(())
+    }
+
+    pub fn save_session_handoff(&self, record: &SessionHandoffRecord) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO session_handoffs (
+                 session_id, created_at_ms, budget, markdown, transcript_handle, stats_json
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(session_id) DO UPDATE SET
+                 created_at_ms = excluded.created_at_ms,
+                 budget = excluded.budget,
+                 markdown = excluded.markdown,
+                 transcript_handle = excluded.transcript_handle,
+                 stats_json = excluded.stats_json",
+            params![
+                record.session_id,
+                record.created_at_ms,
+                record.budget as i64,
+                record.markdown,
+                record.transcript_handle,
+                record.stats_json,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_session_handoff(&self, session_id: &str) -> Result<Option<SessionHandoffRecord>> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT session_id, created_at_ms, budget, markdown, transcript_handle, stats_json
+                 FROM session_handoffs
+                 WHERE session_id = ?1",
+                params![session_id],
+                |r| {
+                    Ok(SessionHandoffRecord {
+                        session_id: r.get(0)?,
+                        created_at_ms: r.get(1)?,
+                        budget: r.get::<_, i64>(2)? as usize,
+                        markdown: r.get(3)?,
+                        transcript_handle: r.get(4)?,
+                        stats_json: r.get(5)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
     }
 
     pub fn record_handle_emit(

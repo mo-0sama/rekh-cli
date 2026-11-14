@@ -13,6 +13,7 @@ pub(crate) mod edit;
 pub(crate) mod expand;
 pub(crate) mod fuzz_smoke;
 pub(crate) mod graph;
+pub(crate) mod handoff;
 pub(crate) mod heal;
 pub(crate) mod history;
 pub(crate) mod hotspot;

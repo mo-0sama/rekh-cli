@@ -264,6 +264,27 @@ pub(crate) enum Cmd {
         #[arg(long)]
         session: Option<String>,
     },
+    /// Compress session state, errors, changes, and transcripts into a concise handoff brief.
+    Handoff {
+        /// Session identifier (falls back to REKH_SESSION environment variable).
+        #[arg(long)]
+        session: Option<String>,
+        /// Transcript file or '-' for stdin.
+        #[arg(long)]
+        transcript: Option<String>,
+        /// High-level goal or task description.
+        #[arg(long)]
+        goal: Option<String>,
+        /// Git revision to compare changes against.
+        #[arg(long)]
+        since: Option<String>,
+        /// Token budget cap.
+        #[arg(long)]
+        budget: Option<usize>,
+        /// Retrieve the most recently saved handoff for this session.
+        #[arg(long)]
+        last: bool,
+    },
     /// Interactive REPL with auto-session persistence, command routing, and delta briefs.
     Repl {
         #[arg(long)]

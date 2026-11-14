@@ -36,10 +36,11 @@ fn test_mcp_in_memory_flow() {
         .expect("must respond to tools/list");
     let result = resp.result.expect("result must be present");
     let tools = result["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 42);
+    assert_eq!(tools.len(), 43);
 
     let tool_names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert!(tool_names.contains(&"rekh_edit"));
+    assert!(tool_names.contains(&"rekh_handoff"));
     assert!(tool_names.contains(&"rekh_search"));
     assert!(tool_names.contains(&"rekh_api"));
     assert!(tool_names.contains(&"rekh_map"));
@@ -163,7 +164,7 @@ fn test_mcp_spawn_stdio_flow() {
     let resp: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(resp["id"], 2);
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 42);
+    assert_eq!(tools.len(), 43);
 
     // 3. Send tools/call rekh_search
     let call_msg = json!({

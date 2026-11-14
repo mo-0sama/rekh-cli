@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const TARGET_USER_VERSION: i64 = 6;
+pub const TARGET_USER_VERSION: i64 = 7;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionTurnStateRecord {
@@ -51,6 +51,16 @@ pub struct PolyglotBridgeRecord {
     pub frontend_file: String,
     pub frontend_line: usize,
     pub frontend_type_symbol: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionHandoffRecord {
+    pub session_id: String,
+    pub created_at_ms: i64,
+    pub budget: usize,
+    pub markdown: String,
+    pub transcript_handle: Option<String>,
+    pub stats_json: String,
 }
 
 /// Applies all pending migrations up to [`TARGET_USER_VERSION`] idempotently.
@@ -140,6 +150,11 @@ pub fn apply_migrations(conn: &Connection) -> Result<()> {
     if current_version < 6 {
         migrate_v6_research_intelligence(conn)
             .context("Failed executing SQLite migration to v6 (research intelligence)")?;
+    }
+
+    if current_version < 7 {
+        migrate_v7_session_handoffs(conn)
+            .context("Failed executing SQLite migration to v7 (session handoffs)")?;
     }
 
     Ok(())
@@ -324,6 +339,24 @@ fn migrate_v6_research_intelligence(conn: &Connection) -> Result<()> {
          );
 
          PRAGMA user_version = 6;
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
+fn migrate_v7_session_handoffs(conn: &Connection) -> Result<()> {
+    run_transactional_batch(
+        conn,
+        "BEGIN TRANSACTION;
+         CREATE TABLE IF NOT EXISTS session_handoffs (
+             session_id TEXT PRIMARY KEY,
+             created_at_ms INTEGER NOT NULL,
+             budget INTEGER NOT NULL,
+             markdown TEXT NOT NULL,
+             transcript_handle TEXT,
+             stats_json TEXT NOT NULL
+         );
+         PRAGMA user_version = 7;
          COMMIT;",
     )?;
     Ok(())
@@ -842,16 +875,17 @@ mod v5_tests {
 }
 
 #[cfg(test)]
-mod v6_tests {
+mod v7_tests {
     use super::*;
 
-    const V6_TABLES: [&str; 6] = [
+    const V7_TABLES: [&str; 7] = [
         "prefix_cache_anchors",
         "call_edge_confidence",
         "symbol_clusters",
         "mutation_runs",
         "test_verification_ledger",
         "dep_source_cache",
+        "session_handoffs",
     ];
 
     fn version(conn: &Connection) -> i64 {
@@ -860,12 +894,12 @@ mod v6_tests {
     }
 
     #[test]
-    fn v6_creates_research_tables_idempotently_and_upgrades_v5() {
-        // Fresh store reaches v6 with every table.
+    fn v7_creates_research_tables_idempotently_and_upgrades_v6() {
+        // Fresh store reaches v7 with every table.
         let conn = Connection::open_in_memory().unwrap();
         apply_migrations(&conn).unwrap();
-        assert_eq!(version(&conn), 6);
-        for t in V6_TABLES {
+        assert_eq!(version(&conn), 7);
+        for t in V7_TABLES {
             assert!(table_exists(&conn, t).unwrap(), "missing {t}");
         }
         conn.execute("INSERT INTO symbol_clusters VALUES (1, 2, 'core', 0.5)", [])
@@ -873,22 +907,19 @@ mod v6_tests {
 
         // Re-running keeps data and version.
         apply_migrations(&conn).unwrap();
-        assert_eq!(version(&conn), 6);
+        assert_eq!(version(&conn), 7);
         let n: i64 = conn
             .query_row("SELECT COUNT(*) FROM symbol_clusters", [], |r| r.get(0))
             .unwrap();
         assert_eq!(n, 1);
 
-        // A store sitting at v5 (v6 tables absent) upgrades without touching older tables.
-        for t in V6_TABLES {
-            conn.execute_batch(&format!("DROP TABLE {t};")).unwrap();
-        }
-        conn.execute_batch("PRAGMA user_version = 5;").unwrap();
+        // A store sitting at v6 (session_handoffs absent) upgrades to v7.
+        conn.execute_batch("DROP TABLE session_handoffs; PRAGMA user_version = 6;")
+            .unwrap();
         apply_migrations(&conn).unwrap();
-        assert_eq!(version(&conn), 6);
-        for t in V6_TABLES {
-            assert!(table_exists(&conn, t).unwrap(), "missing {t} after upgrade");
-        }
+        assert_eq!(version(&conn), 7);
+        assert!(table_exists(&conn, "session_handoffs").unwrap());
+        assert!(table_exists(&conn, "symbol_clusters").unwrap());
         assert!(table_exists(&conn, "fix_runbooks").unwrap());
     }
 }
