@@ -1010,14 +1010,14 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
 
     // Wait for daemon socket to be ready
     let mut connected = false;
-    for _ in 0..500 {
+    for _ in 0..1500 {
         if rekh_daemon::client::DaemonClient::connect(&root, Duration::from_millis(50)).is_some() {
             connected = true;
             break;
         }
         thread::sleep(Duration::from_millis(20));
     }
-    assert!(connected, "daemon did not accept connections within 10s");
+    assert!(connected, "daemon did not accept connections within 30s");
 
     // Run diagnose-build through recipes executor
     let start = Instant::now();

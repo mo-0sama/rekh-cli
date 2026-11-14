@@ -32,6 +32,7 @@ pub mod skeleton;
 pub mod slice;
 pub mod spectrum;
 pub mod subproject;
+pub mod symbol_edit;
 pub mod symbols;
 pub mod test_gen;
 pub mod tokens;
@@ -103,6 +104,7 @@ pub use slice::{
     CallerSlice, SliceResult,
 };
 pub use subproject::{detect_subprojects, matches_scope, resolve_scope, SubProject};
+pub use symbol_edit::{plan_symbol_edit, EditOp, SymbolEditPlan, SymbolEditRequest};
 pub use symbols::{extract_symbols, FileAnalysis, Reference, Symbol};
 pub use test_gen::{generate_tests, BoundaryCase, TestGenResult};
 pub use tokens::leaf_tokens;

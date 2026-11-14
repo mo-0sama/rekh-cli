@@ -115,7 +115,11 @@ pub fn compute_modified_line_ranges(original: &str, patched: &str) -> Vec<(usize
     }
 
     if prefix >= orig_suffix {
-        Vec::new()
+        if patched_lines.len() > orig_lines.len() {
+            vec![(prefix.max(1), prefix.max(1))]
+        } else {
+            Vec::new()
+        }
     } else {
         vec![(prefix + 1, orig_suffix)]
     }
@@ -264,7 +268,8 @@ pub fn validate_ast_diff(
             // Outside hunk range: must exist with exact same kind + name
             let matching_patched = patched_siblings
                 .iter()
-                .find(|p| p.kind == orig_node.kind && p.name == orig_node.name);
+                .filter(|p| p.kind == orig_node.kind && p.name == orig_node.name)
+                .min_by_key(|p| (p.start_line as isize - orig_node.start_line as isize).abs());
 
             match matching_patched {
                 None => {
