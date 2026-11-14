@@ -211,6 +211,27 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
         fix: None,
     });
 
+    // 8. MCP schema tokens
+    let calc_tokens = |p: rekh_mcp::profiles::Profile| -> usize {
+        let s = rekh_mcp::McpServer::with_profile(root.to_path_buf(), p, Vec::new()).unwrap();
+        let tools_json =
+            serde_json::to_string(&serde_json::json!({ "tools": s.list_tools() })).unwrap();
+        rekh_pack::tokens::count(&tools_json)
+    };
+    let core_tokens = calc_tokens(rekh_mcp::profiles::Profile::Core);
+    let debug_tokens = calc_tokens(rekh_mcp::profiles::Profile::Debug);
+    let refactor_tokens = calc_tokens(rekh_mcp::profiles::Profile::Refactor);
+    let full_tokens = calc_tokens(rekh_mcp::profiles::Profile::Full);
+
+    checks.push(DoctorCheck {
+        name: "mcp_schema_tokens".into(),
+        ok: true,
+        message: format!(
+            "core={core_tokens} debug={debug_tokens} refactor={refactor_tokens} full={full_tokens}"
+        ),
+        fix: None,
+    });
+
     let all_ok = checks.iter().all(|c| c.ok);
     let report = DoctorReport { ok: all_ok, checks };
 
@@ -219,10 +240,15 @@ pub(crate) fn run_doctor(root: &Path, json: bool) -> Result<ExitCode> {
     } else {
         println!("rekh Doctor:");
         for c in &report.checks {
-            if c.ok {
-                println!("  [✓] {}: {}", c.name, c.message);
+            let display_name = if c.name == "mcp_schema_tokens" {
+                "mcp schema tokens"
             } else {
-                println!("  [✗] {}: {}", c.name, c.message);
+                &c.name
+            };
+            if c.ok {
+                println!("  [✓] {display_name}: {}", c.message);
+            } else {
+                println!("  [✗] {display_name}: {}", c.message);
                 if let Some(ref fix) = c.fix {
                     println!("      Fix: {fix}");
                 }

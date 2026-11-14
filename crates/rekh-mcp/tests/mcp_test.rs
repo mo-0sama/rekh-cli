@@ -115,12 +115,18 @@ fn test_mcp_spawn_stdio_flow() {
     let root = find_root(&cwd);
 
     // Always build: a leftover binary from an older source tree would silently test stale code.
-    let rekh_bin = root.join("engine/target/debug/rekh");
-    let status = Command::new("cargo")
+    let target_dir = std::env::var("CARGO_TARGET_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| root.join("engine/target"));
+    let rekh_bin = target_dir.join("debug/rekh");
+    let mut build_cmd = Command::new("cargo");
+    build_cmd
         .args(["build", "-q", "-p", "rekh-cli"])
-        .current_dir(root.join("engine"))
-        .status()
-        .expect("cargo build failed");
+        .current_dir(root.join("engine"));
+    if let Ok(td) = std::env::var("CARGO_TARGET_DIR") {
+        build_cmd.env("CARGO_TARGET_DIR", td);
+    }
+    let status = build_cmd.status().expect("cargo build failed");
     assert!(status.success());
 
     let mut child = Command::new(&rekh_bin)

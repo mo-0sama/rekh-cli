@@ -32,15 +32,95 @@ pub struct JsonRpcResponse {
     pub error: Option<Value>,
 }
 
+pub mod profiles;
 mod tools;
 
+use profiles::Profile;
+use std::collections::HashSet;
+
+#[derive(Debug)]
 pub struct McpServer {
     root: PathBuf,
+    profile: Profile,
+    extra_tools: Vec<String>,
 }
 
 impl McpServer {
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
+        Self {
+            root,
+            profile: Profile::Full,
+            extra_tools: Vec::new(),
+        }
+    }
+
+    pub fn with_profile(root: PathBuf, profile: Profile, extra_tools: Vec<String>) -> Result<Self> {
+        let all_names: HashSet<&str> = Self::all_tool_names().into_iter().collect();
+        let mut unknown = Vec::new();
+        for t in &extra_tools {
+            if !all_names.contains(t.as_str()) {
+                unknown.push(t.clone());
+            }
+        }
+        if !unknown.is_empty() {
+            return Err(anyhow!("unknown extra tool(s): {}", unknown.join(", ")));
+        }
+
+        Ok(Self {
+            root,
+            profile,
+            extra_tools,
+        })
+    }
+
+    pub fn all_tool_names() -> Vec<&'static str> {
+        vec![
+            "rekh_search",
+            "rekh_map",
+            "rekh_run",
+            "rekh_brief",
+            "rekh_expand",
+            "rekh_web_search",
+            "rekh_web_fetch",
+            "rekh_recall",
+            "rekh_remember",
+            "rekh_slice",
+            "rekh_impact",
+            "rekh_graph",
+            "rekh_patch",
+            "rekh_contracts",
+            "rekh_merge",
+            "rekh_read",
+            "rekh_changes",
+            "rekh_ask",
+            "rekh_data",
+            "rekh_outline",
+            "rekh_history",
+            "rekh_api",
+            "rekh_tx",
+            "rekh_heal",
+            "rekh_trace",
+            "rekh_bisect",
+            "rekh_test_gen",
+            "rekh_fuzz_smoke",
+            "rekh_morph",
+            "rekh_mimic",
+            "rekh_mock_gen",
+            "rekh_quality",
+            "rekh_hotspot",
+            "rekh_vision",
+            "rekh_db_env",
+            "rekh_prefix_brief",
+            "rekh_clusters",
+            "rekh_mutate_diff",
+            "rekh_localize",
+            "rekh_audit_work",
+            "rekh_dep_inspect",
+            "rekh_edit",
+            "rekh_handoff",
+            "rekh_tools",
+            "rekh_call",
+        ]
     }
 
     pub fn run_stdio(&self) -> Result<()> {
@@ -158,7 +238,7 @@ impl McpServer {
         }
     }
 
-    pub fn list_tools(&self) -> Vec<Value> {
+    pub fn all_tools() -> Vec<Value> {
         vec![
             tools::search::schema(),
             tools::map::schema(),
@@ -206,6 +286,35 @@ impl McpServer {
         ]
     }
 
+    pub fn list_tools(&self) -> Vec<Value> {
+        let mut available = Self::all_tools();
+        available.push(tools::meta::tools_schema());
+        available.push(tools::meta::call_schema());
+
+        let profile_tool_names = profiles::tools(self.profile);
+        let mut result = Vec::new();
+
+        for &name in profile_tool_names {
+            if let Some(schema) = available
+                .iter()
+                .find(|s| s.get("name").and_then(|v| v.as_str()) == Some(name))
+            {
+                result.push(schema.clone());
+            }
+        }
+        for extra in &self.extra_tools {
+            if !profile_tool_names.contains(&extra.as_str()) {
+                if let Some(schema) = available
+                    .iter()
+                    .find(|s| s.get("name").and_then(|v| v.as_str()) == Some(extra.as_str()))
+                {
+                    result.push(schema.clone());
+                }
+            }
+        }
+        result
+    }
+
     pub fn call_tool(&self, name: &str, args: &Value) -> Result<(String, Value)> {
         match name {
             "rekh_search" => self.tool_search(args),
@@ -251,6 +360,8 @@ impl McpServer {
             "rekh_dep_inspect" => self.tool_dep_inspect(args),
             "rekh_edit" => self.tool_edit(args),
             "rekh_handoff" => self.tool_handoff(args),
+            "rekh_tools" => self.tool_tools(args),
+            "rekh_call" => self.tool_call_meta(args),
             _ => Err(anyhow!("unknown tool: '{name}'")),
         }
     }

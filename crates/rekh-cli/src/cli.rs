@@ -194,7 +194,14 @@ pub(crate) enum Cmd {
     /// List detected sub-projects in a multi-root workspace.
     Projects,
     /// Run as a Model Context Protocol (MCP) server over stdio.
-    Mcp,
+    Mcp {
+        /// MCP tool profile: core, debug, refactor, full (default: full, or REKH_MCP_PROFILE env).
+        #[arg(long)]
+        profile: Option<String>,
+        /// Extra tools to expose beyond the profile (comma-separated).
+        #[arg(long, value_delimiter = ',')]
+        tools: Vec<String>,
+    },
     /// Manage the background rekh daemon.
     Daemon {
         #[command(subcommand)]

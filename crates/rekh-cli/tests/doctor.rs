@@ -48,6 +48,8 @@ fn test_doctor_healthy_temp_repo() {
     assert!(stdout.contains("[✓] store:"));
     assert!(stdout.contains("[✓] index:"));
     assert!(stdout.contains("[✓] supported_grammars:"));
+    assert!(stdout.contains("[✓] mcp schema tokens:"));
+    assert!(stdout.contains("core="));
 
     // Run rekh doctor --json
     let json_out = Command::new(rekh)

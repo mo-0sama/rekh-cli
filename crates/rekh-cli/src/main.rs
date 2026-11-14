@@ -116,8 +116,12 @@ fn real_main() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         cmd @ Cmd::Projects => commands::projects::run(&ctx, cmd),
-        Cmd::Mcp => {
-            let server = rekh_mcp::McpServer::new(root);
+        Cmd::Mcp { profile, tools } => {
+            let prof_str = profile
+                .or_else(|| rekh_core::paths::env_var("REKH_MCP_PROFILE").ok())
+                .unwrap_or_else(|| "full".to_string());
+            let prof = rekh_mcp::profiles::parse(&prof_str)?;
+            let server = rekh_mcp::McpServer::with_profile(root, prof, tools)?;
             server.run_stdio()?;
             Ok(ExitCode::SUCCESS)
         }

@@ -484,6 +484,20 @@ the answer as text only. Clients that also want the JSON payload pass `"structur
 arguments, or start the server with `REKH_MCP_STRUCTURED=1`; keeping it opt-in halves the payload
 (measured: 413 vs 845 tokens for a `rekh_data` call).
 
+Tool profiles allow clients to pay for ~10 tool schemas instead of 43, without losing access to the rest:
+- **`--profile <core|debug|refactor|full>`** (precedence: `--profile` > `REKH_MCP_PROFILE` env > `full`).
+- **`--tools <tool1,tool2,...>`** exposes additional tools beyond the selected profile.
+- Non-full profiles include two meta tools: `rekh_tools` (discover tools by query or fetch schema by name) and `rekh_call` (invoke any hidden tool by name with arguments).
+
+Measured schema tokens per profile (`rekh doctor`):
+
+| Profile | Tools exposed | Schema tokens | Focus |
+|---|---:|---:|---|
+| `core` | 11 | 1380 | Core navigation, search, reading, editing, execution, and meta tools |
+| `debug` | 18 | 2166 | Core plus fault localization, test tracing, bisect, slice, and handoff |
+| `refactor` | 17 | 2037 | Core plus AST morphing, transaction, blast-radius impact, and patching |
+| `full` | 43 | 5000 | All 43 specialized domain tools |
+
 **`rekh eval`** measures token savings and fact retention across tasks in a TOML
 file. Options: `--tasks <FILE>` (default `eval/tasks.toml`), `--budget` (default `2000`).
 The `eval/` directory also holds routing test sets (`routing*.toml`).

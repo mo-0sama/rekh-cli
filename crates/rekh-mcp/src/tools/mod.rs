@@ -21,6 +21,7 @@ pub(crate) mod impact;
 pub(crate) mod localize;
 pub(crate) mod map;
 pub(crate) mod merge;
+pub(crate) mod meta;
 pub(crate) mod mimic;
 pub(crate) mod mock_gen;
 pub(crate) mod morph;
