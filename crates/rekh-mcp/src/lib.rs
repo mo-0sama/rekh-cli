@@ -201,6 +201,7 @@ impl McpServer {
             tools::localize::schema(),
             tools::audit_work::schema(),
             tools::dep_inspect::schema(),
+            tools::edit::schema(),
         ]
     }
 
@@ -247,6 +248,7 @@ impl McpServer {
             "rekh_localize" => self.tool_localize(args),
             "rekh_audit_work" => self.tool_audit_work(args),
             "rekh_dep_inspect" => self.tool_dep_inspect(args),
+            "rekh_edit" => self.tool_edit(args),
             _ => Err(anyhow!("unknown tool: '{name}'")),
         }
     }

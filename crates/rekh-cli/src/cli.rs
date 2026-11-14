@@ -241,6 +241,29 @@ pub(crate) enum Cmd {
         #[command(subcommand)]
         action: RecipeAction,
     },
+    /// Symbol-addressed editing with atomic write and syntax verification.
+    Edit {
+        /// Target symbol: "path/to/file.rs::Name", "path::Parent::Name", or "Name".
+        target: String,
+        /// Operation: replace, replace-body, insert-before, insert-after, delete.
+        #[arg(long)]
+        op: String,
+        /// Content file (defaults to stdin for non-delete operations).
+        #[arg(long = "content-file")]
+        content_file: Option<PathBuf>,
+        /// Expected handle from earlier read/outline to guard against stale edits.
+        #[arg(long = "expect")]
+        expect: Option<String>,
+        /// Dry run: print unified diff and exit without writing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Force edit even if syntax validation unsupported for language.
+        #[arg(long)]
+        force: bool,
+        /// Session identifier for tracking telemetry.
+        #[arg(long)]
+        session: Option<String>,
+    },
     /// Interactive REPL with auto-session persistence, command routing, and delta briefs.
     Repl {
         #[arg(long)]

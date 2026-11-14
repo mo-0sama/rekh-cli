@@ -86,7 +86,15 @@ fn is_file_like(root: &Path, s: &str) -> bool {
             return true;
         }
     }
-    root.join(s).exists()
+    if root.join(s).exists() {
+        return true;
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        if cwd.join(s).exists() {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEditPlan> {
@@ -189,6 +197,14 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
     // Containment check (reject paths outside root and symlink escapes)
     let candidate_path = if rel_path.is_absolute() {
         rel_path.clone()
+    } else if root.join(&rel_path).exists() {
+        root.join(&rel_path)
+    } else if let Ok(cwd) = std::env::current_dir() {
+        if cwd.join(&rel_path).exists() {
+            cwd.join(&rel_path)
+        } else {
+            root.join(&rel_path)
+        }
     } else {
         root.join(&rel_path)
     };

@@ -9,6 +9,7 @@ pub(crate) mod contracts;
 pub(crate) mod data;
 pub(crate) mod db_env;
 pub(crate) mod dep_inspect;
+pub(crate) mod edit;
 pub(crate) mod expand;
 pub(crate) mod fuzz_smoke;
 pub(crate) mod graph;

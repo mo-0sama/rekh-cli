@@ -341,6 +341,13 @@ Options: `--budget <N>` (default `1500`), `--session <ID>` (read deduplication a
 
 ### Code analysis
 
+**`rekh edit <TARGET> --op <OP> [--content-file <FILE>] [--expect <h:HANDLE>] [--dry-run] [--force] [--session <ID>]`**
+performs symbol-addressed AST edits with atomic write and crash-safe rollback.
+Supported operations: `replace`, `replace-body`, `insert-before`, `insert-after`, `delete`. Content is read from
+`--content-file` or stdin (not needed for `delete`). Stale edits are prevented with `--expect <h:HANDLE>` matching
+the blob handle emitted by `rekh outline`. Validates AST before committing; `--dry-run` displays unified diff without
+touching disk. Output: modified line ranges, new handle, and token delta. MCP: `rekh_edit`.
+
 **`rekh slice <FILE:LINE>`** computes a static program slice around a bug location.
 Backward slices (default) show the lines that cause the value; `--forward` shows
 downstream dataflow. Options: `--var <NAME>` to slice on one variable, `--callers` to
@@ -466,7 +473,7 @@ automatically.
 background by default). **`rekh daemon stop`** stops it. **`rekh daemon status`**
 reports whether it is running.
 
-**`rekh mcp`** runs rekh as a Model Context Protocol server over stdio (41 tools, `rekh_*`). Tool results carry
+**`rekh mcp`** runs rekh as a Model Context Protocol server over stdio (42 tools, `rekh_*`). Tool results carry
 the answer as text only. Clients that also want the JSON payload pass `"structured": true` in the tool
 arguments, or start the server with `REKH_MCP_STRUCTURED=1`; keeping it opt-in halves the payload
 (measured: 413 vs 845 tokens for a `rekh_data` call).

@@ -1,0 +1,200 @@
+use std::fs;
+use std::io::Write;
+use std::process::{Command, Stdio};
+use tempfile::tempdir;
+
+fn rekh_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_rekh")
+}
+
+#[test]
+fn test_cli_edit_flow() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+
+    // Init git repo
+    Command::new("git")
+        .args(["init"])
+        .current_dir(root)
+        .output()
+        .expect("git init failed");
+    Command::new("git")
+        .args(["config", "user.name", "Test"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["config", "user.email", "test@example.com"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+
+    let sample_file = root.join("calc.rs");
+    let initial_code = r#"pub struct Calculator;
+
+impl Calculator {
+    pub fn compute(&self, a: i32, b: i32) -> i32 {
+        let x = a * 2;
+        x + b
+    }
+}
+"#;
+    fs::write(&sample_file, initial_code).unwrap();
+    Command::new("git")
+        .args(["add", "."])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["commit", "-m", "initial"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+
+    // 1. Outline file and extract handle
+    let outline_out = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "outline",
+            sample_file.to_str().unwrap(),
+        ])
+        .output()
+        .expect("outline failed");
+    assert!(outline_out.status.success());
+    let stdout = String::from_utf8(outline_out.stdout).unwrap();
+    let h_idx = stdout.find("[h:").expect("handle in outline");
+    let h_end = stdout[h_idx..].find(']').expect("handle end") + h_idx;
+    let handle = &stdout[h_idx + 1..h_end]; // "h:xxxx"
+
+    // 2. Dry run prints diff and leaves file unchanged
+    let mut child = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "edit",
+            "calc.rs::Calculator::compute",
+            "--op",
+            "replace-body",
+            "--dry-run",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    child.stdin.as_mut().unwrap().write_all(b"a * b\n").unwrap();
+    let dry_res = child.wait_with_output().unwrap();
+    assert!(dry_res.status.success());
+    let dry_stdout = String::from_utf8(dry_res.stdout).unwrap();
+    assert!(dry_stdout.contains("--- a/calc.rs"));
+    assert!(dry_stdout.contains("+++ b/calc.rs"));
+    assert!(dry_stdout.contains("+        a * b"));
+    assert_eq!(fs::read_to_string(&sample_file).unwrap(), initial_code);
+
+    // 3. Edit with correct handle succeeds
+    let mut child = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "edit",
+            "calc.rs::Calculator::compute",
+            "--op",
+            "replace-body",
+            "--expect",
+            handle,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    child.stdin.as_mut().unwrap().write_all(b"a * b\n").unwrap();
+    let edit_res = child.wait_with_output().unwrap();
+    assert!(edit_res.status.success());
+    let edit_stdout = String::from_utf8(edit_res.stdout).unwrap();
+    assert!(edit_stdout.contains("edited calc.rs::Calculator::compute"));
+    let new_content = fs::read_to_string(&sample_file).unwrap();
+    assert!(new_content.contains("a * b"));
+
+    // 4. Second run with the old handle fails and leaves file unchanged
+    let before_second_attempt = fs::read_to_string(&sample_file).unwrap();
+    let mut child = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "edit",
+            "calc.rs::Calculator::compute",
+            "--op",
+            "replace-body",
+            "--expect",
+            handle,
+        ])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    child.stdin.as_mut().unwrap().write_all(b"a + b\n").unwrap();
+    let fail_res = child.wait_with_output().unwrap();
+    assert_eq!(fail_res.status.code(), Some(2));
+    assert_eq!(
+        fs::read_to_string(&sample_file).unwrap(),
+        before_second_attempt
+    );
+
+    // 5. Syntax-breaking content exits 1/2 and file is byte-identical
+    let before_bad_syntax = fs::read_to_string(&sample_file).unwrap();
+    let mut child = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "edit",
+            "calc.rs::Calculator::compute",
+            "--op",
+            "replace-body",
+        ])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"invalid syntax {{{(\n")
+        .unwrap();
+    let bad_res = child.wait_with_output().unwrap();
+    assert!(!bad_res.status.success());
+    assert_eq!(fs::read_to_string(&sample_file).unwrap(), before_bad_syntax);
+
+    // 6. JSON output shape verification
+    let mut child = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "edit",
+            "calc.rs::Calculator::compute",
+            "--op",
+            "replace-body",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    child.stdin.as_mut().unwrap().write_all(b"100\n").unwrap();
+    let json_res = child.wait_with_output().unwrap();
+    assert!(json_res.status.success());
+    let json_stdout = String::from_utf8(json_res.stdout).unwrap();
+    let val: serde_json::Value = serde_json::from_str(json_stdout.trim()).expect("valid JSON");
+    assert_eq!(val["path"], "calc.rs");
+    assert_eq!(val["symbol"], "calc.rs::Calculator::compute");
+    assert_eq!(val["op"], "replace-body");
+    assert!(val["old_range"].is_array());
+    assert!(val["new_range"].is_array());
+    assert!(val["handle"].as_str().unwrap().starts_with("h:"));
+    assert!(val["tokens_written"].is_number());
+}

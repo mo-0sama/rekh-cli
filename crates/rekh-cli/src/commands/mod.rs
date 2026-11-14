@@ -21,6 +21,7 @@ pub mod daemon;
 pub mod data;
 pub mod dep_inspect;
 pub mod diff;
+pub mod edit;
 pub mod eval;
 pub mod expand;
 pub mod gain;

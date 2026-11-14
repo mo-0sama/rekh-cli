@@ -145,6 +145,7 @@ fn real_main() -> Result<ExitCode> {
         Cmd::Doctor => run_doctor(&root, cli.json),
         cmd @ Cmd::Hook { .. } => commands::hook::run(&ctx, cmd),
         cmd @ Cmd::History { .. } => commands::history::run(&ctx, cmd),
+        cmd @ Cmd::Edit { .. } => commands::edit::run(&ctx, cmd),
         cmd @ Cmd::Outline { .. } => commands::outline::run(&ctx, cmd),
         cmd @ Cmd::Data { .. } => commands::data::run(&ctx, cmd),
         cmd @ Cmd::Read { .. } => commands::read::run(&ctx, cmd),

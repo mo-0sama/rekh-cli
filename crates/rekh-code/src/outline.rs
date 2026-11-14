@@ -369,6 +369,14 @@ pub fn outline_target(
 ) -> Result<OutlineResult> {
     let candidate = if target.is_absolute() {
         target.to_path_buf()
+    } else if root.join(target).exists() {
+        root.join(target)
+    } else if let Ok(cwd) = std::env::current_dir() {
+        if cwd.join(target).exists() {
+            cwd.join(target)
+        } else {
+            root.join(target)
+        }
     } else {
         root.join(target)
     };
