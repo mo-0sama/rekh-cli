@@ -330,32 +330,65 @@ pub fn validate_ast(
 }
 
 fn check_bracket_balance(code: &str) -> bool {
+    let chars: Vec<char> = code.chars().collect();
+    let n = chars.len();
+    let mut i = 0;
     let mut stack = Vec::new();
-    let mut in_string = false;
-    let mut in_char = false;
-    let mut escape = false;
 
-    for ch in code.chars() {
-        if escape {
-            escape = false;
+    while i < n {
+        // Line comment
+        if i + 1 < n && chars[i] == '/' && chars[i + 1] == '/' {
+            while i < n && chars[i] != '\n' {
+                i += 1;
+            }
             continue;
         }
-        if ch == '\\' {
-            escape = true;
+        // Block comment
+        if i + 1 < n && chars[i] == '/' && chars[i + 1] == '*' {
+            i += 2;
+            while i + 1 < n && !(chars[i] == '*' && chars[i + 1] == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(n);
             continue;
         }
-        if ch == '"' && !in_char {
-            in_string = !in_string;
+        // String literal
+        if chars[i] == '"' {
+            i += 1;
+            while i < n && chars[i] != '"' {
+                if chars[i] == '\\' {
+                    i += 1;
+                }
+                i += 1;
+            }
+            if i < n {
+                i += 1;
+            }
             continue;
         }
-        if ch == '\'' && !in_string {
-            in_char = !in_char;
-            continue;
-        }
-        if in_string || in_char {
-            continue;
+        // Char literal vs Rust lifetime / apostrophe
+        if chars[i] == '\'' {
+            let mut j = i + 1;
+            let mut found = false;
+            while j < (i + 6).min(n) && chars[j] != '\n' {
+                if chars[j] == '\\' {
+                    j += 1;
+                } else if chars[j] == '\'' {
+                    found = true;
+                    break;
+                }
+                j += 1;
+            }
+            if found {
+                i = j + 1;
+                continue;
+            } else {
+                i += 1;
+                continue;
+            }
         }
 
+        let ch = chars[i];
         match ch {
             '{' | '(' | '[' => stack.push(ch),
             '}' => {
@@ -375,9 +408,10 @@ fn check_bracket_balance(code: &str) -> bool {
             }
             _ => {}
         }
+        i += 1;
     }
 
-    stack.is_empty() && !in_string && !in_char
+    stack.is_empty()
 }
 
 /// Applies a unified diff or search/replace hunk to `original`.
