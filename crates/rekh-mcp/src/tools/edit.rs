@@ -144,26 +144,40 @@ impl McpServer {
             format!("{line_delta} lines")
         };
 
-        let summary = format!(
-            "edited {}  L{}-{} → L{}-{}  [{}]  {}",
-            target,
-            plan.old_range.0,
-            plan.old_range.1,
-            plan.new_range.0,
-            plan.new_range.1,
-            plan.new_handle,
-            delta_str
-        );
+        let summary = if plan.new_handle.is_empty() {
+            format!(
+                "edited {}  L{}-{} → L{}-{}  {}",
+                target,
+                plan.old_range.0,
+                plan.old_range.1,
+                plan.new_range.0,
+                plan.new_range.1,
+                delta_str
+            )
+        } else {
+            format!(
+                "edited {}  L{}-{} → L{}-{}  [{}]  {}",
+                target,
+                plan.old_range.0,
+                plan.old_range.1,
+                plan.new_range.0,
+                plan.new_range.1,
+                plan.new_handle,
+                delta_str
+            )
+        };
 
-        let data = json!({
+        let mut data = json!({
             "path": plan.path,
             "symbol": target,
             "op": op_str,
             "old_range": [plan.old_range.0, plan.old_range.1],
             "new_range": [plan.new_range.0, plan.new_range.1],
-            "handle": plan.new_handle,
             "tokens_written": tokens_written,
         });
+        if !plan.new_handle.is_empty() {
+            data["handle"] = serde_json::Value::String(plan.new_handle.clone());
+        }
 
         Ok((summary, data))
     }

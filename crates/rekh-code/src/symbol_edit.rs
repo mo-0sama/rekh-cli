@@ -325,8 +325,12 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
 
     let nl = if line_info.is_crlf { "\r\n" } else { "\n" };
 
+    let lines_vec: Vec<&str> = content.lines().collect();
+    let ext_start = leading_trivia_start(&lines_vec, symbol.line_start, lang);
+    let ext_start_byte = line_info.line_start_byte(ext_start);
+
     // Compute span and replacement
-    let (start_byte, end_byte, replacement, new_range) = match req.op {
+    let (start_byte, end_byte, replacement, old_range, new_range) = match req.op {
         EditOp::ReplaceBody => {
             let (body_start, body_end) = body_node_range.ok_or_else(|| {
                 anyhow!(
@@ -348,14 +352,23 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
                 body_start,
                 body_end,
                 formatted_body,
+                (symbol.line_start, symbol.line_end),
                 (symbol.line_start, end_line.max(symbol.line_start)),
             )
         }
         EditOp::Replace => {
             let raw_content = req.content.unwrap_or("");
+            let replace_from_ext = content_starts_with_trivia(raw_content, lang);
+            let rep_start_line = if replace_from_ext {
+                ext_start
+            } else {
+                symbol.line_start
+            };
+            let rep_start_byte = line_info.line_start_byte(rep_start_line);
+
             let reindented = reindent_content(raw_content, &target_indent, nl);
             let rep_lines = reindented.lines().count().max(1) as u32;
-            let new_end = symbol.line_start + rep_lines - 1;
+            let new_end = rep_start_line + rep_lines - 1;
 
             let mut rep = reindented;
             if line_info.has_trailing_newline_at(symbol.line_end) && !rep.ends_with('\n') {
@@ -363,15 +376,16 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
             }
 
             (
-                sym_line_start_byte,
+                rep_start_byte,
                 sym_line_end_byte,
                 rep,
-                (symbol.line_start, new_end),
+                (rep_start_line, symbol.line_end),
+                (rep_start_line, new_end),
             )
         }
         EditOp::Delete => {
             // Delete symbol and remove one adjacent blank line
-            let mut del_start = sym_line_start_byte;
+            let mut del_start = ext_start_byte;
             let mut del_end = sym_line_end_byte;
 
             // Check if next line is blank
@@ -380,10 +394,10 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
                 if next_line.trim().is_empty() {
                     del_end = line_info.line_end_byte(symbol.line_end + 1);
                 }
-            } else if symbol.line_start > 1 {
-                let prev_line = line_info.get_line(symbol.line_start - 1);
+            } else if ext_start > 1 {
+                let prev_line = line_info.get_line(ext_start - 1);
                 if prev_line.trim().is_empty() {
-                    del_start = line_info.line_start_byte(symbol.line_start - 1);
+                    del_start = line_info.line_start_byte(ext_start - 1);
                 }
             }
 
@@ -391,7 +405,8 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
                 del_start,
                 del_end,
                 String::new(),
-                (symbol.line_start, symbol.line_start.saturating_sub(1)),
+                (ext_start, symbol.line_end),
+                (ext_start, ext_start.saturating_sub(1)),
             )
         }
         EditOp::InsertBefore => {
@@ -401,10 +416,11 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
 
             let rep = format!("{}{}{}", reindented, nl, nl);
             (
-                sym_line_start_byte,
-                sym_line_start_byte,
+                ext_start_byte,
+                ext_start_byte,
                 rep,
-                (symbol.line_start, symbol.line_start + rep_lines - 1),
+                (ext_start, symbol.line_end),
+                (ext_start, ext_start + rep_lines - 1),
             )
         }
         EditOp::InsertAfter => {
@@ -431,6 +447,7 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
                 insert_pt,
                 insert_pt,
                 rep,
+                (symbol.line_start, symbol.line_end),
                 (new_start, new_start + rep_lines - 1),
             )
         }
@@ -443,7 +460,7 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
     patched.push_str(&content[end_byte..]);
 
     // Preserve original trailing newline style
-    if line_info.ends_with_newline && !patched.ends_with('\n') {
+    if line_info.ends_with_newline && !patched.is_empty() && !patched.ends_with('\n') {
         patched.push_str(nl);
     } else if !line_info.ends_with_newline && patched.ends_with('\n') && !content.ends_with('\n') {
         if patched.ends_with("\r\n") {
@@ -467,7 +484,7 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
 
     // Compute new handle
     let new_handle = if req.op == EditOp::Delete {
-        "h:000000000000".to_string()
+        String::new()
     } else {
         let new_lines = index_lines(&patched);
         let s_byte = new_lines.line_start_byte(new_range.0);
@@ -484,12 +501,426 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
         start_byte,
         end_byte,
         replacement,
-        old_range: (symbol.line_start, symbol.line_end),
+        old_range,
         new_range,
         new_handle,
         patched,
         diff,
     })
+}
+
+pub fn leading_trivia_start(lines: &[&str], symbol_line_start: u32, lang: Lang) -> u32 {
+    if symbol_line_start <= 1 {
+        return symbol_line_start;
+    }
+    let mut curr = symbol_line_start;
+    while curr > 1 {
+        let idx = (curr - 2) as usize;
+        if idx >= lines.len() {
+            break;
+        }
+        let line = lines[idx];
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+
+        match lang {
+            Lang::Rust => {
+                // Line doc comments
+                if trimmed.starts_with("///") || trimmed.starts_with("//!") {
+                    curr -= 1;
+                    continue;
+                }
+                // Single line block doc
+                if trimmed.starts_with("/**") && trimmed.ends_with("*/") {
+                    curr -= 1;
+                    continue;
+                }
+                // Multi-line block doc ending at idx
+                if trimmed.ends_with("*/") {
+                    let mut k = idx;
+                    let mut doc_start = None;
+                    while !lines[k].trim().is_empty() {
+                        let t = lines[k].trim();
+                        if t.starts_with("/**") {
+                            doc_start = Some(k);
+                            break;
+                        }
+                        if t.starts_with("/*") {
+                            break;
+                        }
+                        if k == 0 {
+                            break;
+                        }
+                        k -= 1;
+                    }
+                    if let Some(s) = doc_start {
+                        curr = (s + 1) as u32;
+                        continue;
+                    }
+                }
+                // Attribute: #[...] or #![...] (single or multi-line)
+                let mut matched_attr = false;
+                let mut k = idx;
+                loop {
+                    let t = lines[k].trim();
+                    if (t.starts_with("#[") || t.starts_with("#![") || t.starts_with("#[!"))
+                        && is_balanced_rust_attribute(lines, k, idx)
+                    {
+                        curr = (k + 1) as u32;
+                        matched_attr = true;
+                        break;
+                    }
+                    if k == 0 || lines[k].trim().is_empty() {
+                        break;
+                    }
+                    k -= 1;
+                }
+                if matched_attr {
+                    continue;
+                }
+
+                // Plain // or other content in Rust is not trivia
+                break;
+            }
+            Lang::Python => {
+                // @decorator lines (and continuation lines)
+                let mut matched_dec = false;
+                let mut k = idx;
+                loop {
+                    if lines[k].trim().starts_with('@') && is_balanced_decorator(lines, k, idx) {
+                        curr = (k + 1) as u32;
+                        matched_dec = true;
+                        break;
+                    }
+                    if k == 0 || lines[k].trim().is_empty() {
+                        break;
+                    }
+                    k -= 1;
+                }
+                if matched_dec {
+                    continue;
+                }
+                break;
+            }
+            Lang::TypeScript
+            | Lang::Tsx
+            | Lang::JavaScript
+            | Lang::Java
+            | Lang::Kotlin
+            | Lang::Php => {
+                if trimmed.starts_with("///") {
+                    curr -= 1;
+                    continue;
+                }
+                if trimmed.starts_with("/**") && trimmed.ends_with("*/") {
+                    curr -= 1;
+                    continue;
+                }
+                if trimmed.ends_with("*/") {
+                    let mut k = idx;
+                    let mut doc_start = None;
+                    while !lines[k].trim().is_empty() {
+                        let t = lines[k].trim();
+                        if t.starts_with("/**") {
+                            doc_start = Some(k);
+                            break;
+                        }
+                        if t.starts_with("/*") {
+                            break;
+                        }
+                        if k == 0 {
+                            break;
+                        }
+                        k -= 1;
+                    }
+                    if let Some(s) = doc_start {
+                        curr = (s + 1) as u32;
+                        continue;
+                    }
+                }
+                // @Decorator / @Annotation
+                let mut matched_dec = false;
+                let mut k = idx;
+                loop {
+                    if lines[k].trim().starts_with('@') && is_balanced_decorator(lines, k, idx) {
+                        curr = (k + 1) as u32;
+                        matched_dec = true;
+                        break;
+                    }
+                    if k == 0 || lines[k].trim().is_empty() {
+                        break;
+                    }
+                    k -= 1;
+                }
+                if matched_dec {
+                    continue;
+                }
+                break;
+            }
+            Lang::CSharp => {
+                if trimmed.starts_with("///") {
+                    curr -= 1;
+                    continue;
+                }
+                if trimmed.starts_with("/**") && trimmed.ends_with("*/") {
+                    curr -= 1;
+                    continue;
+                }
+                if trimmed.ends_with("*/") {
+                    let mut k = idx;
+                    let mut doc_start = None;
+                    while !lines[k].trim().is_empty() {
+                        let t = lines[k].trim();
+                        if t.starts_with("/**") {
+                            doc_start = Some(k);
+                            break;
+                        }
+                        if t.starts_with("/*") {
+                            break;
+                        }
+                        if k == 0 {
+                            break;
+                        }
+                        k -= 1;
+                    }
+                    if let Some(s) = doc_start {
+                        curr = (s + 1) as u32;
+                        continue;
+                    }
+                }
+                // [Attribute] lines
+                let mut matched_attr = false;
+                let mut k = idx;
+                loop {
+                    if lines[k].trim().starts_with('[')
+                        && is_balanced_csharp_attribute(lines, k, idx)
+                    {
+                        curr = (k + 1) as u32;
+                        matched_attr = true;
+                        break;
+                    }
+                    if k == 0 || lines[k].trim().is_empty() {
+                        break;
+                    }
+                    k -= 1;
+                }
+                if matched_attr {
+                    continue;
+                }
+                break;
+            }
+            Lang::Go | Lang::C | Lang::Cpp => {
+                if trimmed.starts_with("//") {
+                    curr -= 1;
+                    continue;
+                }
+                if trimmed.starts_with("/*") && trimmed.ends_with("*/") {
+                    curr -= 1;
+                    continue;
+                }
+                if trimmed.ends_with("*/") {
+                    let mut k = idx;
+                    let mut block_start = None;
+                    while !lines[k].trim().is_empty() {
+                        let t = lines[k].trim();
+                        if t.starts_with("/*") {
+                            block_start = Some(k);
+                            break;
+                        }
+                        if k == 0 {
+                            break;
+                        }
+                        k -= 1;
+                    }
+                    if let Some(s) = block_start {
+                        curr = (s + 1) as u32;
+                        continue;
+                    }
+                }
+                break;
+            }
+            Lang::Ruby => {
+                if trimmed.starts_with('#') {
+                    curr -= 1;
+                    continue;
+                }
+                break;
+            }
+            Lang::Other => {
+                break;
+            }
+        }
+    }
+    curr
+}
+
+fn content_starts_with_trivia(content: &str, lang: Lang) -> bool {
+    let trimmed = content
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| l.trim())
+        .unwrap_or("");
+    if trimmed.is_empty() {
+        return false;
+    }
+    match lang {
+        Lang::Rust => {
+            trimmed.starts_with("#[")
+                || trimmed.starts_with("#![")
+                || trimmed.starts_with("#[!")
+                || trimmed.starts_with("///")
+                || trimmed.starts_with("//!")
+                || trimmed.starts_with("/**")
+        }
+        Lang::Python => trimmed.starts_with('@'),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Java | Lang::Kotlin | Lang::Php => {
+            trimmed.starts_with('@') || trimmed.starts_with("/**") || trimmed.starts_with("///")
+        }
+        Lang::CSharp => {
+            trimmed.starts_with('[') || trimmed.starts_with("/**") || trimmed.starts_with("///")
+        }
+        Lang::Go | Lang::C | Lang::Cpp => trimmed.starts_with("//") || trimmed.starts_with("/*"),
+        Lang::Ruby => trimmed.starts_with('#'),
+        Lang::Other => false,
+    }
+}
+
+fn is_balanced_rust_attribute(lines: &[&str], start_idx: usize, end_idx: usize) -> bool {
+    let first = lines[start_idx].trim();
+    if !first.starts_with("#[") && !first.starts_with("#![") && !first.starts_with("#[!") {
+        return false;
+    }
+    let mut depth: i32 = 0;
+    for (line_offset, line) in lines[start_idx..=end_idx].iter().enumerate() {
+        if line_offset > 0 && depth == 0 {
+            return false;
+        }
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        let n = chars.len();
+        while i < n {
+            if i + 1 < n && chars[i] == '/' && chars[i + 1] == '/' {
+                break;
+            }
+            if chars[i] == '"' {
+                i += 1;
+                while i < n && chars[i] != '"' {
+                    if chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                if i < n {
+                    i += 1;
+                }
+                continue;
+            }
+            if chars[i] == '[' {
+                depth += 1;
+            } else if chars[i] == ']' {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            i += 1;
+        }
+    }
+    depth == 0
+}
+
+fn is_balanced_decorator(lines: &[&str], start_idx: usize, end_idx: usize) -> bool {
+    let first = lines[start_idx].trim();
+    if !first.starts_with('@') {
+        return false;
+    }
+    let mut depth: i32 = 0;
+    for (line_offset, line) in lines[start_idx..=end_idx].iter().enumerate() {
+        if line_offset > 0 && depth == 0 {
+            return false;
+        }
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        let n = chars.len();
+        while i < n {
+            if chars[i] == '#' {
+                break;
+            }
+            if i + 1 < n && chars[i] == '/' && chars[i + 1] == '/' {
+                break;
+            }
+            if chars[i] == '"' || chars[i] == '\'' {
+                let quote = chars[i];
+                i += 1;
+                while i < n && chars[i] != quote {
+                    if chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                if i < n {
+                    i += 1;
+                }
+                continue;
+            }
+            if chars[i] == '(' || chars[i] == '[' || chars[i] == '{' {
+                depth += 1;
+            } else if chars[i] == ')' || chars[i] == ']' || chars[i] == '}' {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            i += 1;
+        }
+    }
+    depth == 0
+}
+
+fn is_balanced_csharp_attribute(lines: &[&str], start_idx: usize, end_idx: usize) -> bool {
+    let first = lines[start_idx].trim();
+    if !first.starts_with('[') {
+        return false;
+    }
+    let mut depth: i32 = 0;
+    for (line_offset, line) in lines[start_idx..=end_idx].iter().enumerate() {
+        if line_offset > 0 && depth == 0 {
+            return false;
+        }
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        let n = chars.len();
+        while i < n {
+            if i + 1 < n && chars[i] == '/' && chars[i + 1] == '/' {
+                break;
+            }
+            if chars[i] == '"' {
+                i += 1;
+                while i < n && chars[i] != '"' {
+                    if chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                if i < n {
+                    i += 1;
+                }
+                continue;
+            }
+            if chars[i] == '[' {
+                depth += 1;
+            } else if chars[i] == ']' {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            i += 1;
+        }
+    }
+    depth == 0
 }
 
 fn find_nearest_symbol_names(

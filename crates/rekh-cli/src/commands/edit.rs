@@ -114,15 +114,17 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
             EditOp::InsertAfter => "insert-after",
             EditOp::Delete => "delete",
         };
-        let out_json = serde_json::json!({
+        let mut out_json = serde_json::json!({
             "path": plan.path,
             "symbol": target,
             "op": op_name,
             "old_range": [plan.old_range.0, plan.old_range.1],
             "new_range": [plan.new_range.0, plan.new_range.1],
-            "handle": plan.new_handle,
             "tokens_written": tokens_written,
         });
+        if !plan.new_handle.is_empty() {
+            out_json["handle"] = serde_json::Value::String(plan.new_handle.clone());
+        }
         println!("{}", serde_json::to_string(&out_json)?);
     } else {
         let old_lines = if plan.old_range.1 >= plan.old_range.0 {
@@ -141,16 +143,28 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         } else {
             format!("{line_delta} lines")
         };
-        println!(
-            "edited {}  L{}-{} → L{}-{}  [{}]  {}",
-            target,
-            plan.old_range.0,
-            plan.old_range.1,
-            plan.new_range.0,
-            plan.new_range.1,
-            plan.new_handle,
-            delta_str
-        );
+        if plan.new_handle.is_empty() {
+            println!(
+                "edited {}  L{}-{} → L{}-{}  {}",
+                target,
+                plan.old_range.0,
+                plan.old_range.1,
+                plan.new_range.0,
+                plan.new_range.1,
+                delta_str
+            );
+        } else {
+            println!(
+                "edited {}  L{}-{} → L{}-{}  [{}]  {}",
+                target,
+                plan.old_range.0,
+                plan.old_range.1,
+                plan.new_range.0,
+                plan.new_range.1,
+                plan.new_handle,
+                delta_str
+            );
+        }
     }
 
     Ok(ExitCode::SUCCESS)

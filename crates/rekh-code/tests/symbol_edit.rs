@@ -543,3 +543,350 @@ fn test_crlf_stays_crlf() {
     assert!(plan.patched.contains("\r\n"));
     assert!(!plan.patched.replace("\r\n", "").contains('\n'));
 }
+
+#[test]
+fn test_rust_attributes_and_docs_kept_with_symbol() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = r#"/// Docs for target
+#[test]
+fn target() {
+    assert!(true);
+}
+"#;
+    let file_path = root.join("attr.rs");
+    fs::write(&file_path, code).unwrap();
+
+    // 1. insert-before on /// doc + #[test] function
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "attr.rs::target",
+            op: EditOp::InsertBefore,
+            content: Some("fn helper() {}"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"fn helper() {}
+
+/// Docs for target
+#[test]
+fn target() {
+    assert!(true);
+}
+"#;
+    assert_eq!(plan.patched, expected);
+
+    // 2. delete on /// doc + #[test] function
+    let del_plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "attr.rs::target",
+            op: EditOp::Delete,
+            content: None,
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(del_plan.patched, "");
+    assert_eq!(del_plan.new_handle, "");
+
+    // 3. multi-line #[cfg_attr(\n...\n)]
+    let multiline_code = r#"#[cfg_attr(
+    feature = "extra",
+    derive(Debug)
+)]
+fn target() {
+}
+"#;
+    fs::write(&file_path, multiline_code).unwrap();
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "attr.rs::target",
+            op: EditOp::InsertBefore,
+            content: Some("fn before() {}"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"fn before() {}
+
+#[cfg_attr(
+    feature = "extra",
+    derive(Debug)
+)]
+fn target() {
+}
+"#;
+    assert_eq!(plan.patched, expected);
+
+    let del_plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "attr.rs::target",
+            op: EditOp::Delete,
+            content: None,
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(del_plan.patched, "");
+
+    // 4. replace with content lacking attributes keeps #[test]
+    let code_test = r#"#[test]
+fn target() {
+    assert!(true);
+}
+"#;
+    fs::write(&file_path, code_test).unwrap();
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "attr.rs::target",
+            op: EditOp::Replace,
+            content: Some("fn target() {\n    assert!(false);\n}"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"#[test]
+fn target() {
+    assert!(false);
+}
+"#;
+    assert_eq!(plan.patched, expected);
+
+    // 5. replace with content starting #[ignore] replaces the old attributes
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "attr.rs::target",
+            op: EditOp::Replace,
+            content: Some("#[ignore]\n#[test]\nfn target() {\n    assert!(true);\n}"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"#[ignore]
+#[test]
+fn target() {
+    assert!(true);
+}
+"#;
+    assert_eq!(plan.patched, expected);
+}
+
+#[test]
+fn test_python_decorators_kept_with_symbol() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = r#"class Worker:
+    @dec1
+    @dec2
+    def work(self):
+        pass
+"#;
+    let file_path = root.join("worker.py");
+    fs::write(&file_path, code).unwrap();
+
+    // 1. insert-before on decorated method
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "worker.py::Worker::work",
+            op: EditOp::InsertBefore,
+            content: Some("def setup(self):\n    pass"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"class Worker:
+    def setup(self):
+        pass
+
+    @dec1
+    @dec2
+    def work(self):
+        pass
+"#;
+    assert_eq!(plan.patched, expected);
+
+    // 2. delete on decorated method
+    let del_plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "worker.py::Worker::work",
+            op: EditOp::Delete,
+            content: None,
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected_del = "class Worker:\n";
+    assert_eq!(del_plan.patched, expected_del);
+    assert_eq!(del_plan.new_handle, "");
+}
+
+#[test]
+fn test_typescript_decorator_and_jsdoc_kept_with_symbol() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = r#"class Service {
+    /**
+     * JSDoc comment
+     */
+    @Decorator()
+    execute(): void {
+    }
+}
+"#;
+    let file_path = root.join("service.ts");
+    fs::write(&file_path, code).unwrap();
+
+    // 1. insert-before
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "service.ts::Service::execute",
+            op: EditOp::InsertBefore,
+            content: Some("init(): void {}"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"class Service {
+    init(): void {}
+
+    /**
+     * JSDoc comment
+     */
+    @Decorator()
+    execute(): void {
+    }
+}
+"#;
+    assert_eq!(plan.patched, expected);
+
+    // 2. delete
+    let del_plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "service.ts::Service::execute",
+            op: EditOp::Delete,
+            content: None,
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected_del = "class Service {\n}\n";
+    assert_eq!(del_plan.patched, expected_del);
+    assert_eq!(del_plan.new_handle, "");
+}
+
+#[test]
+fn test_csharp_attribute_kept_with_symbol() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = r#"namespace Tests;
+
+public class MathTests
+{
+    [Fact]
+    public void TestAdd()
+    {
+        Assert.True(true);
+    }
+}
+"#;
+    let file_path = root.join("tests.cs");
+    fs::write(&file_path, code).unwrap();
+
+    // 1. insert-before
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "tests.cs::MathTests::TestAdd",
+            op: EditOp::InsertBefore,
+            content: Some("public void Helper() {}"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"namespace Tests;
+
+public class MathTests
+{
+    public void Helper() {}
+
+    [Fact]
+    public void TestAdd()
+    {
+        Assert.True(true);
+    }
+}
+"#;
+    assert_eq!(plan.patched, expected);
+
+    // 2. delete
+    let del_plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "tests.cs::MathTests::TestAdd",
+            op: EditOp::Delete,
+            content: None,
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected_del = r#"namespace Tests;
+
+public class MathTests
+{
+}
+"#;
+    assert_eq!(del_plan.patched, expected_del);
+    assert_eq!(del_plan.new_handle, "");
+}
+
+#[test]
+fn test_blank_line_stops_trivia_walk() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = r#"/// Detached doc
+
+#[test]
+fn target() {
+    assert!(true);
+}
+"#;
+    let file_path = root.join("blank.rs");
+    fs::write(&file_path, code).unwrap();
+
+    let del_plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "blank.rs::target",
+            op: EditOp::Delete,
+            content: None,
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = "/// Detached doc\n";
+    assert_eq!(del_plan.patched, expected);
+}
