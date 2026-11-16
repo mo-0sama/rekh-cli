@@ -125,7 +125,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         if !plan.new_handle.is_empty() {
             out_json["handle"] = serde_json::Value::String(plan.new_handle.clone());
         }
-        println!("{}", serde_json::to_string(&out_json)?);
+        println!("{}", json_out(&out_json)?);
     } else {
         let old_lines = if plan.old_range.1 >= plan.old_range.0 {
             (plan.old_range.1 - plan.old_range.0 + 1) as i64

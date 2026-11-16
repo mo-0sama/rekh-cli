@@ -148,3 +148,69 @@ I will retry in next attempt.
         .contains("Fix test in worktree"));
     assert!(json_val["tokens"].as_u64().unwrap() > 0);
 }
+
+#[test]
+fn test_cli_handoff_json_fields_and_compact() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+
+    // 1. Create a handoff with --json: verify single-line by default
+    let create_out = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "handoff",
+            "--session",
+            "test-sess-compact",
+            "--goal",
+            "Test goal for compact handoff",
+        ])
+        .output()
+        .expect("failed to run handoff");
+    assert!(create_out.status.success());
+    let stdout = String::from_utf8(create_out.stdout).unwrap();
+    assert_eq!(
+        stdout.trim().lines().count(),
+        1,
+        "expected single-line JSON by default, got:\n{}",
+        stdout
+    );
+
+    // 2. Read back with --json-fields markdown,found
+    let read_out = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "--json-fields",
+            "markdown,found",
+            "handoff",
+            "--session",
+            "test-sess-compact",
+            "--last",
+        ])
+        .output()
+        .expect("failed to run handoff --last");
+    assert!(read_out.status.success());
+    let stdout = String::from_utf8(read_out.stdout).unwrap();
+    assert_eq!(
+        stdout.trim().lines().count(),
+        1,
+        "expected single-line JSON by default, got:\n{}",
+        stdout
+    );
+    let val: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    let map = val.as_object().unwrap();
+    assert_eq!(
+        map.len(),
+        2,
+        "expected exactly 2 fields in filtered JSON, got: {:?}",
+        map
+    );
+    assert!(map.contains_key("markdown"));
+    assert!(map.contains_key("found"));
+    assert!(!map.contains_key("tokens"));
+    assert!(!map.contains_key("raw_tokens"));
+    assert!(!map.contains_key("transcript_handle"));
+}

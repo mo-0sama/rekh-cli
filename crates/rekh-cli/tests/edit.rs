@@ -296,3 +296,112 @@ export function other() { return 1; }
         String::from_utf8_lossy(&patch_res.stderr)
     );
 }
+
+#[test]
+fn test_cli_edit_json_fields_and_compact() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+
+    Command::new("git")
+        .args(["init"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["config", "user.name", "Test"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["config", "user.email", "test@example.com"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+
+    let sample_file = root.join("calc.rs");
+    fs::write(
+        &sample_file,
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+    )
+    .unwrap();
+    Command::new("git")
+        .args(["add", "."])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["commit", "-m", "init"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+
+    // 1. Test single-line JSON by default
+    let mut child = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "edit",
+            "calc.rs::add",
+            "--op",
+            "replace-body",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"a + b + 1\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        stdout.trim().lines().count(),
+        1,
+        "expected single-line compact JSON by default, got:\n{}",
+        stdout
+    );
+
+    // 2. Test --json-fields path,op
+    let mut child = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "--json-fields",
+            "path,op",
+            "edit",
+            "calc.rs::add",
+            "--op",
+            "replace-body",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"a + b + 2\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let val: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    let map = val.as_object().unwrap();
+    assert_eq!(
+        map.len(),
+        2,
+        "expected exactly 2 fields in filtered JSON, got: {:?}",
+        map
+    );
+    assert!(map.contains_key("path"));
+    assert!(map.contains_key("op"));
+    assert!(!map.contains_key("tokens_written"));
+    assert!(!map.contains_key("old_range"));
+}

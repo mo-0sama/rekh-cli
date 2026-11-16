@@ -59,6 +59,7 @@ fn main() -> ExitCode {
 fn real_main() -> Result<ExitCode> {
     let Cli { global, cmd } = Cli::parse();
     PRETTY_JSON.store(global.pretty, std::sync::atomic::Ordering::Relaxed);
+    crate::util::set_json_fields(&global.json_fields);
     if global.cache_stable {
         std::env::set_var("REKH_CACHE_STABLE", "1");
     }

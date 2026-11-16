@@ -4,14 +4,37 @@ use crate::*;
 
 pub(crate) static PRETTY_JSON: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+pub(crate) static JSON_FIELDS: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+pub(crate) fn set_json_fields(fields: &str) {
+    if let Ok(mut lock) = JSON_FIELDS.write() {
+        if fields == "all" || fields.is_empty() {
+            *lock = None;
+        } else {
+            *lock = Some(fields.to_string());
+        }
+    }
+}
 
 /// `--json` output. Compact by default (indentation is pure token cost for an LLM reader);
 /// `--pretty` restores indented output for humans.
 pub(crate) fn json_out<T: serde::Serialize>(v: &T) -> serde_json::Result<String> {
+    let mut val = serde_json::to_value(v)?;
+    if let Ok(guard) = JSON_FIELDS.read() {
+        if let Some(ref fields) = *guard {
+            if let Some(obj) = val.as_object_mut() {
+                let requested: std::collections::HashSet<&str> =
+                    fields.split(',').map(|s| s.trim()).collect();
+                if !requested.contains("all") && !requested.is_empty() {
+                    obj.retain(|k, _| requested.contains(k.as_str()));
+                }
+            }
+        }
+    }
     if PRETTY_JSON.load(std::sync::atomic::Ordering::Relaxed) {
-        serde_json::to_string_pretty(v)
+        serde_json::to_string_pretty(&val)
     } else {
-        serde_json::to_string(v)
+        serde_json::to_string(&val)
     }
 }
 

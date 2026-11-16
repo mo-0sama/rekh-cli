@@ -37,7 +37,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                 if cli.json {
                     println!(
                         "{}",
-                        serde_json::to_string_pretty(&serde_json::json!({
+                        json_out(&serde_json::json!({
                             "markdown": h.markdown,
                             "tokens": h.tokens,
                             "raw_tokens": h.raw_tokens,
@@ -54,7 +54,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
                 if cli.json {
                     println!(
                         "{}",
-                        serde_json::to_string_pretty(&serde_json::json!({
+                        json_out(&serde_json::json!({
                             "found": false
                         }))?
                     );
@@ -104,7 +104,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     if cli.json {
         println!(
             "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
+            json_out(&serde_json::json!({
                 "markdown": handoff.markdown,
                 "tokens": handoff.tokens,
                 "raw_tokens": handoff.raw_tokens,
