@@ -185,7 +185,7 @@ pub fn validate_ast_diff(
         Some(l) => l,
         None => {
             if force {
-                let balanced = check_bracket_balance(patched);
+                let balanced = check_bracket_balance(patched, lang);
                 return PatchValidationResult {
                     valid: balanced,
                     syntax_errors_found: !balanced,
@@ -240,7 +240,7 @@ pub fn validate_ast_diff(
     };
 
     let has_syntax_error = p_tree.root_node().has_error();
-    let scope_balanced = check_bracket_balance(patched);
+    let scope_balanced = check_bracket_balance(patched, lang);
 
     // Extract modified line ranges in original file
     let hunk_ranges = diff
@@ -329,22 +329,41 @@ pub fn validate_ast(
     validate_ast_diff(original, patched, None, lang, force)
 }
 
-fn check_bracket_balance(code: &str) -> bool {
+pub fn check_bracket_balance(code: &str, lang: Lang) -> bool {
     let chars: Vec<char> = code.chars().collect();
     let n = chars.len();
     let mut i = 0;
     let mut stack = Vec::new();
 
     while i < n {
-        // Line comment
-        if i + 1 < n && chars[i] == '/' && chars[i + 1] == '/' {
+        // Line comments:
+        // // for all languages except Python and Ruby
+        if lang != Lang::Python
+            && lang != Lang::Ruby
+            && i + 1 < n
+            && chars[i] == '/'
+            && chars[i + 1] == '/'
+        {
             while i < n && chars[i] != '\n' {
                 i += 1;
             }
             continue;
         }
-        // Block comment
-        if i + 1 < n && chars[i] == '/' && chars[i + 1] == '*' {
+        // # for Python, Ruby, PHP
+        if (lang == Lang::Python || lang == Lang::Ruby || lang == Lang::Php) && chars[i] == '#' {
+            while i < n && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+
+        // Block comments /* … */: all except Python and Ruby
+        if lang != Lang::Python
+            && lang != Lang::Ruby
+            && i + 1 < n
+            && chars[i] == '/'
+            && chars[i + 1] == '*'
+        {
             i += 2;
             while i + 1 < n && !(chars[i] == '*' && chars[i + 1] == '/') {
                 i += 1;
@@ -352,7 +371,42 @@ fn check_bracket_balance(code: &str) -> bool {
             i = (i + 2).min(n);
             continue;
         }
-        // String literal
+
+        // Python docstrings/triple quotes: handle """…""" and '''…''' before single/double quote handling
+        if lang == Lang::Python
+            && i + 2 < n
+            && chars[i] == '"'
+            && chars[i + 1] == '"'
+            && chars[i + 2] == '"'
+        {
+            i += 3;
+            while i + 2 < n && !(chars[i] == '"' && chars[i + 1] == '"' && chars[i + 2] == '"') {
+                if chars[i] == '\\' {
+                    i += 1;
+                }
+                i += 1;
+            }
+            i = (i + 3).min(n);
+            continue;
+        }
+        if lang == Lang::Python
+            && i + 2 < n
+            && chars[i] == '\''
+            && chars[i + 1] == '\''
+            && chars[i + 2] == '\''
+        {
+            i += 3;
+            while i + 2 < n && !(chars[i] == '\'' && chars[i + 1] == '\'' && chars[i + 2] == '\'') {
+                if chars[i] == '\\' {
+                    i += 1;
+                }
+                i += 1;
+            }
+            i = (i + 3).min(n);
+            continue;
+        }
+
+        // Double-quoted strings with backslash escapes: all languages
         if chars[i] == '"' {
             i += 1;
             while i < n && chars[i] != '"' {
@@ -366,25 +420,101 @@ fn check_bracket_balance(code: &str) -> bool {
             }
             continue;
         }
-        // Char literal vs Rust lifetime / apostrophe
-        if chars[i] == '\'' {
-            let mut j = i + 1;
-            let mut found = false;
-            while j < (i + 6).min(n) && chars[j] != '\n' {
-                if chars[j] == '\\' {
-                    j += 1;
-                } else if chars[j] == '\'' {
-                    found = true;
-                    break;
+
+        // Backtick strings: JS/TS/TSX (template literals; treat the whole literal as opaque) and Go (raw strings)
+        if matches!(
+            lang,
+            Lang::JavaScript | Lang::TypeScript | Lang::Tsx | Lang::Go
+        ) && chars[i] == '`'
+        {
+            i += 1;
+            while i < n && chars[i] != '`' {
+                if lang != Lang::Go && chars[i] == '\\' {
+                    i += 1;
                 }
-                j += 1;
+                i += 1;
             }
-            if found {
-                i = j + 1;
-                continue;
-            } else {
+            if i < n {
+                i += 1;
+            }
+            continue;
+        }
+
+        // Single-quote handling:
+        if chars[i] == '\'' {
+            if lang == Lang::Rust {
+                // Rust: char literal only if it is 'x' (closing quote two chars later)
+                // or starts with '\ and closes within 12 chars; otherwise it is a lifetime/label: skip just the quote.
+                if i + 2 < n && chars[i + 2] == '\'' && chars[i + 1] != '\\' && chars[i + 1] != '\''
+                {
+                    i += 3;
+                    continue;
+                }
+                if i + 1 < n && chars[i + 1] == '\\' {
+                    let mut j = i + 2;
+                    let mut found = false;
+                    while j < (i + 12).min(n) && chars[j] != '\n' {
+                        if chars[j] == '\\' {
+                            j += 1;
+                        } else if chars[j] == '\'' {
+                            found = true;
+                            break;
+                        }
+                        j += 1;
+                    }
+                    if found {
+                        i = j + 1;
+                        continue;
+                    }
+                }
+                // Lifetime or label: skip just the quote
                 i += 1;
                 continue;
+            } else if matches!(
+                lang,
+                Lang::C | Lang::Cpp | Lang::Java | Lang::CSharp | Lang::Go | Lang::Kotlin
+            ) {
+                // Char literal, scan to the closing ' on the same line with escapes
+                let mut j = i + 1;
+                let mut found = false;
+                while j < n && chars[j] != '\n' {
+                    if chars[j] == '\\' {
+                        j += 1;
+                    } else if chars[j] == '\'' {
+                        found = true;
+                        break;
+                    }
+                    j += 1;
+                }
+                if found {
+                    i = j + 1;
+                    continue;
+                } else {
+                    i += 1;
+                    continue;
+                }
+            } else {
+                // Everything else (JS, TS, TSX, Python, Ruby, PHP, Other):
+                // string literal to the closing ' on the same line with escapes;
+                // if no closing quote on that line, skip just the quote.
+                let mut j = i + 1;
+                let mut found = false;
+                while j < n && chars[j] != '\n' {
+                    if chars[j] == '\\' {
+                        j += 1;
+                    } else if chars[j] == '\'' {
+                        found = true;
+                        break;
+                    }
+                    j += 1;
+                }
+                if found {
+                    i = j + 1;
+                    continue;
+                } else {
+                    i += 1;
+                    continue;
+                }
             }
         }
 
@@ -490,9 +620,42 @@ mod tests {
 
     #[test]
     fn test_bracket_balance() {
-        assert!(check_bracket_balance("fn foo() { let x = (1 + 2); }"));
-        assert!(!check_bracket_balance("fn foo() { let x = (1 + 2; }"));
-        assert!(!check_bracket_balance("fn foo() {"));
+        assert!(check_bracket_balance(
+            "fn foo() { let x = (1 + 2); }",
+            Lang::Rust
+        ));
+        assert!(!check_bracket_balance(
+            "fn foo() { let x = (1 + 2; }",
+            Lang::Rust
+        ));
+        assert!(!check_bracket_balance("fn foo() {", Lang::Rust));
+        assert!(!check_bracket_balance("foo(1, 2;", Lang::Rust));
+    }
+
+    #[test]
+    fn test_bracket_balance_language_aware() {
+        // TS
+        assert!(check_bracket_balance(
+            "export function load(id: number) { return fetch('http://example.com/api/' + id); }",
+            Lang::TypeScript
+        ));
+        assert!(check_bracket_balance("'((((((('", Lang::TypeScript));
+
+        // Python
+        assert!(check_bracket_balance("x = foo(a // b)", Lang::Python));
+        assert!(check_bracket_balance("# don't (\nx = 1", Lang::Python));
+        assert!(check_bracket_balance(r#""""it's (ok""""#, Lang::Python));
+
+        // Rust
+        assert!(check_bracket_balance(
+            "fn f<'a>(x: &'a str) -> &'a str { x }",
+            Lang::Rust
+        ));
+        assert!(check_bracket_balance("let c = '{';", Lang::Rust));
+        assert!(check_bracket_balance(r#"let c = '\u{1F600}';"#, Lang::Rust));
+
+        // Go
+        assert!(check_bracket_balance("`{(`", Lang::Go));
     }
 
     #[test]

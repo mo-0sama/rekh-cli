@@ -198,3 +198,101 @@ impl Calculator {
     assert!(val["handle"].as_str().unwrap().starts_with("h:"));
     assert!(val["tokens_written"].is_number());
 }
+
+#[test]
+fn test_edit_and_patch_apply_bracket_balance_ts_repro() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+
+    Command::new("git")
+        .args(["init"])
+        .current_dir(root)
+        .output()
+        .expect("git init failed");
+    Command::new("git")
+        .args(["config", "user.name", "Test"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["config", "user.email", "test@example.com"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+
+    let sample_file = root.join("t.ts");
+    let initial_code = r#"export function load(id: number) {
+  return fetch('http://example.com/api/' + id);
+}
+export function other() { return 1; }
+"#;
+    fs::write(&sample_file, initial_code).unwrap();
+    Command::new("git")
+        .args(["add", "."])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["commit", "-m", "initial"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+
+    // 1. Dry run of replace-body on other()
+    let mut child = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "edit",
+            "t.ts::other",
+            "--op",
+            "replace-body",
+            "--dry-run",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"return 2;\n")
+        .unwrap();
+    let dry_res = child.wait_with_output().unwrap();
+    assert!(
+        dry_res.status.success(),
+        "dry-run edit failed: stderr={}",
+        String::from_utf8_lossy(&dry_res.stderr)
+    );
+
+    // 2. rekh patch apply t.ts d.diff --validate-ast
+    let diff_file = root.join("d.diff");
+    let diff_content = r#"--- a/t.ts
++++ b/t.ts
+@@ -4,1 +4,1 @@
+-export function other() { return 1; }
++export function other() { return 2; }
+"#;
+    fs::write(&diff_file, diff_content).unwrap();
+
+    let patch_res = Command::new(rekh_bin())
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "patch",
+            "apply",
+            "t.ts",
+            diff_file.to_str().unwrap(),
+            "--validate-ast",
+        ])
+        .output()
+        .expect("patch apply failed");
+    assert!(
+        patch_res.status.success(),
+        "patch apply failed: stderr={}",
+        String::from_utf8_lossy(&patch_res.stderr)
+    );
+}

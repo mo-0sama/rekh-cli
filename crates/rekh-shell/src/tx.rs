@@ -438,8 +438,10 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
             continue;
         };
 
+        let lang = Lang::from_path(file);
+
         // 1. Bracket scope balance check
-        if !check_bracket_balance(&content) {
+        if !check_bracket_balance_with_lang(&content, lang) {
             let _ = guard.rollback_now();
             return Ok(failure_receipt(
                 TxOutcome::RejectedInvalidSyntax {
@@ -457,7 +459,6 @@ pub fn execute_tx_in(root: &Path, store: Option<&Store>, req: TxRequest) -> Resu
         }
 
         // 2. Tree-sitter parse error check
-        let lang = Lang::from_path(file);
         if let Some(ts_lang) = rekh_code::get_language(lang) {
             let mut parser = Parser::new();
             if parser.set_language(&ts_lang).is_ok() {
@@ -848,109 +849,11 @@ fn failure_receipt(
 }
 
 pub fn check_bracket_balance(source: &str) -> bool {
-    let mut stack = Vec::new();
-    let mut in_string = false;
-    let mut escape = false;
+    rekh_code::patch::check_bracket_balance(source, Lang::Rust)
+}
 
-    let chars: Vec<char> = source.chars().collect();
-    let len = chars.len();
-    let mut i = 0;
-
-    while i < len {
-        let ch = chars[i];
-
-        if escape {
-            escape = false;
-            i += 1;
-            continue;
-        }
-
-        if ch == '\\' && in_string {
-            escape = true;
-            i += 1;
-            continue;
-        }
-
-        if !in_string && ch == '/' && i + 1 < len {
-            if chars[i + 1] == '/' {
-                i += 2;
-                while i < len && chars[i] != '\n' {
-                    i += 1;
-                }
-                continue;
-            } else if chars[i + 1] == '*' {
-                i += 2;
-                while i + 1 < len && !(chars[i] == '*' && chars[i + 1] == '/') {
-                    i += 1;
-                }
-                i += 2;
-                continue;
-            }
-        }
-
-        if ch == '"' {
-            in_string = !in_string;
-            i += 1;
-            continue;
-        }
-
-        if in_string {
-            i += 1;
-            continue;
-        }
-
-        if ch == '\'' {
-            // Check if this is a character literal vs a lifetime or label
-            if i + 2 < len && chars[i + 2] == '\'' && chars[i + 1] != '\\' {
-                // e.g. 'c'
-                i += 3;
-                continue;
-            } else if i + 3 < len && chars[i + 1] == '\\' && chars[i + 3] == '\'' {
-                // e.g. '\n' or '\''
-                i += 4;
-                continue;
-            } else if i + 1 < len && chars[i + 1] == '\\' {
-                // e.g. '\u{1f600}'
-                let mut k = i + 2;
-                while k < len && k < i + 12 && chars[k] != '\'' && chars[k] != '\n' {
-                    k += 1;
-                }
-                if k < len && chars[k] == '\'' {
-                    i = k + 1;
-                    continue;
-                }
-            } else {
-                // Lifetime or loop label: 'static, 'a, etc.
-                i += 1;
-                while i < len && (chars[i].is_alphanumeric() || chars[i] == '_') {
-                    i += 1;
-                }
-                continue;
-            }
-        }
-
-        match ch {
-            '{' | '(' | '[' => stack.push(ch),
-            '}' => {
-                if stack.pop() != Some('{') {
-                    return false;
-                }
-            }
-            ')' => {
-                if stack.pop() != Some('(') {
-                    return false;
-                }
-            }
-            ']' => {
-                if stack.pop() != Some('[') {
-                    return false;
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    stack.is_empty() && !in_string
+pub fn check_bracket_balance_with_lang(source: &str, lang: Lang) -> bool {
+    rekh_code::patch::check_bracket_balance(source, lang)
 }
 
 fn find_first_syntax_error(node: tree_sitter::Node) -> Option<(usize, usize, String)> {
@@ -994,6 +897,10 @@ mod tests {
         ));
         assert!(check_bracket_balance(
             "// unclosed { in comment\nfn bar() {}"
+        ));
+        assert!(check_bracket_balance_with_lang(
+            "fetch('http://example.com/api/' + id)",
+            Lang::TypeScript,
         ));
         assert!(!check_bracket_balance("fn main() { let x = (1 + 2); ")); // missing '}'
         assert!(!check_bracket_balance("fn main() { let x = [1, 2); }")); // mismatched ')'
