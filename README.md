@@ -76,9 +76,9 @@ These work on every command:
 
 ## Where state lives
 
-> **Renamed from `rekh`.** The binary is `rekh`; crates keep their `rekh-*` names. Every
-> `REKH_*` variable falls back to the old `REKH_*` name, and an existing `.rekh/` state
-> directory (workspace or `~`) keeps being used until a `.rekh/` exists. No migration step is required.
+> **Legacy fallback:** The binary is `rekh`; crates use the `rekh-*` namespace. Every
+> `REKH_*` variable falls back to the legacy `SCOUT_*` name, and an existing `.scout/` state
+> directory (workspace or `~`) keeps being used until a `.rekh/` directory exists. No migration step is required.
 
 - **Store:** `.rekh/` in the workspace root holds the file index, cached command
   results, memories, and content-addressed (zstd) output blobs. It is git-ignored.
@@ -92,11 +92,11 @@ These work on every command:
 
 ## Configuration and ignore files
 
-- **`rekh.toml`** (legacy `rekh.toml` still read): placed in the workspace root. Supports:
+- **`rekh.toml`**: placed in the workspace root. Supports:
   - `[budgets]`: per-command token budgets (`run`, `test`, `brief`, `pack`, `search`, `map`, `recall`, `repl`, `eval`, `impact`).
   - `[recipes] dirs = [...]`: additional directories containing custom recipe `.toml` files.
   - `[index] ignore = [...]`: patterns to ignore during file indexing and code search.
-- **`.rekhignore`** (legacy `.rekhignore` still honoured): uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
+- **`.rekhignore`**: uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
 - **Precedence**: CLI flag > environment variable (`REKH_BUDGET_<CMD>` or `REKH_BUDGET`) > `rekh.toml` > built-in default.
 
 ## Supported languages
@@ -348,11 +348,20 @@ Supported operations: `replace`, `replace-body`, `insert-before`, `insert-after`
 the blob handle emitted by `rekh outline`. Validates AST before committing; `--dry-run` displays unified diff without
 touching disk. Output: modified line ranges, new handle, and token delta. MCP: `rekh_edit`.
 
+- **Attributes, Decorators, and Doc Comments**: doc comments (`///`, `/** ... */`), attributes (`#[...]`), and decorators (`@decorator`) belong to their symbol. `insert-before` inserts before any leading doc comments or attributes attached to the target symbol. `delete` removes the symbol together with its attached doc comments and attributes. `replace` replaces the symbol and its doc comments/attributes.
+- **Indentation**: `replace-body` automatically detects file indentation (tabs vs spaces, 2/4/8 spaces). For Python and colon-block constructs, replacement body lines are indented one level beyond the declaration line's indentation. For brace-delimited languages, body lines match the interior block indentation level.
+
 **`rekh handoff --session <ID> [--transcript <FILE|->] [--goal <TEXT>] [--since <REV>] [--budget <N>] [--last]`**
 compresses a session and optional agent transcript into a compact brief for retry attempts and follow-up sessions.
-Parsed streams (Claude Code JSONL or plain-text) extract edited files, failing commands deduplicated with Drain log templates
+Parsed streams extract edited files, failing commands deduplicated with Drain log templates
 (`×N`), and the latest agent response within the specified token budget (default: 800 tokens). Saved per-session in SQLite
 so linked git worktrees can retrieve them (`--last`). Secrets are redacted automatically. MCP: `rekh_handoff`.
+
+- **Accepted Transcript Formats**:
+  1. *Claude Code stream-json*: JSONL stream events (`assistant` text, `tool_use` for Bash/Edit/Write, `tool_result` with `is_error: true`, and final `result`), extracting command failures and edited files without raw JSON leaking into the brief.
+  2. *Orchestrator tagged lines*: plain-text logs formatted with `[failure]`, `[error]`, `[tool] <Tool> (<status>): <summary>`, `[assistant]`, and `[summary]`. Lines marked with `[failure]` and `[error]` appear verbatim under "Still failing", and `[assistant]` text provides the latest agent message.
+  3. *Plain-text shell output*: interactive terminal logs tracking `$ ` or `> ` command invocations and outputs.
+- **Budget and Handles**: summaries strictly respect `--budget` via line-wise and char-boundary-safe truncation while preserving the footer. Footers emit a single `h:<hash>` handle for retrieval across worktrees.
 
 **`rekh slice <FILE:LINE>`** computes a static program slice around a bug location.
 Backward slices (default) show the lines that cause the value; `--forward` shows
