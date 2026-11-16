@@ -921,5 +921,23 @@ mod v7_tests {
         assert!(table_exists(&conn, "session_handoffs").unwrap());
         assert!(table_exists(&conn, "symbol_clusters").unwrap());
         assert!(table_exists(&conn, "fix_runbooks").unwrap());
+
+        // A store sitting at v5 (all six v6 tables plus session_handoffs absent) upgrades to v7.
+        conn.execute_batch(
+            "DROP TABLE session_handoffs;
+             DROP TABLE dep_source_cache;
+             DROP TABLE test_verification_ledger;
+             DROP TABLE mutation_runs;
+             DROP TABLE symbol_clusters;
+             DROP TABLE call_edge_confidence;
+             DROP TABLE prefix_cache_anchors;
+             PRAGMA user_version = 5;",
+        )
+        .unwrap();
+        apply_migrations(&conn).unwrap();
+        assert_eq!(version(&conn), 7);
+        for t in V7_TABLES {
+            assert!(table_exists(&conn, t).unwrap(), "missing {t}");
+        }
     }
 }

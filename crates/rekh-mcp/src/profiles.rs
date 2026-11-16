@@ -23,9 +23,9 @@ pub fn parse(name: &str) -> Result<Profile> {
     }
 }
 
-pub fn tools(profile: Profile) -> &'static [&'static str] {
+pub fn tools(profile: Profile) -> Vec<&'static str> {
     match profile {
-        Profile::Core => &[
+        Profile::Core => vec![
             "rekh_brief",
             "rekh_search",
             "rekh_read",
@@ -38,7 +38,7 @@ pub fn tools(profile: Profile) -> &'static [&'static str] {
             "rekh_tools",
             "rekh_call",
         ],
-        Profile::Debug => &[
+        Profile::Debug => vec![
             "rekh_brief",
             "rekh_search",
             "rekh_read",
@@ -58,7 +58,7 @@ pub fn tools(profile: Profile) -> &'static [&'static str] {
             "rekh_history",
             "rekh_handoff",
         ],
-        Profile::Refactor => &[
+        Profile::Refactor => vec![
             "rekh_brief",
             "rekh_search",
             "rekh_read",
@@ -77,50 +77,13 @@ pub fn tools(profile: Profile) -> &'static [&'static str] {
             "rekh_mimic",
             "rekh_patch",
         ],
-        Profile::Full => &[
-            "rekh_search",
-            "rekh_map",
-            "rekh_run",
-            "rekh_brief",
-            "rekh_expand",
-            "rekh_web_search",
-            "rekh_web_fetch",
-            "rekh_recall",
-            "rekh_remember",
-            "rekh_slice",
-            "rekh_impact",
-            "rekh_graph",
-            "rekh_patch",
-            "rekh_contracts",
-            "rekh_merge",
-            "rekh_read",
-            "rekh_changes",
-            "rekh_ask",
-            "rekh_data",
-            "rekh_outline",
-            "rekh_history",
-            "rekh_api",
-            "rekh_tx",
-            "rekh_heal",
-            "rekh_trace",
-            "rekh_bisect",
-            "rekh_test_gen",
-            "rekh_fuzz_smoke",
-            "rekh_morph",
-            "rekh_mimic",
-            "rekh_mock_gen",
-            "rekh_quality",
-            "rekh_hotspot",
-            "rekh_vision",
-            "rekh_db_env",
-            "rekh_prefix_brief",
-            "rekh_clusters",
-            "rekh_mutate_diff",
-            "rekh_localize",
-            "rekh_audit_work",
-            "rekh_dep_inspect",
-            "rekh_edit",
-            "rekh_handoff",
-        ],
+        Profile::Full => crate::McpServer::all_tools()
+            .into_iter()
+            .filter_map(|t| {
+                t.get("name")
+                    .and_then(|v| v.as_str())
+                    .map(|s| Box::leak(s.to_string().into_boxed_str()) as &'static str)
+            })
+            .collect(),
     }
 }

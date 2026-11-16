@@ -165,3 +165,45 @@ fn test_token_ratio_under_40_percent() {
         ratio * 100.0
     );
 }
+
+#[test]
+fn test_profile_tools_exist_and_are_dispatchable() {
+    let td = tempdir().unwrap();
+    let root = td.path().to_path_buf();
+    let server = McpServer::new(root);
+
+    let all_tool_names: std::collections::HashSet<&str> =
+        McpServer::all_tool_names().into_iter().collect();
+
+    // 1. Every name in every profile exists in all_tools() ∪ meta (all_tool_names)
+    let profiles = [
+        Profile::Core,
+        Profile::Debug,
+        Profile::Refactor,
+        Profile::Full,
+    ];
+    for p in profiles {
+        let tools = rekh_mcp::profiles::tools(p);
+        for name in tools {
+            assert!(
+                all_tool_names.contains(name),
+                "profile {:?} contains '{}' which is not in all_tool_names()",
+                p,
+                name
+            );
+        }
+    }
+
+    // 2. Every name in all_tools() is dispatchable (call_tool does not return "unknown tool")
+    for schema in McpServer::all_tools() {
+        let name = schema["name"].as_str().expect("tool schema has name");
+        let res = server.call_tool(name, &json!({}));
+        if let Err(e) = res {
+            assert!(
+                !e.to_string().contains("unknown tool"),
+                "tool '{}' returned unknown tool: {e}",
+                name
+            );
+        }
+    }
+}
