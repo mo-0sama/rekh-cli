@@ -218,15 +218,16 @@ fn data_read_benchmark() {
     let mut transcript_raw = String::new();
     for i in 0..60 {
         transcript_raw.push_str(&format!(
-            "{{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{{\"command\":\"cargo build --bin service\"}}}}\n\
-             {{\"type\":\"tool_result\",\"is_error\":true,\"content\":\"error[E0425]: cannot find value 'CRITICAL_ROOT_CAUSE' in this scope (iter {i})\"}}\n\
-             {{\"type\":\"assistant\",\"message\":{{\"content\":\"Investigating service error {i}\"}}}}\n"
+            "{{\"type\":\"assistant\",\"message\":{{\"role\":\"assistant\",\"content\":[{{\"type\":\"tool_use\",\"id\":\"call_{i}\",\"name\":\"Bash\",\"input\":{{\"command\":\"cargo build --bin service\"}}}}]}}}}\n\
+             {{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":[{{\"type\":\"tool_result\",\"tool_use_id\":\"call_{i}\",\"is_error\":true,\"content\":\"error[E0425]: cannot find value 'CRITICAL_ROOT_CAUSE' in this scope (iter {i})\"}}]}}}}\n\
+             {{\"type\":\"assistant\",\"message\":{{\"role\":\"assistant\",\"content\":[{{\"type\":\"text\",\"text\":\"Investigating service error {i}\"}}]}}}}\n"
         ));
     }
     let handoff_opts = rekh_read::handoff::HandoffOptions {
         session: "eval-handoff-sess",
         goal: Some("Fix critical service compilation"),
         transcript: Some(&transcript_raw),
+        transcript_path: None,
         since: None,
         budget: 400,
     };

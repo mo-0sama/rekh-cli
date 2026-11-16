@@ -68,6 +68,11 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
 
     let resolved_budget = rekh_core::config::resolve_budget(budget, "handoff", config, 800);
 
+    let transcript_path = match transcript.as_deref() {
+        Some("-") | None => None,
+        Some(p) => Some(p),
+    };
+
     let transcript_text = match transcript.as_deref() {
         Some("-") => {
             let mut buf = String::new();
@@ -89,6 +94,7 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
         session: &session_id,
         goal: goal.as_deref(),
         transcript: transcript_text.as_deref(),
+        transcript_path,
         since: since.as_deref(),
         budget: resolved_budget,
     };

@@ -1,0 +1,17 @@
+$ cargo test
+running 5 tests
+test tests::test_one ... ok
+test tests::test_two ... ok
+test tests::test_three ... ok
+test tests::test_four ... ok
+test tests::test_five ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+
+$ rekh read src/error.rs
+pub enum Error {
+    NotFound,
+    PermissionDenied,
+}
+
+All tests passed successfully and error definitions look good.

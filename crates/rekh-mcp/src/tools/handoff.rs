@@ -75,6 +75,7 @@ impl McpServer {
                 session,
                 goal,
                 transcript,
+                transcript_path: None,
                 since: None,
                 budget,
             };
