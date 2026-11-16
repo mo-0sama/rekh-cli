@@ -332,7 +332,7 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
     // Compute span and replacement
     let (start_byte, end_byte, replacement, old_range, new_range) = match req.op {
         EditOp::ReplaceBody => {
-            let (body_start, body_end) = body_node_range.ok_or_else(|| {
+            let (body_node_start, body_node_end) = body_node_range.ok_or_else(|| {
                 anyhow!(
                     "replace-body not supported for {}; use --op replace",
                     symbol.kind
@@ -340,7 +340,20 @@ pub fn plan_symbol_edit(root: &Path, req: &SymbolEditRequest) -> Result<SymbolEd
             })?;
 
             let raw_content = req.content.unwrap_or("");
-            let formatted_body = format_body_replacement(raw_content, &target_indent, lang, nl);
+            let unit = detect_indent_unit(&line_info, symbol, body_node_range, lang);
+            let formatted_body =
+                format_body_replacement(raw_content, &target_indent, &unit, lang, nl);
+
+            let (body_start, body_end) = if lang == Lang::Python || lang == Lang::Ruby {
+                let body_start_line = line_info.line_at_byte(body_node_start);
+                if body_start_line == symbol.line_start {
+                    bail!("replace-body not supported for single-line bodies; use --op replace");
+                }
+                let span_start = line_info.line_start_byte(body_start_line);
+                (span_start, body_node_end)
+            } else {
+                (body_node_start, body_node_end)
+            };
 
             let old_body_lines = line_info.count_lines_in_span(body_start, body_end);
             let new_body_lines = formatted_body.lines().count().max(1) as u32;
@@ -998,6 +1011,18 @@ impl LineIndex {
         }
     }
 
+    fn line_at_byte(&self, byte_offset: usize) -> u32 {
+        let mut line = 1;
+        for (i, &start) in self.line_starts.iter().enumerate() {
+            if start <= byte_offset {
+                line = (i + 1) as u32;
+            } else {
+                break;
+            }
+        }
+        line
+    }
+
     fn get_line(&self, line: u32) -> &str {
         if line == 0 {
             ""
@@ -1211,12 +1236,74 @@ fn reindent_content(raw: &str, target_indent: &str, nl: &str) -> String {
     out.join(nl)
 }
 
-fn format_body_replacement(raw: &str, target_indent: &str, lang: Lang, nl: &str) -> String {
+fn detect_indent_unit(
+    line_info: &LineIndex,
+    symbol: &crate::symbols::Symbol,
+    body_node_range: Option<(usize, usize)>,
+    lang: Lang,
+) -> String {
+    let sym_line = line_info.get_line(symbol.line_start);
+    let sym_indent = sym_line
+        .chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .collect::<String>();
+
+    if let Some((body_start, body_end)) = body_node_range {
+        let start_line = line_info.line_at_byte(body_start);
+        let end_line = line_info.line_at_byte(body_end);
+        for l in start_line..=end_line {
+            let line_text = line_info.get_line(l);
+            if !line_text.trim().is_empty() {
+                let line_indent = line_text
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .collect::<String>();
+                if line_indent.starts_with(&sym_indent) && line_indent.len() > sym_indent.len() {
+                    let diff = &line_indent[sym_indent.len()..];
+                    if !diff.is_empty() {
+                        return diff.to_string();
+                    }
+                }
+            }
+        }
+    }
+
+    // Fall back to the first indented line in the file
+    for l in 1..=line_info.total_lines {
+        let line_text = line_info.get_line(l);
+        if !line_text.trim().is_empty() {
+            let indent = line_text
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .collect::<String>();
+            if !indent.is_empty() {
+                if indent.starts_with('\t') {
+                    return "\t".to_string();
+                }
+                return indent;
+            }
+        }
+    }
+
+    // Fall back to tab for Go and 4 spaces otherwise
+    if lang == Lang::Go {
+        "\t".to_string()
+    } else {
+        "    ".to_string()
+    }
+}
+
+fn format_body_replacement(
+    raw: &str,
+    target_indent: &str,
+    unit: &str,
+    lang: Lang,
+    nl: &str,
+) -> String {
     let trimmed = raw.trim();
 
-    if lang == Lang::Python {
-        // Python body: indent lines with target_indent + 4 spaces
-        let body_indent = format!("{}    ", target_indent);
+    if lang == Lang::Python || lang == Lang::Ruby {
+        let body_indent = format!("{}{}", target_indent, unit);
         return reindent_content(raw, &body_indent, nl);
     }
 
@@ -1224,14 +1311,19 @@ fn format_body_replacement(raw: &str, target_indent: &str, lang: Lang, nl: &str)
     let starts_brace = trimmed.starts_with('{');
     let ends_brace = trimmed.ends_with('}');
 
-    if starts_brace && ends_brace {
-        // Already enclosed in braces
-        reindent_content(raw, target_indent, nl)
+    let inner_content = if starts_brace && ends_brace {
+        let without_outer = &trimmed[1..trimmed.len() - 1];
+        without_outer.trim()
     } else {
-        // Body contents supplied without braces -> enclose in braces
-        let inner_indent = format!("{}    ", target_indent);
-        let inner_lines = reindent_content(raw, &inner_indent, nl);
-        format!("{{{nl}{}{nl}{}}}", inner_lines, target_indent)
+        trimmed
+    };
+
+    if inner_content.is_empty() {
+        format!("{{{nl}{target_indent}}}")
+    } else {
+        let inner_indent = format!("{}{}", target_indent, unit);
+        let inner_lines = reindent_content(inner_content, &inner_indent, nl);
+        format!("{{{nl}{}{nl}{target_indent}}}", inner_lines)
     }
 }
 

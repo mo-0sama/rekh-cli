@@ -890,3 +890,182 @@ fn target() {
     let expected = "/// Detached doc\n";
     assert_eq!(del_plan.patched, expected);
 }
+
+#[test]
+fn test_python_replace_body_indentation() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = r#"class Worker:
+    def work(self):
+        old_call()
+"#;
+    let file_path = root.join("worker.py");
+    fs::write(&file_path, code).unwrap();
+
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "worker.py::Worker::work",
+            op: EditOp::ReplaceBody,
+            content: Some("return 42"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"class Worker:
+    def work(self):
+        return 42
+"#;
+    assert_eq!(plan.patched, expected);
+}
+
+#[test]
+fn test_python_replace_body_top_level_function() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = r#"def compute(x):
+    pass
+"#;
+    let file_path = root.join("calc.py");
+    fs::write(&file_path, code).unwrap();
+
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "calc.py::compute",
+            op: EditOp::ReplaceBody,
+            content: Some("y = x * 2\nreturn y"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"def compute(x):
+    y = x * 2
+    return y
+"#;
+    assert_eq!(plan.patched, expected);
+}
+
+#[test]
+fn test_python_single_line_body_rejected() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = "def f(): return 1\n";
+    let file_path = root.join("single.py");
+    fs::write(&file_path, code).unwrap();
+
+    let err = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "single.py::f",
+            op: EditOp::ReplaceBody,
+            content: Some("return 2"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap_err();
+    assert!(err
+        .to_string()
+        .contains("replace-body not supported for single-line bodies; use --op replace"));
+}
+
+#[test]
+fn test_go_replace_body_tabs() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = "package main\n\nfunc Compute(a int) int {\n\treturn a\n}\n";
+    let file_path = root.join("main.go");
+    fs::write(&file_path, code).unwrap();
+
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "main.go::Compute",
+            op: EditOp::ReplaceBody,
+            content: Some("return a * 2"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = "package main\n\nfunc Compute(a int) int {\n\treturn a * 2\n}\n";
+    assert_eq!(plan.patched, expected);
+}
+
+#[test]
+fn test_typescript_replace_body_2_spaces() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = "function load(id: number): number {\n  return id;\n}\n";
+    let file_path = root.join("load.ts");
+    fs::write(&file_path, code).unwrap();
+
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "load.ts::load",
+            op: EditOp::ReplaceBody,
+            content: Some("return id * 2;"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = "function load(id: number): number {\n  return id * 2;\n}\n";
+    assert_eq!(plan.patched, expected);
+}
+
+#[test]
+fn test_rust_nested_impl_method_with_and_without_braces() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let code = r#"struct Worker;
+
+impl Worker {
+    pub fn execute(&self) -> i32 {
+        1
+    }
+}
+"#;
+    let file_path = root.join("worker.rs");
+    fs::write(&file_path, code).unwrap();
+
+    // 1. Without braces
+    let plan = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "worker.rs::Worker::execute",
+            op: EditOp::ReplaceBody,
+            content: Some("2"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    let expected = r#"struct Worker;
+
+impl Worker {
+    pub fn execute(&self) -> i32 {
+        2
+    }
+}
+"#;
+    assert_eq!(plan.patched, expected);
+
+    // 2. With braces
+    let plan_braced = plan_symbol_edit(
+        root,
+        &SymbolEditRequest {
+            target: "worker.rs::Worker::execute",
+            op: EditOp::ReplaceBody,
+            content: Some("{\n        2\n    }"),
+            expect_handle: None,
+            force: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(plan_braced.patched, expected);
+}

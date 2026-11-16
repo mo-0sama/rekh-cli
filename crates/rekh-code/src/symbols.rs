@@ -83,7 +83,7 @@ pub fn extract_symbols(path: &str, content: &str, lang: Lang) -> Result<FileAnal
             // module-list file the reference weight of identically named functions.
             let is_mod_declaration =
                 d_node.kind() == "mod_item" && d_node.child_by_field_name("body").is_none();
-            if name.len() > 1 && !is_mod_declaration {
+            if !name.is_empty() && !is_mod_declaration {
                 let line_start = d_node.start_position().row as u32 + 1;
                 let line_end = d_node.end_position().row as u32 + 1;
                 let signature = extract_signature(d_node, bytes);
