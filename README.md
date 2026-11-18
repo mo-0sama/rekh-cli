@@ -448,6 +448,29 @@ language grammar is unsupported).
 additions and resolves git conflicts in place. Use `--base`, `--ours`, `--theirs` for an
 explicit 3-way merge, and `-o <OUTPUT>` to write elsewhere.
 
+### Advanced Execution, Healing, and Synthesis Tools
+
+These commands provide deterministic execution, auto-repair, and code generation capabilities:
+
+- **`rekh heal [--cmd <CMD>] [--budget <N>]`**: Closed-loop compiler auto-healing. Executes a build/test command, parses diagnostic compiler output (Rust, TypeScript/JavaScript, C#, Java, Python), and applies verified symbol/import fixes under an atomic rollback guard. MCP: `rekh_heal`.
+- **`rekh tx <PIPELINE_FILE>`**: Executes multi-patch transactional pipelines with syntax verification and transactional atomicity. If any patch fails or creates invalid AST syntax, all changes rollback cleanly. MCP: `rekh_tx`.
+- **`rekh trace <FILE::FN> [--test-cmd <CMD>]`**: Ephemeral runtime tracer. Injects non-destructive observation probes into the target function, runs tests, records state timelines and anomalies, and cleanly strips all probes afterwards. MCP: `rekh_trace`.
+- **`rekh bisect --test <NAME> [--target <FILE>]`**: Call-graph filtered regression bisector. Pinpoints the exact commit and AST hunk that broke a test without testing unrelated commits. MCP: `rekh_bisect`.
+- **`rekh morph <add-param|extract-fn>`**: Semantic AST codemod engine. Propagates parameter additions across all call sites or extracts expressions into helper functions. MCP: `rekh_morph`.
+- **`rekh mimic <SOURCE::FN> --target <FILE>`**: Pattern cloner that generates new functions or types matching the style, conventions, and error handling of exemplar code in the codebase. MCP: `rekh_mimic`.
+- **`rekh test-gen <FILE::FN>`**: Analyzes function AST branches, guard clauses, and parameter types to synthesize unit test skeletons covering edge cases. MCP: `rekh_test_gen`.
+- **`rekh fuzz-smoke <FILE::FN>`**: Boundary fuzzer that stress-tests target functions against 128 boundary, extreme-value, and UTF-8 adversarial inputs. MCP: `rekh_fuzz_smoke`.
+- **`rekh mock-gen <TRAIT_OR_INTERFACE>`**: Generates mock / test spy implementations for interfaces and traits. MCP: `rekh_mock_gen`.
+- **`rekh quality <complexity|churn>`**: Computes cyclomatic complexity, AST nesting depth, and code health indicators across repository files. MCP: `rekh_quality`.
+- **`rekh hotspot [--since DAYS]`**: Identifies code hotspots by correlating git modification frequency with AST complexity. MCP: `rekh_hotspot`.
+- **`rekh db-env <inspect|diff>`**: Inspects local database schemas, connection strings, or compares `.env` configurations against template exemplars. MCP: `rekh_db_env`.
+- **`rekh vision <hash|diff|tiles> <IMAGE>`**: Visual frame intelligence. Computes 64-bit dHash perceptual hashes, detects visual regressions between images, and snaps images into grid tiles for token-efficient vision model inputs. MCP: `rekh_vision`.
+- **`rekh gif <inspect|keyframes> <GIF>`**: Extracts keyframes and motion bounding boxes from animated screen recordings and GIFs. MCP: `rekh_gif`.
+- **`rekh http <URL> [--method GET|POST] [--budget <N>]`**: Lightweight HTTP client returning token-budgeted headers and response bodies without browser overhead. MCP: `rekh_http`.
+- **`rekh regex test <PATTERN> <INPUT>`**: Tests regex patterns against input strings with match offsets and capture groups. MCP: `rekh_regex`.
+- **`rekh archive <list|read> <PATH>`**: Inspects and reads inner files from `.zip` or `.tar.gz` archives without extracting them to disk. MCP: `rekh_archive`.
+- **`rekh audit-licenses`**: Audits project dependencies against standard open-source license policies (MIT, Apache-2.0, BSD). MCP: `rekh_audit_licenses`.
+
 ### Memory
 
 **`rekh remember <CONTENT>`** stores a memory with automatic deduplication.
@@ -611,5 +634,21 @@ cargo run -p rekh-cli -- --help
 
 The `lsp` tests use a fake language server written in Python and skip themselves without `python3`.
 
-The workspace has 14 crates under `crates/`. The CLI is `rekh-cli`; the shell
-runner and error parsers are `rekh-shell`.
+The workspace has 17 crates under `crates/`:
+- **`rekh-core`**: Core domain types, AST contracts, run reports, git diff parsing, and text normalization.
+- **`rekh-store`**: SQLite database, schema migrations, and RAII `WorkspaceRollbackGuard`.
+- **`rekh-pack`**: o200k token counter, submodular CELF knapsack context packing, secret redaction, and handle elision.
+- **`rekh-vision`**: 64-bit dHash perceptual hashing, motion detection, tile grid snapping, and visual diffing.
+- **`rekh-code`**: Tree-sitter AST parsing, symbol-addressed editing (`rekh edit`), type-shape closure, duplicate detection, code morphing, and test generation.
+- **`rekh-data`**: Structured JSON/NDJSON/CSV/TSV/TOML/YAML shape inference, TOON encoding, and key-path diffing.
+- **`rekh-index`**: Multi-threaded incremental symbol and file indexer.
+- **`rekh-memory`**: Semantic and episodic memory store, auto-deduplication, and consolidation.
+- **`rekh-read`**: Specialized syntax readers (OpenAPI, SQL DDL, Proto, Dockerfile, CI, lockfiles, stack traces) and factual `ask` query engine.
+- **`rekh-recipes`**: Declarative task pipeline runner and intent router.
+- **`rekh-search`**: BM25 lexical search and ripgrep integration with MMR reranking.
+- **`rekh-web`**: Web document fetcher, DOM reduction, and SearXNG/Brave privacy search.
+- **`rekh-shell`**: Command runner, multi-compiler error parsers, auto-healing (`heal`), transactional pipelines (`tx`), runtime tracing (`trace`), fuzzing (`fuzz-smoke`), and bisecting (`bisect`).
+- **`rekh-brief`**: Context brief assembly, prefix-cache locking, and loop circuit breaking.
+- **`rekh-daemon`**: Background Unix socket server for hot in-memory state and caching.
+- **`rekh-cli`**: 50+ CLI subcommands, doctor diagnostics, shell completions, and interactive REPL.
+- **`rekh-mcp`**: 43 Model Context Protocol tools across 4 profiles (`core`, `debug`, `refactor`, `full`) and meta-discovery tools.
