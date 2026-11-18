@@ -92,12 +92,12 @@ These work on every command:
 
 ## Configuration and ignore files
 
-- **`rekh.toml`**: placed in the workspace root. Supports:
+- **`rekh.toml`** (legacy `scout.toml` still read): placed in the workspace root. Supports:
   - `[budgets]`: per-command token budgets (`run`, `test`, `brief`, `pack`, `search`, `map`, `recall`, `repl`, `eval`, `impact`).
   - `[recipes] dirs = [...]`: additional directories containing custom recipe `.toml` files.
   - `[index] ignore = [...]`: patterns to ignore during file indexing and code search.
-- **`.rekhignore`**: uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
-- **Precedence**: CLI flag > environment variable (`REKH_BUDGET_<CMD>` or `REKH_BUDGET`) > `rekh.toml` > built-in default.
+- **`.rekhignore`** (legacy `.scoutignore` still honoured): uses gitignore syntax in the workspace root to ignore files and directories from indexing and search.
+- **Precedence**: CLI flag > environment variable (`REKH_BUDGET_<CMD>` or `REKH_BUDGET`) > `rekh.toml` / `scout.toml` > built-in default.
 
 ## Supported languages
 

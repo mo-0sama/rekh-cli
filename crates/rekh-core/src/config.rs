@@ -30,7 +30,7 @@ impl RekhConfig {
         let path = if rekh.is_file() {
             rekh
         } else {
-            workspace_root.join("rekh.toml")
+            workspace_root.join("scout.toml")
         };
         if path.is_file() {
             if let Ok(content) = std::fs::read_to_string(&path) {
@@ -104,5 +104,18 @@ mod tests {
         assert_eq!(resolve_budget(Some(500), "run", &config, 800), 500);
 
         std::env::remove_var("REKH_BUDGET_RUN");
+    }
+
+    #[test]
+    fn test_prefers_rekh_toml_over_scout_toml() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("scout.toml"), "[budgets]\nbrief = 100\n").unwrap();
+        let cfg = RekhConfig::load(root);
+        assert_eq!(cfg.budgets.get("brief"), Some(&100));
+
+        std::fs::write(root.join("rekh.toml"), "[budgets]\nbrief = 200\n").unwrap();
+        let cfg2 = RekhConfig::load(root);
+        assert_eq!(cfg2.budgets.get("brief"), Some(&200));
     }
 }

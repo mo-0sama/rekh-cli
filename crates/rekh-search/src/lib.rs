@@ -97,10 +97,10 @@ pub fn search_with_params(
         (String::new(), None)
     };
 
-    // Load .rekhignore and rekh.toml [index] ignore patterns
+    // Load .rekhignore, legacy .scoutignore, and rekh.toml/scout.toml [index] ignore patterns
     let config = rekh_core::RekhConfig::load(root);
     let mut builder_ig = ignore::gitignore::GitignoreBuilder::new(root);
-    for name in [".rekhignore", ".rekhignore"] {
+    for name in [".rekhignore", ".scoutignore"] {
         let p = root.join(name);
         if p.exists() {
             let _ = builder_ig.add(&p);

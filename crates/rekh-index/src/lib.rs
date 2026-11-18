@@ -132,7 +132,7 @@ impl Index {
             .git_global(true)
             .git_exclude(true)
             .add_custom_ignore_filename(".rekhignore")
-            .add_custom_ignore_filename(".rekhignore")
+            .add_custom_ignore_filename(".scoutignore")
             .filter_entry({
                 let gi = custom_ignore.clone();
                 move |entry| {

@@ -242,3 +242,94 @@ fn test_ignored_files_absent_from_search() {
         "rekh.toml [index] ignore file must be absent from search results!"
     );
 }
+
+#[test]
+fn test_legacy_scout_toml_and_scoutignore_fallback() {
+    let rekh = env!("CARGO_BIN_EXE_rekh");
+    let dir = tempdir().expect("create temp dir");
+    let root = dir.path();
+
+    let git_init = Command::new("git")
+        .args(["init"])
+        .current_dir(root)
+        .output()
+        .expect("git init");
+    assert!(git_init.status.success());
+
+    fs::write(root.join("lib.rs"), "pub fn demo() {}").unwrap();
+    fs::write(
+        root.join("legacy_secret.rs"),
+        "pub fn legacy_secret_func() {}",
+    )
+    .unwrap();
+
+    // 1. scout.toml fallback: sets budget to 2500 when rekh.toml is absent
+    fs::write(root.join("scout.toml"), "[budgets]\nbrief = 2500\n").unwrap();
+    // 2. .scoutignore fallback: ignores legacy_secret.rs
+    fs::write(root.join(".scoutignore"), "legacy_secret.rs\n").unwrap();
+
+    let idx = Command::new(rekh)
+        .args(["--root", root.to_str().unwrap(), "index"])
+        .output()
+        .expect("rekh index");
+    assert!(idx.status.success());
+
+    let brief_out = Command::new(rekh)
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "brief",
+            "explore repo",
+            "--read-only",
+        ])
+        .output()
+        .expect("rekh brief scout.toml");
+    assert!(brief_out.status.success());
+    let brief_val: serde_json::Value =
+        serde_json::from_slice(&brief_out.stdout).expect("valid json");
+    assert_eq!(
+        brief_val["stats"]["budget"], 2500,
+        "scout.toml should be honoured when rekh.toml is absent"
+    );
+
+    // Verify .scoutignore filtered legacy_secret.rs
+    let search_out = Command::new(rekh)
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "search",
+            "legacy_secret_func",
+        ])
+        .output()
+        .expect("rekh search legacy secret");
+    assert!(search_out.status.success());
+    let search_val: serde_json::Value = serde_json::from_slice(&search_out.stdout).expect("json");
+    let items = search_val["items"].as_array().unwrap();
+    assert!(
+        items.is_empty(),
+        ".scoutignore should filter legacy_secret.rs from search results"
+    );
+
+    // 3. Adding rekh.toml overrides scout.toml
+    fs::write(root.join("rekh.toml"), "[budgets]\nbrief = 3500\n").unwrap();
+    let brief_override = Command::new(rekh)
+        .args([
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "brief",
+            "explore repo",
+            "--read-only",
+        ])
+        .output()
+        .expect("rekh brief rekh.toml override");
+    assert!(brief_override.status.success());
+    let val_override: serde_json::Value =
+        serde_json::from_slice(&brief_override.stdout).expect("valid json");
+    assert_eq!(
+        val_override["stats"]["budget"], 3500,
+        "rekh.toml must override legacy scout.toml"
+    );
+}
