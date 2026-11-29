@@ -798,6 +798,7 @@ fn test_multiroot_workspace_subprojects_and_scoped_map() {
             contracts: false,
             root: Some(root),
             scope: Some("auth-service"),
+            workspace_path: None,
         },
     )
     .unwrap();
@@ -816,6 +817,7 @@ fn test_multiroot_workspace_subprojects_and_scoped_map() {
             contracts: false,
             root: Some(root),
             scope: Some("frontend-web"),
+            workspace_path: None,
         },
     )
     .unwrap();
@@ -834,6 +836,7 @@ fn test_multiroot_workspace_subprojects_and_scoped_map() {
             contracts: false,
             root: Some(root),
             scope: Some("AgentForge.Api"),
+            workspace_path: None,
         },
     )
     .unwrap();

@@ -27,8 +27,9 @@ pub use db::{
 pub use diff::{diff_values, diff_values_with, DataDiffResult};
 pub use env::{check_env_drift, EnvDriftReport, EnvRead};
 pub use hotspot::{
-    check_missing_cochanges, compute_cognitive_complexity, compute_hotspots, mine_cochange_edges,
-    CochangeAlert, HotspotEntry, HotspotReport,
+    build_hotspot_report, check_missing_cochanges, compute_cognitive_complexity, compute_hotspots,
+    compute_hotspots_since, mine_cochange_edges, query_git_commit_counts,
+    query_git_commit_counts_180d, CochangeAlert, HotspotEntry, HotspotReport,
 };
 pub use parse::{parse, parse_toml, parse_with_hint, parse_yaml, Format, Parsed};
 

@@ -131,7 +131,7 @@ pub struct HealArgs {
     #[arg(long, default_value_t = 2)]
     pub max_iterations: usize,
     /// Optional compiler check command override.
-    #[arg(long)]
+    #[arg(long, visible_alias = "cmd")]
     pub check_cmd: Option<String>,
     /// Session identifier for tracking fix runbooks.
     #[arg(long)]
@@ -141,7 +141,8 @@ pub struct HealArgs {
     pub budget: usize,
 }
 
-pub fn run_heal(root: &Path, args: &HealArgs) -> Result<String> {
+pub fn run_heal(root: &Path, args: &HealArgs) -> Result<rekh_core::heal::HealReport> {
+    let store = Store::open(root).ok();
     let req = HealRequest {
         targets: args.targets.clone(),
         enabled_channels: vec![
@@ -156,16 +157,7 @@ pub fn run_heal(root: &Path, args: &HealArgs) -> Result<String> {
         session_id: args.session.clone(),
     };
 
-    let report = rekh_shell::heal::execute_heal_in(root, req, None)?;
-    let summary = format!(
-        "### Auto-Heal Report\n- Initial errors: {}\n- Final errors: {}\n- Applied fixes: {}\n- Rolled back: {}\n- Elapsed: {}ms",
-        report.initial_error_count,
-        report.final_error_count,
-        report.applied_fixes.len(),
-        report.rolled_back,
-        report.elapsed_ms
-    );
-    Ok(summary)
+    rekh_shell::heal::execute_heal_in(root, req, store.as_ref())
 }
 
 // ==========================================
@@ -456,14 +448,13 @@ pub struct HotspotArgs {
     pub limit: usize,
     #[arg(long, default_value_t = 600)]
     pub budget: usize,
+    /// Number of days of git history to analyze for commit frequency (default: 180).
+    #[arg(long, default_value_t = 180)]
+    pub since: u32,
 }
 
 pub fn run_hotspot(root: &Path, args: &HotspotArgs) -> Result<String> {
-    let hotspots = rekh_data::hotspot::compute_hotspots(root, args.limit)?;
-    let report = rekh_data::hotspot::HotspotReport {
-        top_hotspots: hotspots,
-        coupling_alerts: rekh_data::hotspot::working_tree_coupling_alerts(root).unwrap_or_default(),
-    };
+    let report = rekh_data::hotspot::build_hotspot_report(root, args.limit, args.since)?;
     Ok(report.render(args.budget))
 }
 

@@ -14,12 +14,23 @@ use std::fs;
 use std::path::Path;
 use tree_sitter::{Node, Parser};
 
+fn default_since_days() -> u32 {
+    180
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HotspotEntry {
     pub file: String,
     pub cognitive_complexity: u32,
+    /// Commits within the specified time window.
+    pub commits: usize,
+    /// Preserved for backward compatibility with 180d readers.
+    #[serde(default)]
     pub commits_180d: usize,
     pub hotspot_score: f64,
+    /// Time window in days.
+    #[serde(default = "default_since_days")]
+    pub since_days: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,10 +42,22 @@ pub struct CochangeAlert {
     pub co_commits: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HotspotReport {
     pub top_hotspots: Vec<HotspotEntry>,
     pub coupling_alerts: Vec<CochangeAlert>,
+    #[serde(default = "default_since_days")]
+    pub since_days: u32,
+}
+
+impl Default for HotspotReport {
+    fn default() -> Self {
+        Self {
+            top_hotspots: Vec::new(),
+            coupling_alerts: Vec::new(),
+            since_days: 180,
+        }
+    }
 }
 
 impl HotspotReport {
@@ -63,8 +86,8 @@ impl HotspotReport {
 
         for h in &self.top_hotspots {
             let item = format!(
-                "- `{}`: Hotspot Score {:.1} (Complexity {}, {} commits in 180d)",
-                h.file, h.hotspot_score, h.cognitive_complexity, h.commits_180d
+                "- `{}`: Hotspot Score {:.1} (Complexity {}, {} commits in {}d)",
+                h.file, h.hotspot_score, h.cognitive_complexity, h.commits, h.since_days
             );
             let cost = rekh_pack::tokens::count(&item) + 2;
             if cost > rem_budget {
@@ -171,9 +194,14 @@ fn walk_cognitive_complexity(node: Node, nesting_level: u32, score: &mut u32) {
     }
 }
 
-/// Compute top hotspots across workspace: CognitiveComplexity * log2(1 + Commits_180d).
-pub fn compute_hotspots(root: &Path, limit: usize) -> Result<Vec<HotspotEntry>> {
-    let commit_counts = query_git_commit_counts_180d(root).unwrap_or_default();
+/// Compute top hotspots across workspace for a given day window:
+/// CognitiveComplexity * log2(1 + commits_in_window).
+pub fn compute_hotspots_since(
+    root: &Path,
+    limit: usize,
+    since_days: u32,
+) -> Result<Vec<HotspotEntry>> {
+    let commit_counts = query_git_commit_counts(root, since_days).unwrap_or_default();
     let mut hotspots = Vec::new();
 
     let walker = WalkBuilder::new(root)
@@ -199,8 +227,10 @@ pub fn compute_hotspots(root: &Path, limit: usize) -> Result<Vec<HotspotEntry>> 
                     hotspots.push(HotspotEntry {
                         file: rel_path,
                         cognitive_complexity: complexity,
+                        commits,
                         commits_180d: commits,
                         hotspot_score,
+                        since_days,
                     });
                 }
             }
@@ -216,21 +246,48 @@ pub fn compute_hotspots(root: &Path, limit: usize) -> Result<Vec<HotspotEntry>> 
     Ok(hotspots)
 }
 
-fn query_git_commit_counts_180d(root: &Path) -> Result<HashMap<String, usize>> {
+/// Compute top hotspots across workspace with default 180-day window.
+pub fn compute_hotspots(root: &Path, limit: usize) -> Result<Vec<HotspotEntry>> {
+    compute_hotspots_since(root, limit, 180)
+}
+
+/// Query git commit counts per file within the past `days` days.
+pub fn query_git_commit_counts(root: &Path, days: u32) -> Result<HashMap<String, usize>> {
     let mut counts = HashMap::new();
+    let since_arg = format!("--since={days} days ago");
     let output = std::process::Command::new("git")
-        .args(["log", "--since=180 days ago", "--name-only", "--format="])
+        .args(["log", &since_arg, "--name-only", "--format="])
         .current_dir(root)
         .output()?;
 
+    if !output.status.success() {
+        return Ok(counts);
+    }
+
     let log_str = String::from_utf8_lossy(&output.stdout);
     for line in log_str.lines() {
-        let trimmed = line.trim();
+        let trimmed = line.trim().trim_matches('"');
         if !trimmed.is_empty() {
             *counts.entry(trimmed.to_string()).or_default() += 1;
         }
     }
     Ok(counts)
+}
+
+/// Query git commit counts per file for the standard 180-day window (backwards compatible).
+pub fn query_git_commit_counts_180d(root: &Path) -> Result<HashMap<String, usize>> {
+    query_git_commit_counts(root, 180)
+}
+
+/// Construct a full HotspotReport including top hotspots and working-tree coupling alerts.
+pub fn build_hotspot_report(root: &Path, limit: usize, since_days: u32) -> Result<HotspotReport> {
+    let hotspots = compute_hotspots_since(root, limit, since_days)?;
+    let coupling_alerts = working_tree_coupling_alerts(root).unwrap_or_default();
+    Ok(HotspotReport {
+        top_hotspots: hotspots,
+        coupling_alerts,
+        since_days,
+    })
 }
 
 /// Mine evolutionary git co-change coupling edges and save to SQLite.
@@ -401,5 +458,73 @@ fn classify(x: i32) -> &'static str {
         assert_eq!(alerts[0].edited_file, "src/auth.rs");
         assert_eq!(alerts[0].missing_coupled_file, "src/session.rs");
         assert!((alerts[0].confidence - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_query_git_commit_counts_parameterized() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/a.rs"), "pub fn a() {}\n").unwrap();
+
+        let _ = std::process::Command::new("git").args(["init", "-q"]).current_dir(root).output();
+        let _ = std::process::Command::new("git").args(["add", "-A"]).current_dir(root).output();
+        let _ = std::process::Command::new("git")
+            .args(["commit", "-q", "-m", "init", "--author", "t <t@t>"])
+            .current_dir(root)
+            .output();
+
+        let counts = query_git_commit_counts(root, 30).expect("query git commit counts");
+        assert_eq!(*counts.get("src/a.rs").unwrap_or(&0), 1);
+
+        // Verify 180d wrapper works identically
+        let counts_180d = query_git_commit_counts_180d(root).expect("query 180d");
+        assert_eq!(*counts_180d.get("src/a.rs").unwrap_or(&0), 1);
+    }
+
+    #[test]
+    fn test_compute_hotspots_since_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(
+            root.join("src/lib.rs"),
+            "pub fn complex(x: i32) -> i32 { if x > 0 { if x > 10 { 1 } else { 2 } } else { 0 } }\n",
+        ).unwrap();
+
+        let _ = std::process::Command::new("git").args(["init", "-q"]).current_dir(root).output();
+        let _ = std::process::Command::new("git").args(["add", "-A"]).current_dir(root).output();
+        let _ = std::process::Command::new("git")
+            .args(["commit", "-q", "-m", "init", "--author", "t <t@t>"])
+            .current_dir(root)
+            .output();
+
+        let hotspots = compute_hotspots_since(root, 5, 45).expect("compute hotspots");
+        assert!(!hotspots.is_empty());
+        assert_eq!(hotspots[0].since_days, 45);
+        assert_eq!(hotspots[0].file, "src/lib.rs");
+        assert!(hotspots[0].cognitive_complexity > 0);
+        assert_eq!(hotspots[0].commits, 1);
+    }
+
+    #[test]
+    fn test_hotspot_report_render_since_label() {
+        let report = HotspotReport {
+            top_hotspots: vec![HotspotEntry {
+                file: "src/test.rs".to_string(),
+                cognitive_complexity: 5,
+                commits: 3,
+                commits_180d: 3,
+                hotspot_score: 10.0,
+                since_days: 30,
+            }],
+            coupling_alerts: Vec::new(),
+            since_days: 30,
+        };
+        let rendered = report.render(600);
+        assert!(
+            rendered.contains("3 commits in 30d"),
+            "Rendered output should display specified window: {rendered}"
+        );
     }
 }

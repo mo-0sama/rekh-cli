@@ -7,7 +7,7 @@ use rekh_index::{Index, RefreshStats};
 use rekh_search::{LexicalIndex, SearchResult};
 use rekh_shell::{execute, ExecOptions};
 use rekh_store::Store;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub struct LocalEngineService {
@@ -51,8 +51,24 @@ impl EngineService for LocalEngineService {
         contracts: bool,
         scope: Option<&str>,
     ) -> Result<RepoMap> {
+        self.map_with_workspace(budget, focus, contracts, scope, None)
+    }
+
+    fn map_with_workspace(
+        &self,
+        budget: usize,
+        focus: Option<&str>,
+        contracts: bool,
+        scope: Option<&str>,
+        workspace_path: Option<&str>,
+    ) -> Result<RepoMap> {
         let store = Store::open(&self.root)?;
         let graph = RefGraph::build(store.conn())?;
+        let ws = workspace_path.map(Path::new);
+        let target_root = match ws {
+            Some(p) if p.exists() => p,
+            _ => &self.root,
+        };
         rekh_code::build_repo_map_scoped(
             store.conn(),
             &graph,
@@ -61,8 +77,9 @@ impl EngineService for LocalEngineService {
                 focus,
                 churn: None,
                 contracts,
-                root: Some(&self.root),
+                root: Some(target_root),
                 scope,
+                workspace_path: ws,
             },
         )
     }
@@ -79,17 +96,33 @@ impl EngineService for LocalEngineService {
     }
 
     fn brief(&self, task: &str, budget: usize, run_cmd: Option<&str>) -> Result<Brief> {
+        self.brief_with_workspace(task, budget, run_cmd, None)
+    }
+
+    fn brief_with_workspace(
+        &self,
+        task: &str,
+        budget: usize,
+        run_cmd: Option<&str>,
+        workspace_path: Option<&str>,
+    ) -> Result<Brief> {
         let started = Instant::now();
         let store = Store::open(&self.root)?;
         let mut sections = Vec::new();
         let mut raw = 0;
 
-        let ws = workspace_section(&self.root);
-        sections.push(ws);
+        let ws = workspace_path.map(Path::new);
+        let target_root = match ws {
+            Some(p) if p.exists() => p,
+            _ => &self.root,
+        };
+
+        let ws_sec = workspace_section(target_root);
+        sections.push(ws_sec);
 
         if let Some(cmd) = run_cmd {
             let opts = ExecOptions {
-                cwd: self.root.clone(),
+                cwd: target_root.to_path_buf(),
                 timeout: Duration::from_secs(600),
                 use_cache: true,
                 allow_unsafe: false,
@@ -105,28 +138,58 @@ impl EngineService for LocalEngineService {
     }
 
     fn refresh(&self) -> Result<RefreshStats> {
-        let index = Index::open(&self.root)?;
-        let stats = index.refresh()?;
-        let store = Store::open(&self.root)?;
+        self.refresh_with_workspace(None)
+    }
 
-        let needs_code = stats.added > 0
-            || stats.changed > 0
-            || stats.removed > 0
-            || {
-                let count: i64 = store
+    fn refresh_with_workspace(&self, workspace_path: Option<&str>) -> Result<RefreshStats> {
+        let ws = workspace_path.map(Path::new);
+        match ws {
+            Some(p) if p != self.root && p.exists() => {
+                let start = Instant::now();
+                let overlay = rekh_code::scan_worktree_overlay(p)?;
+                let store = Store::open(&self.root)?;
+                let total_base: usize = store
                     .conn()
-                    .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
-                    .unwrap_or(0);
-                count == 0 && stats.total_files > 0
+                    .query_row("SELECT count(*) FROM files", [], |r| r.get::<_, i64>(0))
+                    .unwrap_or(0) as usize;
+                let added = overlay.modified_or_added.len();
+                let removed = overlay.deleted.len();
+                let net_files = total_base + added - removed.min(total_base);
+                Ok(RefreshStats {
+                    added,
+                    changed: added,
+                    removed,
+                    ms: start.elapsed().as_millis() as u64,
+                    incomplete: false,
+                    indexed_files: net_files,
+                    total_files: net_files,
+                })
             }
-            || (stats.total_files > 0 && LexicalIndex::tokenizer_stale(&self.root));
+            _ => {
+                let index = Index::open(&self.root)?;
+                let stats = index.refresh()?;
+                let store = Store::open(&self.root)?;
 
-        if needs_code {
-            index_code(&store, &self.root)?;
-            let lex = LexicalIndex::open_or_create(&self.root)?;
-            lex.build_index(&store, &self.root)?;
+                let needs_code = stats.added > 0
+                    || stats.changed > 0
+                    || stats.removed > 0
+                    || {
+                        let count: i64 = store
+                            .conn()
+                            .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
+                            .unwrap_or(0);
+                        count == 0 && stats.total_files > 0
+                    }
+                    || (stats.total_files > 0 && LexicalIndex::tokenizer_stale(&self.root));
+
+                if needs_code {
+                    index_code(&store, &self.root)?;
+                    let lex = LexicalIndex::open_or_create(&self.root)?;
+                    lex.build_index(&store, &self.root)?;
+                }
+                Ok(stats)
+            }
         }
-        Ok(stats)
     }
 
     fn ping(&self) -> Result<bool> {

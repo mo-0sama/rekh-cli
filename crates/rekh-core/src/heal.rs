@@ -192,14 +192,74 @@ impl HealReport {
         }
     }
 
-    /// Returns true if errors were strictly reduced and no rollback occurred.
+    /// Returns true if errors were strictly reduced and no rollback occurred,
+    /// or if there were zero errors initially and zero final errors.
     pub fn is_success(&self) -> bool {
-        !self.rolled_back && self.final_error_count < self.initial_error_count
+        !self.rolled_back
+            && (self.final_error_count < self.initial_error_count
+                || (self.initial_error_count == 0 && self.final_error_count == 0))
     }
 
     /// Accessor for applied edits (compatible with `applied_edits` field).
     pub fn applied_edits(&self) -> &[AppliedFix] {
         &self.applied_fixes
+    }
+
+    /// Standard formatted Markdown summary.
+    pub fn summary(&self) -> String {
+        format!(
+            "### Auto-Heal Report\n- Initial errors: {}\n- Final errors: {}\n- Applied fixes: {}\n- Rolled back: {}\n- Elapsed: {}ms",
+            self.initial_error_count,
+            self.final_error_count,
+            self.applied_fixes.len(),
+            self.rolled_back,
+            self.elapsed_ms
+        )
+    }
+
+    /// Stringified list of applied fixes for CLI and JSON output.
+    pub fn applied_fixes_strings(&self) -> Vec<String> {
+        self.applied_fixes
+            .iter()
+            .map(|f| {
+                f.description.clone().unwrap_or_else(|| {
+                    format!(
+                        "{}: [{}] {}",
+                        f.file.display(),
+                        f.strategy.channel().as_str(),
+                        f.replacement.trim()
+                    )
+                })
+            })
+            .collect()
+    }
+}
+
+/// Serialized JSON contract matching the Control Plane Rekh CLI specification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HealCliReport {
+    pub success: bool,
+    pub initial_error_count: usize,
+    pub final_error_count: usize,
+    pub applied_fixes_count: usize,
+    pub rolled_back: bool,
+    pub elapsed_ms: u64,
+    pub summary: String,
+    pub applied_fixes: Vec<String>,
+}
+
+impl From<&HealReport> for HealCliReport {
+    fn from(rep: &HealReport) -> Self {
+        Self {
+            success: rep.is_success(),
+            initial_error_count: rep.initial_error_count,
+            final_error_count: rep.final_error_count,
+            applied_fixes_count: rep.applied_fixes.len(),
+            rolled_back: rep.rolled_back,
+            elapsed_ms: rep.elapsed_ms,
+            summary: rep.summary(),
+            applied_fixes: rep.applied_fixes_strings(),
+        }
     }
 }
 
@@ -260,5 +320,67 @@ mod tests {
         };
         assert!(report.is_success());
         assert_eq!(report.errors_resolved(), 3);
+
+        // Clean run (0 initial errors, 0 final errors)
+        let clean_report = HealReport {
+            initial_error_count: 0,
+            final_error_count: 0,
+            applied_fixes: Vec::new(),
+            rolled_back: false,
+            elapsed_ms: 10,
+            remaining_diagnostics: Vec::new(),
+        };
+        assert!(clean_report.is_success());
+
+        // Rolled back report
+        let rolled_back_report = HealReport {
+            initial_error_count: 3,
+            final_error_count: 2,
+            applied_fixes: Vec::new(),
+            rolled_back: true,
+            elapsed_ms: 50,
+            remaining_diagnostics: Vec::new(),
+        };
+        assert!(!rolled_back_report.is_success());
+    }
+
+    #[test]
+    fn test_heal_cli_report_serialization() {
+        let report = HealReport {
+            initial_error_count: 2,
+            final_error_count: 0,
+            applied_fixes: vec![AppliedFix {
+                file: PathBuf::from("src/main.rs"),
+                start_byte: 10,
+                end_byte: 20,
+                replacement: "HashMap".into(),
+                strategy: HealStrategy::AutoImportInjection {
+                    symbol: "HashMap".into(),
+                    import_stmt: "use std::collections::HashMap;\n".into(),
+                },
+                diagnostic_code: Some("E0433".into()),
+                description: Some("src/main.rs: Auto-imported from std::collections::HashMap".into()),
+            }],
+            rolled_back: false,
+            elapsed_ms: 42,
+            remaining_diagnostics: Vec::new(),
+        };
+
+        let cli_report = HealCliReport::from(&report);
+        assert!(cli_report.success);
+        assert_eq!(cli_report.initial_error_count, 2);
+        assert_eq!(cli_report.final_error_count, 0);
+        assert_eq!(cli_report.applied_fixes_count, 1);
+        assert!(!cli_report.rolled_back);
+        assert_eq!(cli_report.elapsed_ms, 42);
+        assert!(cli_report.summary.contains("Auto-Heal Report"));
+        assert_eq!(
+            cli_report.applied_fixes,
+            vec!["src/main.rs: Auto-imported from std::collections::HashMap".to_string()]
+        );
+
+        let json_str = serde_json::to_string(&cli_report).expect("serialize");
+        let parsed: HealCliReport = serde_json::from_str(&json_str).expect("deserialize");
+        assert_eq!(parsed, cli_report);
     }
 }

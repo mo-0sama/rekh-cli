@@ -82,6 +82,41 @@ fn heal_with_custom_check_command_clean() {
 }
 
 #[test]
+fn heal_with_cmd_alias_and_json_clean() {
+    let dir = crate_fixture("pub fn f() {}\n");
+    let o = run(dir.path(), &["heal", "--cmd", "true", "--json"]);
+    assert!(o.status.success(), "{}", out(&o));
+    let stdout = String::from_utf8_lossy(&o.stdout);
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid json output");
+    assert_eq!(v["success"], true);
+    assert_eq!(v["initial_error_count"], 0);
+    assert_eq!(v["final_error_count"], 0);
+    assert_eq!(v["applied_fixes_count"], 0);
+    assert_eq!(v["rolled_back"], false);
+    assert!(v["summary"].as_str().unwrap().contains("Auto-Heal Report"));
+    assert!(v["applied_fixes"].is_array());
+}
+
+#[test]
+fn heal_with_cmd_alias_applies_fix_json() {
+    let lib = "fn g(a: i32) -> i32 {\n    a\n}\n\npub fn f(x: i32) -> i32 {\n    g(&x)\n}\n";
+    let dir = crate_fixture(lib);
+    let o = run(
+        dir.path(),
+        &["heal", "--cmd", "cargo check --message-format=json --all-targets", "--json"],
+    );
+    assert!(o.status.success(), "{}", out(&o));
+    let stdout = String::from_utf8_lossy(&o.stdout);
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid json output");
+    assert_eq!(v["success"], true);
+    assert!(v["initial_error_count"].as_u64().unwrap() > 0);
+    assert_eq!(v["final_error_count"], 0);
+    assert!(v["applied_fixes_count"].as_u64().unwrap() > 0);
+    assert_eq!(v["rolled_back"], false);
+    assert!(v["applied_fixes"].is_array());
+}
+
+#[test]
 fn tx_dry_run_and_rollback_leave_tree_untouched() {
     let dir = crate_fixture("pub fn f() {}\n");
     let before = std::fs::read_to_string(dir.path().join("src/lib.rs")).unwrap();

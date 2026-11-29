@@ -50,6 +50,16 @@ pub trait EngineService: Send + Sync {
         focus: Option<&str>,
         contracts: bool,
         scope: Option<&str>,
+    ) -> Result<RepoMap> {
+        self.map_with_workspace(budget, focus, contracts, scope, None)
+    }
+    fn map_with_workspace(
+        &self,
+        budget: usize,
+        focus: Option<&str>,
+        contracts: bool,
+        scope: Option<&str>,
+        workspace_path: Option<&str>,
     ) -> Result<RepoMap>;
     fn expand(
         &self,
@@ -57,7 +67,19 @@ pub trait EngineService: Send + Sync {
         lines: Option<&str>,
         grep: Option<&str>,
     ) -> Result<ExpandedContent>;
-    fn brief(&self, task: &str, budget: usize, run_cmd: Option<&str>) -> Result<Brief>;
-    fn refresh(&self) -> Result<RefreshStats>;
+    fn brief(&self, task: &str, budget: usize, run_cmd: Option<&str>) -> Result<Brief> {
+        self.brief_with_workspace(task, budget, run_cmd, None)
+    }
+    fn brief_with_workspace(
+        &self,
+        task: &str,
+        budget: usize,
+        run_cmd: Option<&str>,
+        workspace_path: Option<&str>,
+    ) -> Result<Brief>;
+    fn refresh(&self) -> Result<RefreshStats> {
+        self.refresh_with_workspace(None)
+    }
+    fn refresh_with_workspace(&self, workspace_path: Option<&str>) -> Result<RefreshStats>;
     fn ping(&self) -> Result<bool>;
 }

@@ -197,8 +197,13 @@ fn real_main() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Heal(args) => {
-            let text = run_heal(&root, &args)?;
-            println!("{}", text);
+            let report = run_heal(&root, &args)?;
+            if cli.json {
+                let cli_rep = rekh_core::heal::HealCliReport::from(&report);
+                println!("{}", json_out(&cli_rep)?);
+            } else {
+                println!("{}", report.summary());
+            }
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Trace(args) => {
@@ -242,8 +247,14 @@ fn real_main() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Hotspot(args) => {
-            let text = run_hotspot(&root, &args)?;
-            println!("{}", text);
+            if cli.json {
+                let report =
+                    rekh_data::hotspot::build_hotspot_report(&root, args.limit, args.since)?;
+                println!("{}", json_out(&report)?);
+            } else {
+                let text = run_hotspot(&root, &args)?;
+                println!("{}", text);
+            }
             Ok(ExitCode::SUCCESS)
         }
         Cmd::DbEnv(cmd) => {

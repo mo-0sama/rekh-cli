@@ -105,14 +105,23 @@ impl DaemonServer {
         let shadow = self.shadow.clone();
         let shutdown = self.shutdown_flag.clone();
 
-        let (tx, rx) = channel::<notify::Result<Event>>();
-        let mut watcher = notify::recommended_watcher(move |res| {
-            let _ = tx.send(res);
-        })?;
-
-        watcher.watch(&self.root, RecursiveMode::Recursive)?;
-
         thread::spawn(move || {
+            let (tx, rx) = channel::<notify::Result<Event>>();
+            let mut watcher = match notify::recommended_watcher(move |res| {
+                let _ = tx.send(res);
+            }) {
+                Ok(w) => w,
+                Err(e) => {
+                    eprintln!("Warning: daemon file watcher initialization failed: {e:#}");
+                    return;
+                }
+            };
+
+            if let Err(e) = watcher.watch(&root, RecursiveMode::Recursive) {
+                eprintln!("Warning: daemon watcher failed to watch root: {e:#}");
+                return;
+            }
+
             // Keep watcher alive in this thread
             let _watcher = watcher;
             let debounce = Duration::from_millis(150);
@@ -200,8 +209,6 @@ impl DaemonServer {
     }
 
     pub fn run(&self) -> Result<()> {
-        self.start_watcher()?;
-
         let sock_path = socket_path(&self.root);
         if sock_path.exists() {
             let _ = fs::remove_file(&sock_path);
@@ -212,6 +219,8 @@ impl DaemonServer {
 
         let listener = UnixListener::bind(&sock_path)?;
         listener.set_nonblocking(true)?;
+
+        self.start_watcher()?;
 
         use std::os::unix::io::AsRawFd;
         let mut pfd = libc::pollfd {
@@ -362,6 +371,15 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
                 let scope = params.get("scope").and_then(|v| v.as_str());
+                let workspace_path = params
+                    .get("workspace_path")
+                    .and_then(|v| v.as_str())
+                    .map(Path::new);
+
+                let target_root = match workspace_path {
+                    Some(ws) if ws.exists() => ws,
+                    _ => root,
+                };
 
                 let g = graph.read().expect("lock poisoned");
                 let s = store.lock().expect("lock poisoned");
@@ -373,8 +391,9 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                         focus,
                         churn: None,
                         contracts,
-                        root: Some(root),
+                        root: Some(target_root),
                         scope,
+                        workspace_path,
                     },
                 ) {
                     Ok(m) => json!({ "jsonrpc": "2.0", "id": id, "result": m }),
@@ -398,9 +417,44 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                 }
             }
             "index.refresh" => {
-                let stats = {
-                    let idx = index.lock().expect("lock poisoned");
-                    idx.refresh()
+                let workspace_path = params
+                    .get("workspace_path")
+                    .and_then(|v| v.as_str())
+                    .map(Path::new);
+
+                let stats = match workspace_path {
+                    Some(ws) if ws != root && ws.exists() => {
+                        let start = Instant::now();
+                        match rekh_code::scan_worktree_overlay(ws) {
+                            Ok(overlay) => {
+                                let total_base = {
+                                    let s = store.lock().expect("lock poisoned");
+                                    let c: i64 = s
+                                        .conn()
+                                        .query_row("SELECT count(*) FROM files", [], |r| r.get(0))
+                                        .unwrap_or(0);
+                                    c as usize
+                                };
+                                let added = overlay.modified_or_added.len();
+                                let removed = overlay.deleted.len();
+                                let net_files = total_base + added - removed.min(total_base);
+                                Ok(RefreshStats {
+                                    added,
+                                    changed: added,
+                                    removed,
+                                    ms: start.elapsed().as_millis() as u64,
+                                    incomplete: false,
+                                    indexed_files: net_files,
+                                    total_files: net_files,
+                                })
+                            }
+                            Err(e) => Err(e),
+                        }
+                    }
+                    _ => {
+                        let idx = index.lock().expect("lock poisoned");
+                        idx.refresh()
+                    }
                 };
                 match stats {
                     Ok(s) => json!({ "jsonrpc": "2.0", "id": id, "result": s }),
@@ -416,16 +470,26 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                     .and_then(|v| v.as_u64())
                     .unwrap_or(2000) as usize;
                 let run_cmd = params.get("run").and_then(|v| v.as_str());
+                let workspace_path = params
+                    .get("workspace_path")
+                    .and_then(|v| v.as_str())
+                    .map(Path::new);
+
+                let target_root = match workspace_path {
+                    Some(ws) if ws.exists() => ws,
+                    _ => root,
+                };
 
                 let started = Instant::now();
                 let mut sections = Vec::new();
                 let mut raw = 0;
 
-                let ws = workspace_section(root);
+                let ws = workspace_section(target_root);
                 sections.push(ws);
 
                 if let Some(cmd) = run_cmd {
-                    let warm_report = if cmd.contains("build") || cmd.contains("check") {
+                    let is_primary = target_root == root;
+                    let warm_report = if is_primary && (cmd.contains("build") || cmd.contains("check")) {
                         if let Some(warm_diags) =
                             shadow.get_warm_diagnostics(Duration::from_secs(30))
                         {
@@ -470,7 +534,7 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                         Ok(r)
                     } else {
                         let opts = ExecOptions {
-                            cwd: root.to_path_buf(),
+                            cwd: target_root.to_path_buf(),
                             timeout: Duration::from_secs(600),
                             use_cache: true,
                             allow_unsafe: false,
@@ -491,7 +555,7 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
                     let s = store.lock().expect("lock poisoned");
                     if let Some(shape_sec) = rekh_code::build_type_shapes_section(
                         s.conn(),
-                        root,
+                        target_root,
                         &sections,
                         depth,
                         budget,

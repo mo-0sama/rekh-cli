@@ -24,7 +24,9 @@ pub use contracts::{
     GuardClause, GuardKind, PanicCondition, PanicKind, SideEffect, SymbolicContract,
 };
 pub use diff::{parse_git_diff_text, DiffFileChange};
-pub use heal::{AppliedFix, DiagnosticChannel, HealReport, HealRequest, HealStrategy, SpanEdit};
+pub use heal::{
+    AppliedFix, DiagnosticChannel, HealCliReport, HealReport, HealRequest, HealStrategy, SpanEdit,
+};
 pub use research::{
     AuditViolationKind, EdgeConfidenceTier, MutantCandidate, MutantStatus, MutationOperator,
     MutationReport, WorkAuditReport,

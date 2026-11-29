@@ -3,7 +3,7 @@ use anyhow::Result;
 use rekh_pack::tokens;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -216,6 +216,7 @@ pub fn build_repo_map_full(
             contracts,
             root,
             scope: None,
+            workspace_path: None,
         },
     )
 }
@@ -233,6 +234,67 @@ pub struct MapOptions<'a> {
     pub root: Option<&'a Path>,
     /// Restrict the map to a sub-project scope.
     pub scope: Option<&'a str>,
+    /// Optional worktree directory to overlay uncommitted files onto the base index.
+    pub workspace_path: Option<&'a Path>,
+}
+
+/// In-memory diff overlay of modified, untracked, and deleted files for an active worktree.
+#[derive(Debug, Clone, Default)]
+pub struct WorktreeOverlay {
+    pub modified_or_added: HashMap<String, Vec<crate::symbols::Symbol>>,
+    pub deleted: HashSet<String>,
+}
+
+/// Scan an active worktree via `git status --porcelain -z -uall` and extract symbols for changed files.
+pub fn scan_worktree_overlay(workspace_path: &Path) -> Result<WorktreeOverlay> {
+    let out = std::process::Command::new("git")
+        .current_dir(workspace_path)
+        .args(["status", "--porcelain", "-z", "-uall"])
+        .output()?;
+
+    if !out.status.success() {
+        return Ok(WorktreeOverlay::default());
+    }
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut parts = stdout.split('\0');
+    let mut overlay = WorktreeOverlay::default();
+
+    while let Some(entry) = parts.next() {
+        if entry.len() < 4 {
+            continue;
+        }
+        let status = &entry[..2];
+        let rel_path = &entry[3..];
+
+        // Handle rename or copy original path entry
+        if status.starts_with('R') || status.starts_with('C') {
+            if let Some(orig) = parts.next() {
+                if status.starts_with('R') {
+                    overlay.deleted.insert(orig.to_string());
+                }
+            }
+        }
+
+        if status.contains('D') {
+            overlay.deleted.insert(rel_path.to_string());
+            continue;
+        }
+
+        let lang = rekh_core::Lang::from_path(Path::new(rel_path));
+        if lang == rekh_core::Lang::Other {
+            continue;
+        }
+
+        let full_path = workspace_path.join(rel_path);
+        if let Ok(content) = std::fs::read_to_string(&full_path) {
+            if let Ok(analysis) = crate::symbols::extract_symbols(rel_path, &content, lang) {
+                overlay.modified_or_added.insert(rel_path.to_string(), analysis.symbols);
+            }
+        }
+    }
+
+    Ok(overlay)
 }
 
 /// Build a token-budgeted repo map using PageRank with optional git churn weighting, contracts, root, and sub-project scope.
@@ -248,6 +310,7 @@ pub fn build_repo_map_scoped(
         contracts,
         root,
         scope,
+        workspace_path,
     } = *opts;
     let started = Instant::now();
     let n = graph.files.len();
@@ -396,6 +459,27 @@ pub fn build_repo_map_scoped(
         }
     }
 
+    // 4b. Apply worktree overlay in memory without touching SQLite
+    let mut extra_worktree_files = Vec::new();
+    if let Some(ws_path) = workspace_path {
+        if let Ok(overlay) = scan_worktree_overlay(ws_path) {
+            for del in &overlay.deleted {
+                symbols_by_file.remove(del);
+            }
+            for (rel_path, syms) in overlay.modified_or_added {
+                let mut mapped_syms = Vec::new();
+                for s in syms {
+                    let in_degree = ref_counts.get(&s.name).copied().unwrap_or(0);
+                    mapped_syms.push((s.name, s.kind, s.signature, in_degree));
+                }
+                symbols_by_file.insert(rel_path.clone(), mapped_syms);
+                if !graph.file_indices.contains_key(&rel_path) {
+                    extra_worktree_files.push(rel_path);
+                }
+            }
+        }
+    }
+
     // 5. Rank files by PageRank
     let mut file_order: Vec<usize> = (0..n).collect();
     file_order.sort_by(|&a, &b| {
@@ -410,8 +494,16 @@ pub fn build_repo_map_scoped(
     let mut files_included = 0usize;
     let mut raw_tokens = 0usize;
 
+    let mut ordered_paths: Vec<&str> =
+        Vec::with_capacity(extra_worktree_files.len() + file_order.len());
+    for p in &extra_worktree_files {
+        ordered_paths.push(p.as_str());
+    }
     for &idx in &file_order {
-        let path = &graph.files[idx];
+        ordered_paths.push(&graph.files[idx]);
+    }
+
+    for path in ordered_paths {
         if path.contains("/fixtures/") || path.contains("/tests/") || path.starts_with("tests/") {
             continue;
         }
@@ -443,7 +535,16 @@ pub fn build_repo_map_scoped(
 
         let mut file_contracts: HashMap<String, String> = HashMap::new();
         if contracts {
-            let full_p = if let Some(r) = root {
+            let full_p = if let Some(ws) = workspace_path {
+                let p = ws.join(path);
+                if p.exists() {
+                    p
+                } else if let Some(r) = root {
+                    r.join(path)
+                } else {
+                    PathBuf::from(path)
+                }
+            } else if let Some(r) = root {
                 r.join(path)
             } else {
                 PathBuf::from(path)

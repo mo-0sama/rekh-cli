@@ -72,7 +72,7 @@ pub use impact::{
 pub use map::{
     build_repo_map, build_repo_map_full, build_repo_map_scoped, build_repo_map_with_churn,
     build_repo_map_with_contracts, compute_git_churn_weights, get_or_compute_churn_weights_conn,
-    pagerank, MapOptions, RepoMap,
+    pagerank, scan_worktree_overlay, MapOptions, RepoMap, WorktreeOverlay,
 };
 pub use merge::{
     can_ast_merge, merge_3way_files, merge_branches, merge_conflicted_file,

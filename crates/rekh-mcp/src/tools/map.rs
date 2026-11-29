@@ -26,9 +26,17 @@ impl McpServer {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
         let scope = args.get("scope").and_then(|v| v.as_str());
+        let workspace_path = args
+            .get("workspace_path")
+            .and_then(|v| v.as_str())
+            .map(std::path::Path::new);
 
         let store = Store::open(&self.root)?;
         let graph = rekh_code::RefGraph::build(store.conn())?;
+        let target_root = match workspace_path {
+            Some(ws) if ws.exists() => ws,
+            _ => &self.root,
+        };
         let map = rekh_code::build_repo_map_scoped(
             store.conn(),
             &graph,
@@ -37,8 +45,9 @@ impl McpServer {
                 focus,
                 churn: None,
                 contracts,
-                root: Some(&self.root),
+                root: Some(target_root),
                 scope,
+                workspace_path,
             },
         )?;
         let json_val = serde_json::to_value(&map)?;

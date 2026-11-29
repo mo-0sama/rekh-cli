@@ -22,6 +22,16 @@ impl DaemonClient {
         &self.root
     }
 
+    fn default_workspace_path<'a>(&'a self, explicit: Option<&'a str>) -> Option<&'a str> {
+        explicit.or_else(|| {
+            if rekh_store::find_git_worktree_main_root(&self.root).is_some() {
+                self.root.to_str()
+            } else {
+                None
+            }
+        })
+    }
+
     pub fn connect(root: &Path, _timeout: Duration) -> Option<Self> {
         let sock = socket_path(root);
         if !sock.exists() {
@@ -144,6 +154,18 @@ impl EngineService for DaemonClient {
         contracts: bool,
         scope: Option<&str>,
     ) -> Result<RepoMap> {
+        self.map_with_workspace(budget, focus, contracts, scope, None)
+    }
+
+    fn map_with_workspace(
+        &self,
+        budget: usize,
+        focus: Option<&str>,
+        contracts: bool,
+        scope: Option<&str>,
+        workspace_path: Option<&str>,
+    ) -> Result<RepoMap> {
+        let ws = self.default_workspace_path(workspace_path);
         let res = self.rpc_call(
             "map",
             json!({
@@ -151,6 +173,7 @@ impl EngineService for DaemonClient {
                 "focus": focus,
                 "contracts": contracts,
                 "scope": scope,
+                "workspace_path": ws,
             }),
         )?;
         Ok(serde_json::from_value(res)?)
@@ -174,19 +197,41 @@ impl EngineService for DaemonClient {
     }
 
     fn brief(&self, task: &str, budget: usize, run_cmd: Option<&str>) -> Result<Brief> {
+        self.brief_with_workspace(task, budget, run_cmd, None)
+    }
+
+    fn brief_with_workspace(
+        &self,
+        task: &str,
+        budget: usize,
+        run_cmd: Option<&str>,
+        workspace_path: Option<&str>,
+    ) -> Result<Brief> {
+        let ws = self.default_workspace_path(workspace_path);
         let res = self.rpc_call(
             "brief",
             json!({
                 "task": task,
                 "budget": budget,
                 "run": run_cmd,
+                "workspace_path": ws,
             }),
         )?;
         Ok(serde_json::from_value(res)?)
     }
 
     fn refresh(&self) -> Result<RefreshStats> {
-        let res = self.rpc_call("index.refresh", json!({}))?;
+        self.refresh_with_workspace(None)
+    }
+
+    fn refresh_with_workspace(&self, workspace_path: Option<&str>) -> Result<RefreshStats> {
+        let ws = self.default_workspace_path(workspace_path);
+        let res = self.rpc_call(
+            "index.refresh",
+            json!({
+                "workspace_path": ws,
+            }),
+        )?;
         Ok(serde_json::from_value(res)?)
     }
 
