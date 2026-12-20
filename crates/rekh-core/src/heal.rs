@@ -359,7 +359,9 @@ mod tests {
                     import_stmt: "use std::collections::HashMap;\n".into(),
                 },
                 diagnostic_code: Some("E0433".into()),
-                description: Some("src/main.rs: Auto-imported from std::collections::HashMap".into()),
+                description: Some(
+                    "src/main.rs: Auto-imported from std::collections::HashMap".into(),
+                ),
             }],
             rolled_back: false,
             elapsed_ms: 42,

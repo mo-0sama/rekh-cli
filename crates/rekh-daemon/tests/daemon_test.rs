@@ -181,7 +181,10 @@ fn test_daemon_worktree_overlay_uncommitted_symbols() {
 
     run_git(&["init"], &main_root);
     run_git(&["config", "user.name", "Rekh Tester"], &main_root);
-    run_git(&["config", "user.email", "tester@rekh.internal"], &main_root);
+    run_git(
+        &["config", "user.email", "tester@rekh.internal"],
+        &main_root,
+    );
 
     // Initial base files on main branch
     let src_dir = main_root.join("src");
@@ -191,11 +194,7 @@ fn test_daemon_worktree_overlay_uncommitted_symbols() {
         "pub struct MainService;\nimpl MainService { pub fn base_run(&self) {} }\n",
     )
     .unwrap();
-    fs::write(
-        src_dir.join("obsolete.rs"),
-        "pub struct ObsoleteService;\n",
-    )
-    .unwrap();
+    fs::write(src_dir.join("obsolete.rs"), "pub struct ObsoleteService;\n").unwrap();
 
     run_git(&["add", "."], &main_root);
     run_git(&["commit", "-m", "Initial commit"], &main_root);
@@ -203,7 +202,13 @@ fn test_daemon_worktree_overlay_uncommitted_symbols() {
     // 2. Create linked git worktree
     let worktree_root = dir.path().join("worktree_task_1");
     run_git(
-        &["worktree", "add", worktree_root.to_str().unwrap(), "-b", "feature/task-1"],
+        &[
+            "worktree",
+            "add",
+            worktree_root.to_str().unwrap(),
+            "-b",
+            "feature/task-1",
+        ],
         &main_root,
     );
 

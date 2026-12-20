@@ -12,11 +12,11 @@ pub(crate) fn run(ctx: &Ctx, cmd: Cmd) -> Result<ExitCode> {
     let budget = rekh_core::resolve_budget(budget, "eval", config, 2000);
     let tasks_path = tasks
         .or_else(|| {
-            let p1 = root.join("engine/eval/tasks.toml");
+            let p1 = root.join("eval/tasks.toml");
             if p1.exists() {
                 Some(p1)
             } else {
-                let p2 = root.join("eval/tasks.toml");
+                let p2 = root.join("engine/eval/tasks.toml");
                 if p2.exists() {
                     Some(p2)
                 } else {
@@ -311,7 +311,7 @@ mod tests {
     fn test_eval_expected_facts_do_not_leak_from_task_query() {
         let cwd = std::env::current_dir().unwrap();
         let root = rekh_core::find_root(&cwd);
-        let tasks_path = root.join("engine/eval/tasks.toml");
+        let tasks_path = root.join("eval/tasks.toml");
         assert!(
             tasks_path.exists(),
             "tasks.toml must exist at {}",

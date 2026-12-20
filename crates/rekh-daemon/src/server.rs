@@ -489,46 +489,47 @@ fn handle_connection(stream: UnixStream, state: &ConnState<'_>) -> Result<()> {
 
                 if let Some(cmd) = run_cmd {
                     let is_primary = target_root == root;
-                    let warm_report = if is_primary && (cmd.contains("build") || cmd.contains("check")) {
-                        if let Some(warm_diags) =
-                            shadow.get_warm_diagnostics(Duration::from_secs(30))
-                        {
-                            let exit_code = if warm_diags.is_empty() {
-                                Some(0)
+                    let warm_report =
+                        if is_primary && (cmd.contains("build") || cmd.contains("check")) {
+                            if let Some(warm_diags) =
+                                shadow.get_warm_diagnostics(Duration::from_secs(30))
+                            {
+                                let exit_code = if warm_diags.is_empty() {
+                                    Some(0)
+                                } else {
+                                    Some(1)
+                                };
+                                let summary = if warm_diags.is_empty() {
+                                    Some("Warm check passed (shadow runner)".to_string())
+                                } else {
+                                    Some(format!(
+                                        "Warm check found {} diagnostics (shadow runner)",
+                                        warm_diags.len()
+                                    ))
+                                };
+                                Some(rekh_shell::RunReport {
+                                    command: cmd.to_string(),
+                                    exit_code,
+                                    timed_out: false,
+                                    elapsed_ms: 2,
+                                    cached: true,
+                                    tool: "daemon_shadow".to_string(),
+                                    summary,
+                                    diagnostics: warm_diags,
+                                    failing_tests: Vec::new(),
+                                    facts: Vec::new(),
+                                    excerpt: None,
+                                    raw_handle: None,
+                                    raw_tokens: 0,
+                                    delta: None,
+                                    drain_delta: None,
+                                })
                             } else {
-                                Some(1)
-                            };
-                            let summary = if warm_diags.is_empty() {
-                                Some("Warm check passed (shadow runner)".to_string())
-                            } else {
-                                Some(format!(
-                                    "Warm check found {} diagnostics (shadow runner)",
-                                    warm_diags.len()
-                                ))
-                            };
-                            Some(rekh_shell::RunReport {
-                                command: cmd.to_string(),
-                                exit_code,
-                                timed_out: false,
-                                elapsed_ms: 2,
-                                cached: true,
-                                tool: "daemon_shadow".to_string(),
-                                summary,
-                                diagnostics: warm_diags,
-                                failing_tests: Vec::new(),
-                                facts: Vec::new(),
-                                excerpt: None,
-                                raw_handle: None,
-                                raw_tokens: 0,
-                                delta: None,
-                                drain_delta: None,
-                            })
+                                None
+                            }
                         } else {
                             None
-                        }
-                    } else {
-                        None
-                    };
+                        };
 
                     let report = if let Some(r) = warm_report {
                         Ok(r)

@@ -289,7 +289,9 @@ pub fn scan_worktree_overlay(workspace_path: &Path) -> Result<WorktreeOverlay> {
         let full_path = workspace_path.join(rel_path);
         if let Ok(content) = std::fs::read_to_string(&full_path) {
             if let Ok(analysis) = crate::symbols::extract_symbols(rel_path, &content, lang) {
-                overlay.modified_or_added.insert(rel_path.to_string(), analysis.symbols);
+                overlay
+                    .modified_or_added
+                    .insert(rel_path.to_string(), analysis.symbols);
             }
         }
     }

@@ -467,8 +467,14 @@ fn classify(x: i32) -> &'static str {
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(root.join("src/a.rs"), "pub fn a() {}\n").unwrap();
 
-        let _ = std::process::Command::new("git").args(["init", "-q"]).current_dir(root).output();
-        let _ = std::process::Command::new("git").args(["add", "-A"]).current_dir(root).output();
+        let _ = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(root)
+            .output();
+        let _ = std::process::Command::new("git")
+            .args(["add", "-A"])
+            .current_dir(root)
+            .output();
         let _ = std::process::Command::new("git")
             .args(["commit", "-q", "-m", "init", "--author", "t <t@t>"])
             .current_dir(root)
@@ -492,8 +498,14 @@ fn classify(x: i32) -> &'static str {
             "pub fn complex(x: i32) -> i32 { if x > 0 { if x > 10 { 1 } else { 2 } } else { 0 } }\n",
         ).unwrap();
 
-        let _ = std::process::Command::new("git").args(["init", "-q"]).current_dir(root).output();
-        let _ = std::process::Command::new("git").args(["add", "-A"]).current_dir(root).output();
+        let _ = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(root)
+            .output();
+        let _ = std::process::Command::new("git")
+            .args(["add", "-A"])
+            .current_dir(root)
+            .output();
         let _ = std::process::Command::new("git")
             .args(["commit", "-q", "-m", "init", "--author", "t <t@t>"])
             .current_dir(root)

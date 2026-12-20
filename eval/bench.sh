@@ -9,13 +9,13 @@
 #
 # Usage: eval/bench.sh [--out FILE] [--root DIR]
 #   --out FILE   also write the Markdown table to FILE
-#   --root DIR   workspace the tasks run against (default: the git root above engine/)
+#   --root DIR   workspace the tasks run against (default: this repo)
 # Requires: jq.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-ROOT_DIR="$(cd "${ENGINE_DIR}/.." && pwd)"
+ROOT_DIR="${ENGINE_DIR}"
 OUT_FILE=""
 
 while [ $# -gt 0 ]; do

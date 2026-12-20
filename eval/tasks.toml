@@ -1,95 +1,9 @@
-# Evaluation tasks on this repository (AgentForge + Rekh Engine)
+# Evaluation tasks on this repository (rekh)
 # Measures:
 # (a) naive_files / naive_commands: files/commands an agent would inspect naively, measured via rekh_pack::tokens::count
 # (b) brief_tokens: tokens produced by Rekh Brief
 # (c) expected_facts: key strings/facts required to answer the task (must not leak into query)
 # (d) expected_recipe: expected recipe from intent routing (unforced)
-
-[[task]]
-id = "budget-enforcement"
-query = "where is budget enforcement implemented in ContextManager"
-expected_recipe = "find"
-naive_files = [
-    "src/AgentForge.Application/Context/ContextManager.cs",
-    "src/AgentForge.Application/Context/IContextManager.cs",
-    "src/AgentForge.Application/Budgets/BudgetManager.cs",
-    "src/AgentForge.Application/Budgets/IBudgetManager.cs"
-]
-expected_facts = [
-    "BudgetPrompt",
-    "TryCompressWithScout"
-]
-
-[[task]]
-id = "router-service"
-query = "what is the impact of changing IRouterService"
-expected_recipe = "impact"
-naive_files = [
-    "src/AgentForge.Application/Routing/RouterService.cs",
-    "src/AgentForge.Application/Routing/IRouterService.cs",
-    "src/AgentForge.Application/Scheduler/Services/TaskDispatcher.cs"
-]
-expected_facts = [
-    "ResolveRoute",
-    "DeescalateTier"
-]
-
-[[task]]
-id = "adapter-registry"
-query = "where is adapter registration implemented for AgentForge"
-expected_recipe = "find"
-naive_files = [
-    "src/AgentForge.Adapters/AdapterRegistry.cs",
-    "src/AgentForge.Contracts/Adapters/AdapterContracts.cs",
-    "src/AgentForge.Adapters/ServiceCollectionExtensions.cs",
-    "src/AgentForge.Application/Interfaces/IAdapterRegistry.cs"
-]
-expected_facts = [
-    "GetAdapter",
-    "RegisterAdapter",
-    "IAgentAdapter"
-]
-
-[[task]]
-id = "task-worker-execution"
-query = "find implementation of task worker execution in TaskWorkerExecutor"
-expected_recipe = "find"
-naive_files = [
-    "src/AgentForge.Application/Scheduler/Services/TaskWorkerExecutor.cs",
-    "src/AgentForge.Application/Scheduler/Services/TaskDispatcher.cs",
-    "src/AgentForge.Application/Scheduler/SchedulerService.cs"
-]
-expected_facts = [
-    "ExecuteTaskWorkerAsync",
-    "CancelTask"
-]
-
-[[task]]
-id = "rekh-adapter"
-query = "find how ScoutAdapter executes tasks and yields events"
-expected_recipe = "find"
-naive_files = [
-    "src/AgentForge.Adapters/Providers/ScoutAdapter.cs",
-    "src/AgentForge.Contracts/Adapters/AdapterContracts.cs",
-    "src/AgentForge.Adapters/Providers/NativeSupervisorAdapter.cs"
-]
-expected_facts = [
-    "AgentTextEvent",
-    "ExecuteAsync"
-]
-
-[[task]]
-id = "native-supervisor"
-query = "where is NativeSupervisorAdapter supervision implemented"
-expected_recipe = "find"
-naive_files = [
-    "src/AgentForge.Adapters/Providers/NativeSupervisorAdapter.cs",
-    "src/AgentForge.Contracts/Adapters/AdapterContracts.cs"
-]
-expected_facts = [
-    "ExecuteAsync",
-    "AgentTextEvent"
-]
 
 [[task]]
 id = "git-changes"
@@ -105,56 +19,12 @@ expected_facts = [
 ]
 
 [[task]]
-id = "repo-architecture"
-query = "explore codebase structure and core architecture"
-expected_recipe = "explore"
-naive_files = [
-    "src/AgentForge.Application/Scheduler/SchedulerService.cs",
-    "src/AgentForge.Infrastructure/Git/GitService.cs",
-    "src/AgentForge.Infrastructure/ProcessManagement/ProcessRunner.cs",
-    "src/AgentForge.Api/Program.cs"
-]
-expected_facts = [
-    "SchedulerService",
-    "GitService",
-    "ProcessRunner"
-]
-
-[[task]]
-id = "provider-constants"
-query = "find where system provider constants are defined"
-expected_recipe = "find"
-naive_files = [
-    "src/AgentForge.Contracts/Config/SystemConstants.cs",
-    "src/AgentForge.Contracts/Config/ConfigModels.cs"
-]
-expected_facts = [
-    "NativeSupervisor",
-    "ClaudeCode",
-    "Gemini"
-]
-
-[[task]]
-id = "rekh-memory"
-query = "find how memories are stored and recalled in MemoryService"
-expected_recipe = "find"
-naive_files = [
-    "src/AgentForge.Infrastructure/Memory/MemoryService.cs",
-    "src/AgentForge.Application/Interfaces/IMemoryService.cs"
-]
-expected_facts = [
-    "StoreMemoryAsync",
-    "RecallMemoriesAsync",
-    "AgentMemoryEntry"
-]
-
-[[task]]
 id = "rekh-index"
 query = "where is file change indexing implemented in rekh-index"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/rekh-index/src/lib.rs",
-    "engine/crates/rekh-daemon/src/server.rs"
+    "crates/rekh-index/src/lib.rs",
+    "crates/rekh-daemon/src/server.rs"
 ]
 expected_facts = [
     "RefreshStats",
@@ -166,8 +36,8 @@ id = "rekh-pagerank"
 query = "where is personalized PageRank calculated for repo map"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/rekh-code/src/map.rs",
-    "engine/crates/rekh-code/src/graph.rs"
+    "crates/rekh-code/src/map.rs",
+    "crates/rekh-code/src/graph.rs"
 ]
 expected_facts = [
     "build_repo_map",
@@ -180,9 +50,9 @@ id = "rekh-web"
 query = "find where Readability extraction and TextRank are defined"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/rekh-web/src/extract.rs",
-    "engine/crates/rekh-web/src/reduce.rs",
-    "engine/crates/rekh-web/src/fetch.rs"
+    "crates/rekh-web/src/extract.rs",
+    "crates/rekh-web/src/reduce.rs",
+    "crates/rekh-web/src/fetch.rs"
 ]
 expected_facts = [
     "extract_markdown",
@@ -194,9 +64,9 @@ id = "project-detection"
 query = "locate build and test command project detection in rekh-recipes"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/rekh-recipes/src/detect.rs",
-    "engine/crates/rekh-recipes/src/schema.rs",
-    "engine/crates/rekh-recipes/src/executor.rs"
+    "crates/rekh-recipes/src/detect.rs",
+    "crates/rekh-recipes/src/schema.rs",
+    "crates/rekh-recipes/src/executor.rs"
 ]
 expected_facts = [
     "detect_project",
@@ -209,9 +79,9 @@ id = "delta-briefs"
 query = "where is delta brief calculation implemented in rekh-brief"
 expected_recipe = "find"
 naive_files = [
-    "engine/crates/rekh-brief/src/delta.rs",
-    "engine/crates/rekh-brief/src/lib.rs",
-    "engine/crates/rekh-store/src/lib.rs"
+    "crates/rekh-brief/src/delta.rs",
+    "crates/rekh-brief/src/lib.rs",
+    "crates/rekh-store/src/lib.rs"
 ]
 expected_facts = [
     "BriefSnapshot",

@@ -103,7 +103,12 @@ fn heal_with_cmd_alias_applies_fix_json() {
     let dir = crate_fixture(lib);
     let o = run(
         dir.path(),
-        &["heal", "--cmd", "cargo check --message-format=json --all-targets", "--json"],
+        &[
+            "heal",
+            "--cmd",
+            "cargo check --message-format=json --all-targets",
+            "--json",
+        ],
     );
     assert!(o.status.success(), "{}", out(&o));
     let stdout = String::from_utf8_lossy(&o.stdout);

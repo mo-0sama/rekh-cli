@@ -41,10 +41,10 @@ REPO=OWNER/rekh sh install.sh     # replace OWNER; INSTALL_DIR defaults to /usr/
 ### Cutting a release
 
 To cut a new release:
-1. Update version numbers in `engine/Cargo.toml` and crate manifests.
+1. Update version numbers in `Cargo.toml` and crate manifests.
 2. Ensure tests, lints, and format checks pass:
    ```bash
-   cd engine && cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check
+   cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check
    ```
 3. Create and push a git tag prefixed with `v`:
    ```bash

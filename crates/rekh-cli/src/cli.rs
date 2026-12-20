@@ -301,7 +301,7 @@ pub(crate) enum Cmd {
     },
     /// Run token-savings and fact-retention evaluation across tasks from a TOML tasks file.
     Eval {
-        /// Path to evaluation tasks TOML file (default: engine/eval/tasks.toml or eval/tasks.toml)
+        /// Path to evaluation tasks TOML file (default: eval/tasks.toml)
         #[arg(long)]
         tasks: Option<PathBuf>,
         #[arg(long)]
