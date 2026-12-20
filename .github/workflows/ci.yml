@@ -22,6 +22,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - name: Test
+        shell: bash
+        run: |
+          set +e
+          cargo test --workspace --no-fail-fast 2>&1 | tee test.log
+          status=${PIPESTATUS[0]}
+          # Surface failures as annotations so they show on the run summary.
+          grep -E '^test .* FAILED|panicked at|^error: test failed' test.log | head -40 | while IFS= read -r l; do echo "::error::${l:0:400}"; done
+          exit $status
       - name: Opt-in features (C++, Kotlin grammars; LSP with a fake server)
         run: cargo test -p rekh-code --features cpp,kotlin,lsp
