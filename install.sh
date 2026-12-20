@@ -5,7 +5,7 @@ set -eu
 # this script runs the downloaded binary, so it must only ever fetch from a repo you chose.
 REPO="${REPO:-}"
 if [ -z "${REPO}" ]; then
-  echo "Error: set REPO to the GitHub repository that hosts the releases, e.g. REPO=owner/rekh" >&2
+  echo "Error: set REPO to the GitHub repository that hosts the releases, e.g. REPO=owner/rekh-cli" >&2
   exit 1
 fi
 INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"

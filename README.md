@@ -35,7 +35,7 @@ Release binaries are built with `cpp,kotlin`. The default build is 37,011,744 by
 default repository: set `REPO` to the GitHub `owner/name` that publishes your releases.
 
 ```bash
-REPO=OWNER/rekh sh install.sh     # replace OWNER; INSTALL_DIR defaults to /usr/local/bin
+REPO=OWNER/rekh-cli sh install.sh     # replace OWNER; INSTALL_DIR defaults to /usr/local/bin
 ```
 
 ### Cutting a release
