@@ -389,7 +389,7 @@ pub fn clean_dead_code(root: &Path) -> Result<DeadCodeReport> {
     for (file_path, mut dead_syms) in symbols_by_file {
         if let Ok(content) = fs::read_to_string(&file_path) {
             // Sort dead symbols descending by line_start
-            dead_syms.sort_by(|a, b| b.line_start.cmp(&a.line_start));
+            dead_syms.sort_by_key(|s| std::cmp::Reverse(s.line_start));
 
             let line_starts: Vec<usize> = std::iter::once(0)
                 .chain(content.match_indices('\n').map(|(i, _)| i + 1))

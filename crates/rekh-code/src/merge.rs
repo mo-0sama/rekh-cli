@@ -99,11 +99,7 @@ pub fn can_ast_merge(ours: &str, theirs: &str, lang: Lang) -> bool {
     let names_theirs: HashSet<&str> = syms_theirs.iter().map(|s| s.name.as_str()).collect();
 
     // Must be completely disjoint: neither branch defines or modifies the same symbol
-    if !names_ours.is_disjoint(&names_theirs) {
-        return false;
-    }
-
-    true
+    names_ours.is_disjoint(&names_theirs)
 }
 
 /// Resolve conflict markers in text using AST symbol analysis.

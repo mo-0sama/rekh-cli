@@ -293,7 +293,7 @@ fn test_handoff_footer_single_h_prefix() {
     let opts = HandoffOptions {
         session: "test-session-footer",
         goal: Some("Footer test"),
-        transcript: Some(&transcript),
+        transcript: Some(transcript),
         transcript_path: None,
         since: None,
         budget: 800,
@@ -329,7 +329,7 @@ fn test_handoff_budget_200_long_goal() {
     let opts = HandoffOptions {
         session: "test-session-tight-budget",
         goal: Some(&long_goal),
-        transcript: Some(&transcript),
+        transcript: Some(transcript),
         transcript_path: None,
         since: None,
         budget: 200,

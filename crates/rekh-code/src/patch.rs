@@ -531,10 +531,8 @@ pub fn check_bracket_balance(code: &str, lang: Lang) -> bool {
                     return false;
                 }
             }
-            ']' => {
-                if stack.pop() != Some('[') {
-                    return false;
-                }
+            ']' if stack.pop() != Some('[') => {
+                return false;
             }
             _ => {}
         }

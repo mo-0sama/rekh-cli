@@ -237,7 +237,7 @@ pub fn build_casing_table(from: &str, to: &str) -> Vec<CaseMapping> {
     });
 
     // Sort descending by source length to prevent substring collision
-    table.sort_by(|a, b| b.from.len().cmp(&a.from.len()));
+    table.sort_by_key(|e| std::cmp::Reverse(e.from.len()));
     table.dedup_by(|a, b| a.from == b.from);
     table
 }

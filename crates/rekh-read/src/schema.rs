@@ -52,10 +52,9 @@ pub fn detect_and_render(
         let v = &parsed.value;
         if let Some(t) = render_openapi(v) {
             ("openapi", t)
-        } else if let Some(t) = render_ci(v, &norm, &lname) {
-            ("ci", t)
         } else {
-            return None;
+            let t = render_ci(v, &norm, &lname)?;
+            ("ci", t)
         }
     } else {
         return None;

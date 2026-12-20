@@ -620,7 +620,7 @@ fn execute_step(
                     }
                 }
                 let mut sorted: Vec<(&str, usize)> = counts.into_iter().collect();
-                sorted.sort_by(|a, b| b.1.cmp(&a.1));
+                sorted.sort_by_key(|x| std::cmp::Reverse(x.1));
 
                 let items: Vec<Item> = sorted
                     .into_iter()

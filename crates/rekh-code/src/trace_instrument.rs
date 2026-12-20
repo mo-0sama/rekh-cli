@@ -49,7 +49,7 @@ pub fn inject_ast_probes(source: &str, lang: Lang, fn_name: &str) -> Result<Stri
     collect_function_probes(fn_node, bytes, lang, &mut edits);
 
     // Apply edits bottom-to-top; ties keep insertion order via the stable sort.
-    edits.sort_by(|a, b| b.byte_offset.cmp(&a.byte_offset));
+    edits.sort_by_key(|e| std::cmp::Reverse(e.byte_offset));
     let mut result = source.to_string();
     for edit in edits {
         if edit.byte_offset <= result.len() {

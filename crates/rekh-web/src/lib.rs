@@ -77,11 +77,7 @@ pub fn web_search(
     let hits = provider.search(query, fetch_count.max(5))?;
 
     let mut pages = Vec::new();
-    let per_page_budget = if fetch_count > 0 {
-        budget / fetch_count
-    } else {
-        budget
-    };
+    let per_page_budget = budget.checked_div(fetch_count).unwrap_or(budget);
 
     for hit in hits.iter().take(fetch_count) {
         if let Ok(res) = fetch_and_extract(&hit.url, Some(query), per_page_budget, store) {

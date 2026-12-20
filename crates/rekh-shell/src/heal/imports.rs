@@ -74,7 +74,7 @@ pub fn harvest_channel_2_imports(
                     (cnt as usize, cand_path)
                 })
                 .collect();
-            counts.sort_by(|a, b| b.0.cmp(&a.0));
+            counts.sort_by_key(|c| std::cmp::Reverse(c.0));
             let (top_cnt, top_path) = counts[0];
             let second_cnt = counts.get(1).map(|c| c.0).unwrap_or(0);
             if top_cnt == 0 || top_cnt < 2 * second_cnt {

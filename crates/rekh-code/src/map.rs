@@ -532,8 +532,8 @@ pub fn build_repo_map_scoped(
         }
 
         // Sort types and members by in_degree descending
-        types.sort_by(|a, b| b.3.cmp(&a.3));
-        members.sort_by(|a, b| b.3.cmp(&a.3));
+        types.sort_by_key(|t| std::cmp::Reverse(t.3));
+        members.sort_by_key(|m| std::cmp::Reverse(m.3));
 
         let mut file_contracts: HashMap<String, String> = HashMap::new();
         if contracts {
