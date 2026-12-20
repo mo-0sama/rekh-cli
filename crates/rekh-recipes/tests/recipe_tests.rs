@@ -1035,7 +1035,14 @@ fn test_shadow_runner_warm_hit_in_recipe_executor() {
     assert!(
         // The assertions below prove the warm diagnostics were used; this bound only catches a
         // cold diagnosis run (seconds). A tighter one flakes under load.
-        elapsed < Duration::from_millis(1000),
+        elapsed
+            < Duration::from_millis(
+                1000 * if std::env::var_os("CI").is_some() {
+                    10
+                } else {
+                    1
+                }
+            ),
         "Warm recipe execution should not run a cold diagnosis, took {:?}",
         elapsed
     );

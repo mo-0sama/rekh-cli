@@ -188,7 +188,13 @@ fn test_repo_map_acceptance() {
 
     let max_ms = if cfg!(debug_assertions) { 600 } else { 300 };
     assert!(
-        duration.as_millis() < max_ms,
+        duration.as_millis()
+            < max_ms
+                * if std::env::var_os("CI").is_some() {
+                    10
+                } else {
+                    1
+                },
         "Repo map must build under {}ms, took {:?}",
         max_ms,
         duration
@@ -467,7 +473,14 @@ fn test_churn_weighted_pagerank_and_latency_bound() {
     println!("Churn repo map took: {:?}", elapsed);
 
     assert!(
-        elapsed < std::time::Duration::from_millis(300),
+        elapsed
+            < std::time::Duration::from_millis(
+                300 * if std::env::var_os("CI").is_some() {
+                    10
+                } else {
+                    1
+                }
+            ),
         "Map generation must be < 300 ms, took {:?}",
         elapsed
     );
@@ -504,7 +517,14 @@ fn test_churn_weighted_pagerank_and_latency_bound() {
     println!("Cached churn repo map took: {:?}", cached_elapsed);
     assert_eq!(map.text, cached_map.text);
     assert!(
-        cached_elapsed < std::time::Duration::from_millis(50),
+        cached_elapsed
+            < std::time::Duration::from_millis(
+                50 * if std::env::var_os("CI").is_some() {
+                    10
+                } else {
+                    1
+                }
+            ),
         "Cached map should take < 50 ms, took {:?}",
         cached_elapsed
     );

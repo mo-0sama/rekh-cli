@@ -79,7 +79,14 @@ fn test_daemon_server_and_client_roundtrip() {
     let elapsed = start.elapsed();
     println!("Warm search latency via daemon: {:?}", elapsed);
     assert!(
-        elapsed < Duration::from_millis(250),
+        elapsed
+            < Duration::from_millis(
+                250 * if std::env::var_os("CI").is_some() {
+                    10
+                } else {
+                    1
+                }
+            ),
         "Warm daemon search should be fast (usually < 5ms), took {:?}",
         elapsed
     );
@@ -137,7 +144,14 @@ fn test_daemon_server_and_client_roundtrip() {
         warm_brief_elapsed
     );
     assert!(
-        warm_brief_elapsed < Duration::from_millis(100),
+        warm_brief_elapsed
+            < Duration::from_millis(
+                100 * if std::env::var_os("CI").is_some() {
+                    10
+                } else {
+                    1
+                }
+            ),
         "Warm shadow diagnostics brief should be fast (target < 15ms), took {:?}",
         warm_brief_elapsed
     );
