@@ -32,12 +32,12 @@ jobs:
             binary: rekh
             archive_ext: tar.gz
             use_cross: true
-          # macos-13 runners are retired; cross-compile the Intel build on Apple Silicon.
-          - os: macos-latest
+          # Native Intel runner; the plain macos-latest pool has repeatedly had no capacity.
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             binary: rekh
             archive_ext: tar.gz
-          - os: macos-latest
+          - os: macos-15
             target: aarch64-apple-darwin
             binary: rekh
             archive_ext: tar.gz

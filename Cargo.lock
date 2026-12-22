@@ -2954,7 +2954,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "rekh-brief"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "rekh-code",
@@ -2970,7 +2970,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -3010,7 +3010,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-code"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "ignore",
@@ -3045,7 +3045,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3055,7 +3055,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-daemon"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "blake3",
@@ -3076,7 +3076,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-data"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "ignore",
@@ -3103,7 +3103,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-index"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "ignore",
@@ -3118,7 +3118,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-mcp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "image",
@@ -3143,7 +3143,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-memory"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "rekh-core",
@@ -3158,7 +3158,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-pack"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -3172,7 +3172,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-read"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "regex",
@@ -3192,7 +3192,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-recipes"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -3217,7 +3217,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-search"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "grep-regex",
@@ -3238,7 +3238,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-shell"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "blake3",
@@ -3261,7 +3261,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-store"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "rekh-core",
@@ -3274,7 +3274,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-vision"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -3288,7 +3288,7 @@ dependencies = [
 
 [[package]]
 name = "rekh-web"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "regex",
